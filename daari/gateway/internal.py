@@ -156,6 +156,8 @@ class RequestMeta(BaseModel):
     frontier_pool_source: str | None = None
     # Origin of frontier_api_key for ledger attribution: team | key (#2314).
     frontier_credential_source: str | None = None
+    # Per-turn Responses ``instructions`` kept off the cacheable input prefix (#2376).
+    responses_instructions: str | None = None
 
 
 class InternalRequest(BaseModel):

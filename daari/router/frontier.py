@@ -37,6 +37,7 @@ from daari.router.openai_encrypted_reasoning import (
     reasoning_encrypted_from_responses_output,
     text_from_responses_output,
     tool_calls_from_responses_output,
+    wants_gpt_62_developer_cache_placement,
     wants_openai_encrypted_reasoning,
 )
 from daari.router.param_compat import (
@@ -439,13 +440,21 @@ class FrontierExecutor:
         self, request: InternalRequest, *, stream: bool
     ) -> dict[str, Any]:
         """Responses body that requests + replays ``reasoning.encrypted_content`` (#2214)."""
+        # store:false is hardcoded; GPT-6.2+ needs leading developer for cache (#2376).
+        as_developer = wants_gpt_62_developer_cache_placement(self.default_model)
         payload: dict[str, Any] = {
             "model": self.default_model,
-            "input": messages_to_responses_input(request.messages),
+            "input": messages_to_responses_input(
+                request.messages, system_as_developer=as_developer
+            ),
             "stream": stream,
             "store": False,
             "include": ["reasoning.encrypted_content"],
         }
+        # Per-turn guidance stays top-level so it does not pad the cache prefix (#2376).
+        per_turn = getattr(request.meta, "responses_instructions", None)
+        if isinstance(per_turn, str) and per_turn.strip():
+            payload["instructions"] = per_turn
         sampling = request.sampling.openai_payload()
         # Chat-only knobs that Responses rejects or ignores.
         for key in ("stream_options", "n", "logprobs", "top_logprobs"):
