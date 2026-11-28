@@ -10075,6 +10075,16 @@ the GPT-6 family (tools, JSON, vision, audio, long_context). 12h prompt-cache
 TTL bills `cache_write_12h_per_1m`. Covered by
 `tests/unit/test_gpt_6_2_pricing.py`.
 
+### GPT-6.2 store:false prompt-cache placement ([#2376](https://github.com/naveenreddyalka/daari/issues/2376))
+
+<!-- tracking:#2376 -->
+**Status:** Done (2026-11-28). L6 Responses payloads for GPT-6.2+ with
+hardcoded `store: false` emit leading system text as the first `input`
+item with `role: "developer"` (Chat/Messages bridges included). Distinct
+per-turn `instructions` stay top-level so continuations do not double-bill
+the stable prefix. Covered by
+`tests/unit/test_gpt_6_2_prompt_cache_placement.py`.
+
 ### GPT-6.2 Ultrafast allowlist + 3× promo ([#2375](https://github.com/naveenreddyalka/daari/issues/2375))
 
 <!-- tracking:#2375 -->
