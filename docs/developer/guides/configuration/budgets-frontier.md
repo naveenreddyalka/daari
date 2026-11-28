@@ -463,11 +463,13 @@ headers, the usage ledger, and budget enforcement all go through the same
 OpenAI / Anthropic / OpenRouter `service_tier` is forwarded on L6 hops and
 multiplies `cost_usd`: `flex` is 0.5×, `priority` / `fast` are 2× (OpenAI
 renamed Priority to Fast mode; both names bill the same), `ultrafast` is 6×
-for `gpt-6.1-sol` and `gpt-6-astra` (Astra Ultrafast is US/global only — an
-`region_pin: eu` key clears the tier with `daari_meta.warning=
-ultrafast_eu_unsupported`; unsupported models get
-`ultrafast_unsupported_model`), `standard` / `default` / `auto` / missing is
-1×. Gemini 4 Hydrogen `priority` is 1.8× (Google's published factor); every
+list for `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6.2-astra` / `gpt-6.2-sol`
+(GPT-6.2 Ultrafast is **3×** Standard through 2027-02-28 PT, then 6×; hermetic
+clock via `models.speed_lifecycle_as_of`). Astra-class Ultrafast
+(`gpt-6-astra`, `gpt-6.2-astra`) is US/global only — an `region_pin: eu` key
+clears the tier with `daari_meta.warning=ultrafast_eu_unsupported`; unsupported
+models get `ultrafast_unsupported_model`), `standard` / `default` / `auto` /
+missing is 1×. Gemini 4 Hydrogen `priority` is 1.8× (Google's published factor); every
 other model stays at 2×. Hydrogen Batch/Flex use the shared `flex` 0.5×
 multiplier. Unknown values log `service_tier_ignored` and bill as standard.
 When OpenAI rejects a requested tier under org/project service-tier

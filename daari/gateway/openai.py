@@ -1779,6 +1779,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 anthropic_speed_capability,
                 openai_lifecycle_fields,
                 openai_model_cards,
+                openai_ultrafast_capability,
             )
 
             ctx: AppContext = request.app.state.ctx
@@ -1823,6 +1824,9 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             )
             if speed is not None:
                 stub["speed"] = speed
+            ultra = openai_ultrafast_capability(model_id, settings=ctx.settings)
+            if ultra is not None:
+                stub["service_tier"] = ultra
             return stub
 
         @router.get("/health")
