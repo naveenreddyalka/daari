@@ -10075,6 +10075,17 @@ the GPT-6 family (tools, JSON, vision, audio, long_context). 12h prompt-cache
 TTL bills `cache_write_12h_per_1m`. Covered by
 `tests/unit/test_gpt_6_2_pricing.py`.
 
+### GPT-6.2 Ultrafast allowlist + 3× promo ([#2375](https://github.com/naveenreddyalka/daari/issues/2375))
+
+<!-- tracking:#2375 -->
+**Status:** Done (2026-11-28). `_ULTRAFAST_MODELS` includes `gpt-6.2-astra` /
+`gpt-6.2-sol`; Astra-class EU pins still clear with
+`ultrafast_eu_unsupported`. GPT-6.2 Ultrafast bills **3×** Standard before
+2027-03-01 PT (via `speed_lifecycle_as_of` / `now`), then **6×** list.
+`/v1/models` cards advertise `service_tier.ultrafast` only for allowlisted
+ids (`eu_supported` false for Astra). Covered by
+`tests/unit/test_gpt_6_2_ultrafast.py`.
+
 ### Gemini 4 Hydrogen catalog ([#2359](https://github.com/naveenreddyalka/daari/issues/2359))
 
 <!-- tracking:#2359 -->
