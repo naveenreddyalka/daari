@@ -10054,6 +10054,15 @@ names longer than 64 chars (no truncate / fail-open). Granted long names
 round-trip on the local tier. compare-litellm cites LiteLLM #47434/#52717.
 Covered by `tests/unit/test_long_tool_name_governance.py`.
 
+### GPT-6.2 chat-leg system→developer prompt cache ([#2385](https://github.com/naveenreddyalka/daari/issues/2385))
+
+<!-- tracking:#2385 -->
+**Status:** Done (2026-11-29). `/chat/completions` (and Messages→OpenAI
+bridge) converts leading `system` to `developer` for GPT-6.2 via
+`FrontierParamCompat.system_as_developer` (operator-overridable). Composes
+with sampler strips. Covered by
+`tests/unit/test_gpt_6_2_chat_system_as_developer.py`.
+
 ### Background Responses completion_window discounts ([#2377](https://github.com/naveenreddyalka/daari/issues/2377))
 
 <!-- tracking:#2377 -->
