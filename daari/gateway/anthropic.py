@@ -317,6 +317,8 @@ class AnthropicRequest(BaseModel):
     # Top-level Anthropic auto caching marker (#2221). Client value beats
     # frontier.auto_caching when both are present.
     cache_control: Any | None = None
+    # OpenRouter deferred tool protocol control (#2392).
+    deferred_tools: dict[str, Any] | None = None
 
     @field_validator("thread", mode="before")
     @classmethod
@@ -399,6 +401,16 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             )
             if mcp_reject:
                 raise HTTPException(status_code=400, detail=mcp_reject)
+
+            from daari.gateway.deferred_tools import DeferredToolsError, resolve_tools_for_model
+
+            try:
+                if body.deferred_tools is not None:
+                    from daari.gateway.deferred_tools import validate_deferred_tools_control
+
+                    validate_deferred_tools_control(body.deferred_tools)
+            except DeferredToolsError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
 
             client_id = x_daari_client_id or sniff_agent_client_id(user_agent)
             managed_agents_headers = collect_managed_agents_headers(request)
@@ -651,6 +663,59 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                     if name and name not in existing:
                         merged.append(tool)
                 internal_tools = merged or None
+            if tools_mode != "strip" and (
+                internal_tools or body.deferred_tools is not None or body.tools
+            ):
+                from daari.gateway.mcp_policy import resolve_policy
+
+                # Re-hydrate flat Anthropic / OpenAI-shaped tools for deferral.
+                flat_for_defer: list[dict[str, Any]] = []
+                for tool in internal_tools or []:
+                    if not isinstance(tool, dict):
+                        continue
+                    if tool.get("type") == "function" and isinstance(tool.get("function"), dict):
+                        fn = tool["function"]
+                        flat = {
+                            "type": "function",
+                            "name": fn.get("name") or "",
+                            "description": fn.get("description") or "",
+                            "parameters": fn.get("parameters") or {},
+                        }
+                        if fn.get("defer_loading") is True or tool.get("defer_loading") is True:
+                            flat["defer_loading"] = True
+                        if tool.get("namespace"):
+                            flat["namespace"] = tool["namespace"]
+                        flat_for_defer.append(flat)
+                    else:
+                        flat_for_defer.append(dict(tool))
+                # Preserve defer_loading + search types from original Anthropic tools.
+                for tool in native_anthropic_tools(body.tools):
+                    if not isinstance(tool, dict):
+                        continue
+                    name = str(tool.get("name") or "")
+                    if name:
+                        for flat in flat_for_defer:
+                            if flat.get("name") == name and tool.get("defer_loading") is True:
+                                flat["defer_loading"] = True
+                    elif tool.get("type"):
+                        # type-only search tools (tool_search_tool_regex, …)
+                        flat_for_defer.append(dict(tool))
+                try:
+                    policy = resolve_policy(
+                        getattr(request.state, "auth_claims", None), ctx.settings
+                    )
+                except Exception:
+                    policy = None
+                try:
+                    resolved, deferred_catalog = resolve_tools_for_model(
+                        flat_for_defer,
+                        deferred_tools=body.deferred_tools,
+                        policy=policy,
+                    )
+                except DeferredToolsError as exc:
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
+                request.state.deferred_tool_catalog = deferred_catalog
+                internal_tools = responses_tools_to_openai(resolved) or None
             internal = InternalRequest(
                 messages=internal_messages,
                 tools=internal_tools,

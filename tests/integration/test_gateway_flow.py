@@ -5955,3 +5955,130 @@ async def test_messages_stream_frontier_max_tokens_stop_reason(settings, monkeyp
             deltas.append(event)
     assert deltas
     assert deltas[-1]["delta"]["stop_reason"] == "max_tokens"
+
+
+@pytest.mark.asyncio
+async def test_responses_deferred_tools_withheld_until_visible(app, monkeypatch):
+    """Deferred schemas never reach the model; search tool does (#2392)."""
+    seen: list[InternalRequest] = []
+
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        seen.append(request)
+        return InternalResponse(
+            content="ok",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    monkeypatch.setattr(app.state.ctx.router.ollama, "execute", fake_execute)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/responses",
+            json={
+                "model": "daari",
+                "input": "weather?",
+                "tools": [
+                    {"type": "openrouter:tool_search"},
+                    {
+                        "type": "function",
+                        "name": "get_weather",
+                        "description": "weather in a city",
+                        "parameters": {"type": "object", "properties": {}},
+                        "defer_loading": True,
+                    },
+                    {
+                        "type": "function",
+                        "name": "ping",
+                        "description": "always on",
+                        "parameters": {"type": "object", "properties": {}},
+                    },
+                ],
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
+    assert seen
+    names = []
+    for tool in seen[0].tools or []:
+        if isinstance(tool, dict):
+            fn = tool.get("function") if isinstance(tool.get("function"), dict) else {}
+            names.append(fn.get("name") or tool.get("name"))
+    assert "get_weather" not in names
+    assert "ping" in names
+    assert "tool_search" in names
+
+
+@pytest.mark.asyncio
+async def test_responses_deferred_tools_invalid_scope_400(app, monkeypatch):
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="ok",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    monkeypatch.setattr(app.state.ctx.router.ollama, "execute", fake_execute)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/responses",
+            json={
+                "model": "daari",
+                "input": "hi",
+                "deferred_tools": {"scope": "client"},
+                "tools": [
+                    {
+                        "type": "function",
+                        "name": "ping",
+                        "parameters": {"type": "object", "properties": {}},
+                    }
+                ],
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 400
+    assert "scope" in response.text.lower()
+
+
+@pytest.mark.asyncio
+async def test_messages_deferred_tools_withheld(app, monkeypatch):
+    seen: list[InternalRequest] = []
+
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        seen.append(request)
+        return InternalResponse(
+            content="ok",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    monkeypatch.setattr(app.state.ctx.router.ollama, "execute", fake_execute)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/messages",
+            json={
+                "model": "daari",
+                "max_tokens": 32,
+                "messages": [{"role": "user", "content": "weather?"}],
+                "tools": [
+                    {"type": "tool_search_tool_regex"},
+                    {
+                        "name": "get_weather",
+                        "description": "weather",
+                        "input_schema": {"type": "object", "properties": {}},
+                        "defer_loading": True,
+                    },
+                ],
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
+    assert seen
+    names = [
+        ((t.get("function") or {}).get("name") if isinstance(t, dict) else None)
+        for t in (seen[0].tools or [])
+    ]
+    assert "get_weather" not in names
+    assert "tool_search" in names

@@ -195,6 +195,8 @@ class ChatCompletionRequest(BaseModel):
     service_tier: str | None = None
     # Anthropic top-level cache_control when L6 bridges OpenAI→Claude (#2221).
     cache_control: Any | None = None
+    # OpenRouter deferred tool protocol — honesty via dropped_params on chat (#2392).
+    deferred_tools: Any | None = None
 
 
 def _to_internal_messages(messages: list[ChatMessage]) -> list[Message]:
@@ -1079,6 +1081,18 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             deadline_ms = parse_deadline_ms(x_daari_deadline_ms)
             include_daari_meta = (x_daari_meta or "").strip().lower() in {"1", "true", "yes"}
             include_usage = bool(body.stream_options and body.stream_options.get("include_usage"))
+            if body.deferred_tools is not None:
+                from daari.gateway.deferred_tools import (
+                    DeferredToolsError,
+                    validate_deferred_tools_control,
+                )
+
+                try:
+                    if not isinstance(body.deferred_tools, dict):
+                        raise DeferredToolsError("deferred_tools must be an object")
+                    validate_deferred_tools_control(body.deferred_tools)
+                except DeferredToolsError as exc:
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
             client_host = request.client.host if request.client else "unknown"
             user_agent = request.headers.get("user-agent", "")
             from daari.gateway.request_id import resolve_request_id
@@ -1394,6 +1408,17 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 result.daari_meta.warning = "budget_warning"
             elif getattr(request.state, "rate_limit_soft", False):
                 result.daari_meta.warning = "rate_limit_warning"
+            from daari.gateway.deferred_tools import chat_deferred_dropped_params
+
+            chat_dropped = chat_deferred_dropped_params(
+                tools=body.tools, deferred_tools=body.deferred_tools
+            )
+            if chat_dropped:
+                merged = list(result.daari_meta.dropped_params or [])
+                for name in chat_dropped:
+                    if name not in merged:
+                        merged.append(name)
+                result.daari_meta.dropped_params = merged
             prompt_chars = sum(len(message.content or "") for message in body.messages)
             payload = _openai_completion_body(
                 body=body,

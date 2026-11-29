@@ -63,6 +63,8 @@ def validate_responses_mcp_tools(
     configured_ids: frozenset[str],
 ) -> str | None:
     """Return a 400 detail string when tools are invalid; None when OK."""
+    from daari.gateway.deferred_tools import SEARCH_TOOL_TYPES
+
     if not tools:
         return None
     bad_hosted: list[str] = []
@@ -70,7 +72,7 @@ def validate_responses_mcp_tools(
     unknown_mcp: list[str] = []
     for tool in tools:
         kind = str(tool.get("type") or "") or "(missing)"
-        if kind == "function":
+        if kind == "function" or kind in SEARCH_TOOL_TYPES:
             continue
         if kind == "mcp":
             if not enabled:
@@ -86,7 +88,7 @@ def validate_responses_mcp_tools(
             seen_hosted.add(kind)
             bad_hosted.append(kind)
     if bad_hosted:
-        supported = ["function"] + (["mcp"] if enabled else [])
+        supported = ["function", *sorted(SEARCH_TOOL_TYPES)] + (["mcp"] if enabled else [])
         return f"tools type not supported: {bad_hosted}. supported: {sorted(supported)}"
     if unknown_mcp:
         configured = sorted(configured_ids) or ["(none)"]
