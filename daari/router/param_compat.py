@@ -23,6 +23,8 @@ class FrontierParamCompat:
     reasoning_effort_floor: str | None = None
     # When set to "responses", tools on /chat/completions are documented-unsupported.
     tools_transport: str | None = None
+    # GPT-6.2+ chat: leading ``system`` must be ``developer`` for prompt cache (#2385).
+    system_as_developer: bool = False
 
 
 @dataclass
@@ -78,12 +80,14 @@ _FRONTIER_PARAM_COMPAT: dict[str, FrontierParamCompat] = {
         unsupported_reasoning_efforts=frozenset({"none"}),
         reasoning_effort_floor="low",
         tools_transport="responses",
+        system_as_developer=True,
     ),
     "gpt-6.2-sol": FrontierParamCompat(
         unsupported_params=frozenset({"temperature", "top_p", "logprobs"}),
         unsupported_reasoning_efforts=frozenset({"none"}),
         reasoning_effort_floor="low",
         tools_transport="responses",
+        system_as_developer=True,
     ),
     "gpt-6.1-terra": FrontierParamCompat(
         unsupported_params=frozenset({"temperature", "top_p", "logprobs"}),
@@ -136,6 +140,7 @@ def compat_from_mapping(raw: Mapping[str, Any] | Any) -> FrontierParamCompat:
         tools_transport=(
             str(get("tools_transport")).strip() if get("tools_transport") else None
         ),
+        system_as_developer=bool(get("system_as_developer") or False),
     )
 
 

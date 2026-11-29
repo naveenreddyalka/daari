@@ -10054,6 +10054,25 @@ names longer than 64 chars (no truncate / fail-open). Granted long names
 round-trip on the local tier. compare-litellm cites LiteLLM #47434/#52717.
 Covered by `tests/unit/test_long_tool_name_governance.py`.
 
+### GPT-6.2 chat-leg system→developer prompt cache ([#2385](https://github.com/naveenreddyalka/daari/issues/2385))
+
+<!-- tracking:#2385 -->
+**Status:** Done (2026-11-29). `/chat/completions` (and Messages→OpenAI
+bridge) converts leading `system` to `developer` for GPT-6.2 via
+`FrontierParamCompat.system_as_developer` (operator-overridable). Composes
+with sampler strips. Covered by
+`tests/unit/test_gpt_6_2_chat_system_as_developer.py`.
+
+### Background Responses completion_window discounts ([#2377](https://github.com/naveenreddyalka/daari/issues/2377))
+
+<!-- tracking:#2377 -->
+**Status:** Done (2026-11-29). Responses `background: true` with
+`completion_window` `2h` / `8h` bills **0.70×** / **0.60×** Standard via
+`background_completion_window_factor`. GPT-6.2 `service_tier: flex` clears with
+`flex_unsupported_use_background`. Spend rows + `daari report --group-by
+completion_window` surface the window. Covered by
+`tests/unit/test_background_completion_window.py`.
+
 ### MCP Events Extension relay SEP-3415 ([#2368](https://github.com/naveenreddyalka/daari/issues/2368))
 
 <!-- tracking:#2368 -->
@@ -10117,6 +10136,26 @@ OpenAI-shaped routes return 503 `error.type=server_is_overloaded` and
 before close. Messages still go through `safe_detail`. Covered by
 `tests/unit/test_overload_envelopes.py`.
 
+
+### Scope POST /introspect to self for virtual keys ([#2386](https://github.com/naveenreddyalka/daari/issues/2386))
+
+<!-- tracking:#2386 -->
+**Status:** Done (2026-11-29). Virtual-key callers of `POST /introspect` may
+only self-introspect; cross-key and master-token probes return
+`{"active": false}` and write `auth.introspect_denied` (caller `key_id`, no
+token material). Master callers keep full introspection. Compare-litellm cites
+litellm#52838/#52925. Covered by `tests/unit/test_introspect.py`.
+
+### Fence no-duplicate stream delivery ([#2387](https://github.com/naveenreddyalka/daari/issues/2387))
+
+<!-- tracking:#2387 -->
+**Status:** Done (2026-11-29). Hermetic fences prove local mid-die + later tier
+never duplicates buffered deltas (continue ON = once-then-continue; OFF =
+buffer discarded), frontier prefetch death keeps partials + `stream_incomplete`
+with one upstream call, and midstream-continue L6 hop failure fails closed.
+Compare-litellm cites litellm#52461/#52616. Covered by
+`tests/unit/test_stream_fallback_continue.py` and
+`tests/unit/test_stream_incomplete.py`.
 
 ## How to update
 

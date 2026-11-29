@@ -990,7 +990,10 @@ class OpenAIGatewayAdapter(GatewayAdapter):
 
         @router.post("/introspect")
         async def introspect(request: Request) -> dict[str, Any]:
-            """RFC 7662 token introspection for master/virtual keys (#618)."""
+            """RFC 7662 token introspection for master/virtual keys (#618, #2386)."""
+            import hmac
+
+            from daari.enterprise.postgres_audit import audit_log_from_settings
             from daari.server.auth import extract_api_key, introspect_token, resolve_auth
 
             ctx: AppContext = request.app.state.ctx
@@ -998,8 +1001,9 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             store = getattr(request.app.state, "virtual_key_store", None) or getattr(
                 ctx, "virtual_key_store", None
             )
+            caller_token = (extract_api_key(request.headers) or "").strip()
             caller = resolve_auth(
-                extract_api_key(request.headers),
+                caller_token,
                 master_key=master,
                 store=store,
             )
@@ -1018,6 +1022,23 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             else:
                 form = await request.form()
                 token = str(form.get("token") or "")
+
+            # Virtual keys may only self-introspect; cross-tenant / master probes
+            # return RFC 7662 inactive (no 403 oracle) and an audit row (#2386).
+            if caller.kind == "virtual":
+                subject = (token or "").strip()
+                subject_b = subject.encode("utf-8")
+                caller_b = caller_token.encode("utf-8")
+                if len(subject_b) != len(caller_b) or not hmac.compare_digest(
+                    subject_b, caller_b
+                ):
+                    audit_log_from_settings(ctx.settings).record(
+                        actor=caller.client_id or caller.key_id or "virtual",
+                        role="key",
+                        action="auth.introspect_denied",
+                        detail={"key_id": caller.key_id},
+                    )
+                    return {"active": False}
 
             return introspect_token(token, master_key=master, store=store)
 

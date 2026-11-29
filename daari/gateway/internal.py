@@ -158,6 +158,8 @@ class RequestMeta(BaseModel):
     frontier_credential_source: str | None = None
     # Per-turn Responses ``instructions`` kept off the cacheable input prefix (#2376).
     responses_instructions: str | None = None
+    # Background Responses ``completion_window`` (``2h`` / ``8h``) for ledger (#2377).
+    completion_window: str | None = None
 
 
 class InternalRequest(BaseModel):

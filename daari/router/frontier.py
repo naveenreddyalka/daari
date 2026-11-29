@@ -344,10 +344,25 @@ class FrontierExecutor:
         self._http = None
         self._http_base_url = None
 
+    def _system_as_developer(self) -> bool:
+        """True when this slot's model needs chat ``system``→``developer`` (#2385)."""
+        from daari.router.param_compat import lookup_frontier_param_compat
+
+        entry = lookup_frontier_param_compat(
+            self.default_model, table=self.param_compat_table
+        )
+        if entry is not None:
+            return bool(entry.system_as_developer)
+        return wants_gpt_62_developer_cache_placement(self.default_model)
+
     def _build_messages(self, request: InternalRequest) -> list[dict[str, Any]]:
+        as_developer = self._system_as_developer()
         messages: list[dict[str, Any]] = []
         for message in request.messages:
-            entry: dict[str, Any] = {"role": message.role}
+            role = message.role
+            if as_developer and role == "system":
+                role = "developer"
+            entry: dict[str, Any] = {"role": role}
             if message.tool_calls:
                 entry["tool_calls"] = message.tool_calls
             if message.images or message.audio:

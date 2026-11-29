@@ -105,6 +105,19 @@ def captured_events(monkeypatch):
     return events
 
 
+def _openai_text(body: str) -> str:
+    out = []
+    for line in body.splitlines():
+        if not line.startswith("data: ") or line.endswith("[DONE]"):
+            continue
+        payload = json.loads(line[len("data: ") :])
+        if "error" in payload:
+            continue
+        for choice in payload.get("choices", []):
+            out.append(choice.get("delta", {}).get("content") or "")
+    return "".join(out)
+
+
 @pytest.mark.asyncio
 async def test_frontier_mid_relay_emits_stream_incomplete_and_records_breaker(
     tmp_path, captured_events
@@ -126,9 +139,10 @@ async def test_frontier_mid_relay_emits_stream_incomplete_and_records_breaker(
         confidence_threshold=0.99,
     )
     body = await _collect(router.stream_openai_chunks(_request()))
-    assert frontier.stream_calls == 1
-    assert '"content": "FRONTIER "' in body or "FRONTIER " in body
-    assert '"content": "PARTIAL"' in body or "PARTIAL" in body
+    assert frontier.stream_calls == 1, "prefetch death must not re-dispatch (#2387)"
+    text = _openai_text(body)
+    assert text.count("FRONTIER ") == 1
+    assert text.count("PARTIAL") == 1
     errors = _openai_errors(body)
     assert errors, "truncated relay must emit an in-band error"
     err = errors[-1]["error"]

@@ -301,6 +301,18 @@ builds are superseded. The live LTS patch on the prior line is
   token, a dead local/L6 hop continues on the next tier/slot with the partial
   replayed into the transcript (see
   [routing tiers](../concepts/routing-tiers.md#mid-stream-fallback-continuation)).
+- **No-duplicate stream delivery** — LiteLLM's 11-20 wave fixed streams that
+  retried after output had already reached the client (duplicate events +
+  extra billing; [litellm#52461](https://github.com/BerriAI/litellm/issues/52461))
+  and streams that restarted on a fallback group after reasoning output
+  ([litellm#52616](https://github.com/BerriAI/litellm/issues/52616)). daari is
+  immune by construction: local tiers buffer into `pending_chunks` and flush
+  once on success or an explicit continue/fail path; the frontier relay
+  prefetches the whole upstream stream before the first client byte and keeps
+  partials + `stream_incomplete` on mid-stream death (never re-dispatch);
+  midstream-continue L6 hops fail closed with no retry. Fenced by
+  `tests/unit/test_stream_fallback_continue.py` and
+  `tests/unit/test_stream_incomplete.py`.
 - **Daily request + token limits** — 1.109 adds deployment RPD/TPD
   (with `daily_reset_time`) and per-provider/model RPM/TPM on project quotas.
   daari already fences key/team/user `--rpd` / `--user-rpd` and `--tpd` /
@@ -516,5 +528,17 @@ operator `models.lifecycle` keys still win): `/v1/models` shows
 date. LiteLLM relies on its hosted `model_prices_and_context_window.json`
 refresh plus the provider's own 404; there is no local deprecation calendar
 or pre-cutover warning.
+
+### Key introspection scoping ([litellm#52838](https://github.com/BerriAI/litellm/issues/52838) / [#52925](https://github.com/BerriAI/litellm/pull/52925))
+
+LiteLLM's 11-20 wave fixed `/key/info` letting a key with no user read
+**other** userless keys by hash or alias (backported across LTS lines). The
+class: key-introspection surfaces that authenticate the caller but never
+scope *which* keys the caller may inspect. daari's RFC 7662 `POST /introspect`
+scopes the same way at the edge: **master** callers keep full introspection;
+**virtual keys** may **self-introspect** only — any other subject (cross-tenant
+token or the master key) returns `{"active": false}` with an
+`auth.introspect_denied` audit row (caller `key_id`, no token material). See
+[auth-and-keys](../guides/configuration/auth-and-keys.md#token-introspection-rfc-7662).
 
 Measured on the same Ollama corpus: [benchmark vs LiteLLM](benchmark-vs-litellm.md). Short matrix: [compare](compare.md).
