@@ -471,11 +471,23 @@ clears the tier with `daari_meta.warning=ultrafast_eu_unsupported`; unsupported
 models get `ultrafast_unsupported_model`), `standard` / `default` / `auto` /
 missing is 1×. Gemini 4 Hydrogen `priority` is 1.8× (Google's published factor); every
 other model stays at 2×. Hydrogen Batch/Flex use the shared `flex` 0.5×
-multiplier. Unknown values log `service_tier_ignored` and bill as standard.
+multiplier. GPT-6.2 does **not** support Flex — `service_tier: flex` is
+cleared with `daari_meta.warning=flex_unsupported_use_background`; use
+Responses `background: true` plus `completion_window` instead (below).
+Unknown values log `service_tier_ignored` and bill as standard.
 When OpenAI rejects a requested tier under org/project service-tier
 restrictions (400 with `error.param=service_tier`), L6 retries once without
 the tier, stamps `service_tier_degraded`, and bills from the response's
 `service_tier` field.
+
+### Background Responses completion_window
+
+When `POST /v1/responses` sets `background: true` with `completion_window`
+`2h` or `8h`, the ledger multiplies Standard rates by **0.70×** (−30%) or
+**0.60×** (−40%) respectively (OpenAI 2026-11-17 public beta). The window is
+written on the spend row and is groupable via `daari report --group-by
+completion_window`. Unknown windows log `completion_window_ignored` and bill
+1.0×. Non-background requests ignore `completion_window` for billing.
 
 Virtual keys and teams may also set `allowed_service_tiers` (intersected,
 most restrictive) so expensive tiers cannot be requested without governance;

@@ -2680,7 +2680,7 @@ def spend_report(
         "--group-by",
         help=(
             "Comma-separated dims: model,team,key,user,tier,usage_speed,service_tier,"
-            "credential_source,frontier_slot_id (#1931, #2314)."
+            "completion_window,credential_source,frontier_slot_id (#1931, #2314, #2377)."
         ),
     ),
     bucket: str | None = typer.Option(

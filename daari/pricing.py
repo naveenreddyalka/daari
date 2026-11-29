@@ -31,12 +31,21 @@ _SERVICE_TIER_FACTORS = {
     "auto": 1.0,
 }
 
+# Background Responses completion_window discounts vs Standard (#2377).
+# OpenAI 2026-11-17: 2h −30%, 8h −40% (public beta; replaces Flex on GPT-6.2).
+_BACKGROUND_COMPLETION_WINDOW_FACTORS = {
+    "2h": 0.70,
+    "8h": 0.60,
+}
+
 # OpenAI Ultrafast is only published for these Responses models (#1519, #2375).
 _ULTRAFAST_MODELS = ("gpt-6.1-sol", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol")
 # GPT-6.2 Ultrafast promo: 3× Standard until the PT calendar day of list cutover (#2375).
 _ULTRAFAST_PROMO_MODELS = ("gpt-6.2-astra", "gpt-6.2-sol")
 _ULTRAFAST_PROMO_FACTOR = 3.0
 _ULTRAFAST_PROMO_ENDS = date(2027, 3, 1)  # list 6× from this PT day onward
+# GPT-6.2 does not support Flex; use background completion_window instead (#2377).
+_FLEX_UNSUPPORTED_MODELS = ("gpt-6.2-astra", "gpt-6.2-sol")
 
 # Anthropic fast mode (#1702). Opus 5.5 and Fable 5.2 are GA (no beta header);
 # Opus 5 / 4.8 still need the beta. Fable 5.2: $16/$80 at speed=fast (#2204).
@@ -156,6 +165,34 @@ def service_tier_factor(
     return 1.0
 
 
+def background_completion_window_factor(window: str | None) -> float:
+    """Multiplier for Responses ``background`` + ``completion_window`` (#2377).
+
+    Published windows: ``2h`` → 0.70× Standard (−30%), ``8h`` → 0.60× (−40%).
+    Unknown / missing → 1.0 (no discount). Callers pass the window only when
+    ``background: true``.
+    """
+    if window is None or not str(window).strip():
+        return 1.0
+    key = str(window).strip().lower()
+    if key in _BACKGROUND_COMPLETION_WINDOW_FACTORS:
+        return _BACKGROUND_COMPLETION_WINDOW_FACTORS[key]
+    from daari.gateway.request_log import log_gateway_event
+
+    log_gateway_event("completion_window_ignored", {"completion_window": key})
+    return 1.0
+
+
+def normalize_completion_window(window: str | None) -> str | None:
+    """Return ``2h`` / ``8h`` when recognized; else None."""
+    if window is None or not str(window).strip():
+        return None
+    key = str(window).strip().lower()
+    if key in _BACKGROUND_COMPLETION_WINDOW_FACTORS:
+        return key
+    return None
+
+
 def ultrafast_mode_spec(model: str | None) -> dict[str, bool] | None:
     """Catalog flags for OpenAI Ultrafast, or None when the id does not publish it (#2375)."""
     matched = matching_model_key(model or "", _ULTRAFAST_MODELS) if model else None
@@ -195,10 +232,15 @@ def resolve_service_tier_for_request(
 
     Unsupported model or EU-pinned Astra must not silently bill at 1.0× while
     still advertising ultrafast upstream — clear the tier and set a warning.
+    GPT-6.2 rejects Flex (use background ``completion_window`` instead) (#2377).
     """
     if service_tier is None or not str(service_tier).strip():
         return ServiceTierDecision(service_tier=None)
     key = str(service_tier).strip().lower()
+    if key == "flex" and model and matching_model_key(model, _FLEX_UNSUPPORTED_MODELS):
+        return ServiceTierDecision(
+            service_tier=None, warning="flex_unsupported_use_background"
+        )
     if key != "ultrafast":
         return ServiceTierDecision(service_tier=key)
     matched = matching_model_key(model or "", _ULTRAFAST_MODELS) if model else None
@@ -567,6 +609,7 @@ def cost_breakdown(
     region_pin: str | None = None,
     billing_path: str | None = None,
     usage_speed: str | None = None,
+    completion_window: str | None = None,
     now: date | datetime | None = None,
 ) -> CostBreakdown:
     """Input/output USD components; ``input + output == cost_usd(...)``."""
@@ -592,6 +635,7 @@ def cost_breakdown(
         service_tier_factor(service_tier, model, now=now)
         * regional_processing_factor(region_pin, model)
         * anthropic_speed_factor(usage_speed)
+        * background_completion_window_factor(completion_window)
     )
     return CostBreakdown(input_usd=input_raw * factor, output_usd=output_raw * factor)
 
@@ -610,6 +654,7 @@ def cost_usd(
     region_pin: str | None = None,
     billing_path: str | None = None,
     usage_speed: str | None = None,
+    completion_window: str | None = None,
     now: date | datetime | None = None,
 ) -> float:
     return cost_breakdown(
@@ -625,6 +670,7 @@ def cost_usd(
         region_pin=region_pin,
         billing_path=billing_path,
         usage_speed=usage_speed,
+        completion_window=completion_window,
         now=now,
     ).total
 
@@ -643,6 +689,7 @@ def multi_agent_cost_breakdown(
     service_tier: str | None = None,
     region_pin: str | None = None,
     usage_speed: str | None = None,
+    completion_window: str | None = None,
     now: date | datetime | None = None,
 ) -> CostBreakdown:
     """Cost-true multi_agent split: each nested row at its declared model (#1553).
@@ -659,6 +706,7 @@ def multi_agent_cost_breakdown(
         service_tier=service_tier,
         region_pin=region_pin,
         usage_speed=usage_speed,
+        completion_window=completion_window,
         now=now,
     )
     nested_in = 0

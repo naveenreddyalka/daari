@@ -39,6 +39,7 @@ _COLUMNS = (
     "cache_hit",
     "usage_speed",
     "service_tier",
+    "completion_window",
     "credential_source",
     "frontier_slot_id",
 )
@@ -63,6 +64,7 @@ EXPORT_FIELDS = (
     "cache_hit",
     "usage_speed",
     "service_tier",
+    "completion_window",
     "credential_source",
     "frontier_slot_id",
 )
@@ -75,6 +77,7 @@ GROUP_BY_DIMS = (
     "tier",
     "usage_speed",
     "service_tier",
+    "completion_window",
     "credential_source",
     "frontier_slot_id",
 )
@@ -86,6 +89,7 @@ _GROUP_BY_COLUMNS = {
     "tier": "tier",
     "usage_speed": "usage_speed",
     "service_tier": "service_tier",
+    "completion_window": "completion_window",
     "credential_source": "credential_source",
     "frontier_slot_id": "frontier_slot_id",
 }
@@ -111,6 +115,7 @@ CREATE TABLE IF NOT EXISTS spend_requests (
     cache_hit INTEGER NOT NULL DEFAULT 0,
     usage_speed TEXT NOT NULL DEFAULT '',
     service_tier TEXT NOT NULL DEFAULT '',
+    completion_window TEXT NOT NULL DEFAULT '',
     credential_source TEXT NOT NULL DEFAULT '',
     frontier_slot_id TEXT NOT NULL DEFAULT ''
 );
@@ -140,6 +145,7 @@ CREATE TABLE IF NOT EXISTS spend_requests (
     cache_hit INTEGER NOT NULL DEFAULT 0,
     usage_speed TEXT NOT NULL DEFAULT '',
     service_tier TEXT NOT NULL DEFAULT '',
+    completion_window TEXT NOT NULL DEFAULT '',
     credential_source TEXT NOT NULL DEFAULT '',
     frontier_slot_id TEXT NOT NULL DEFAULT ''
 );
@@ -193,6 +199,13 @@ _PG_SPEND_FRONTIER_SLOT_MIGRATE = (
     "ALTER TABLE spend_requests ADD COLUMN IF NOT EXISTS "
     "frontier_slot_id TEXT NOT NULL DEFAULT ''"
 )
+_SPEND_COMPLETION_WINDOW_MIGRATE = (
+    "ALTER TABLE spend_requests ADD COLUMN completion_window TEXT NOT NULL DEFAULT ''"
+)
+_PG_SPEND_COMPLETION_WINDOW_MIGRATE = (
+    "ALTER TABLE spend_requests ADD COLUMN IF NOT EXISTS "
+    "completion_window TEXT NOT NULL DEFAULT ''"
+)
 
 
 @dataclass
@@ -206,6 +219,8 @@ class SpendContext:
     service_tier: str | None = None
     region_pin: str | None = None
     usage_speed: str | None = None
+    # Background Responses completion_window (``2h`` / ``8h``) (#2377).
+    completion_window: str | None = None
     pricing: Any = None
     fallback_per_1k: float = 0.002
     reported_cost: float | None = None
@@ -249,6 +264,7 @@ def compute_request_usd(
     service_tier: str | None = None,
     region_pin: str | None = None,
     usage_speed: str | None = None,
+    completion_window: str | None = None,
     avoided_model: str | None = None,
     cache_write_tokens: int = 0,
     cache_ttl: str | None = None,
@@ -275,6 +291,7 @@ def compute_request_usd(
                 service_tier=service_tier,
                 region_pin=region_pin,
                 usage_speed=usage_speed,
+                completion_window=completion_window,
             )
             spent += max(0.0, float(tool_cost_usd or 0.0))
         return round(max(0.0, spent), 8), 0.0
@@ -289,6 +306,7 @@ def compute_request_usd(
         cache_ttl=cache_ttl,
         service_tier=service_tier,
         region_pin=region_pin,
+        completion_window=completion_window,
     )
     return 0.0, round(max(0.0, avoided), 8)
 
@@ -314,6 +332,7 @@ def export_dict(row: dict[str, Any]) -> dict[str, Any]:
         "cache_hit": bool(row["cache_hit"]),
         "usage_speed": row.get("usage_speed") or "",
         "service_tier": row.get("service_tier") or "",
+        "completion_window": row.get("completion_window") or "",
         "credential_source": row.get("credential_source") or "",
         "frontier_slot_id": row.get("frontier_slot_id") or "",
     }
@@ -454,6 +473,8 @@ class SpendLedger:
             conn.execute(_SPEND_CREDENTIAL_SOURCE_MIGRATE)
         if columns and "frontier_slot_id" not in columns:
             conn.execute(_SPEND_FRONTIER_SLOT_MIGRATE)
+        if columns and "completion_window" not in columns:
+            conn.execute(_SPEND_COMPLETION_WINDOW_MIGRATE)
         if columns:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_spend_requests_user ON spend_requests (user_id)"
@@ -487,6 +508,7 @@ class SpendLedger:
         cache_hit: bool = False,
         usage_speed: str = "",
         service_tier: str = "",
+        completion_window: str = "",
         credential_source: str = "",
         frontier_slot_id: str = "",
     ) -> None:
@@ -500,8 +522,8 @@ class SpendLedger:
                         ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,
                         input_tokens, output_tokens, cached_tokens, cache_write_tokens,
                         cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,
-                        credential_source, frontier_slot_id
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        completion_window, credential_source, frontier_slot_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         ts or _now_iso(),
@@ -522,6 +544,7 @@ class SpendLedger:
                         1 if cache_hit else 0,
                         usage_speed or "",
                         service_tier or "",
+                        completion_window or "",
                         credential_source or "",
                         frontier_slot_id or "",
                     ),
@@ -562,6 +585,7 @@ class SpendLedger:
             service_tier=bound.service_tier,
             region_pin=bound.region_pin,
             usage_speed=getattr(bound, "usage_speed", None),
+            completion_window=getattr(bound, "completion_window", None),
             tool_cost_usd=float(getattr(bound, "tool_cost_usd", 0.0) or 0.0),
         )
         client = kwargs.get("client_id") or bound.client_id or ""
@@ -587,6 +611,7 @@ class SpendLedger:
             cache_hit=bool(kwargs.get("cache_hit")),
             usage_speed=str(getattr(bound, "usage_speed", None) or ""),
             service_tier=str(getattr(bound, "service_tier", None) or ""),
+            completion_window=str(getattr(bound, "completion_window", None) or ""),
             credential_source=str(
                 kwargs.get("credential_source") or getattr(bound, "credential_source", "") or ""
             ),
@@ -659,7 +684,7 @@ class SpendLedger:
             "SELECT ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,"
             " input_tokens, output_tokens, cached_tokens, cache_write_tokens,"
             " cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,"
-            " credential_source, frontier_slot_id"
+            " completion_window, credential_source, frontier_slot_id"
             f" FROM spend_requests WHERE {where} ORDER BY ts, id"
         )
         if limit is not None:
@@ -988,6 +1013,7 @@ class PostgresSpendLedger(SpendLedger):
                     cur.execute(_PG_SPEND_SERVICE_TIER_MIGRATE)
                     cur.execute(_PG_SPEND_CREDENTIAL_SOURCE_MIGRATE)
                     cur.execute(_PG_SPEND_FRONTIER_SLOT_MIGRATE)
+                    cur.execute(_PG_SPEND_COMPLETION_WINDOW_MIGRATE)
                     cur.execute(
                         "CREATE INDEX IF NOT EXISTS idx_spend_requests_user "
                         "ON spend_requests (user_id)"
@@ -1026,6 +1052,7 @@ class PostgresSpendLedger(SpendLedger):
         cache_hit: bool = False,
         usage_speed: str = "",
         service_tier: str = "",
+        completion_window: str = "",
         credential_source: str = "",
         frontier_slot_id: str = "",
     ) -> None:
@@ -1040,9 +1067,9 @@ class PostgresSpendLedger(SpendLedger):
                             ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,
                             input_tokens, output_tokens, cached_tokens, cache_write_tokens,
                             cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,
-                            credential_source, frontier_slot_id
+                            completion_window, credential_source, frontier_slot_id
                         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                                  %s, %s, %s)
+                                  %s, %s, %s, %s)
                         """,
                         (
                             ts or _now_iso(),
@@ -1063,6 +1090,7 @@ class PostgresSpendLedger(SpendLedger):
                             1 if cache_hit else 0,
                             usage_speed or "",
                             service_tier or "",
+                            completion_window or "",
                             credential_source or "",
                             frontier_slot_id or "",
                         ),
@@ -1137,7 +1165,7 @@ class PostgresSpendLedger(SpendLedger):
             "SELECT ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,"
             " input_tokens, output_tokens, cached_tokens, cache_write_tokens,"
             " cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,"
-            " credential_source, frontier_slot_id"
+            " completion_window, credential_source, frontier_slot_id"
             f" FROM spend_requests WHERE {where} ORDER BY ts, id"
         )
         if limit is not None:

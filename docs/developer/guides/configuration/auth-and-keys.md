@@ -33,12 +33,17 @@ tickets.
 
 ### Token introspection (RFC 7662)
 
-`POST /introspect` lets an authenticated caller (master or virtual key) ask
-whether another token is active without leaking secrets. Accepts JSON
-`{"token":"…"}` or form `token=…`. Response: `{"active": true, …}` with
-`client_id`, `username`, optional `exp`, `team_id` / `team_name`, `tier_cap`,
-`rpm` / `tpm` / `rpd` (omitted when 0); or `{"active": false}` for unknown / revoked / expired tokens
-(HTTP 200). Unauthenticated callers get 401.
+`POST /introspect` lets an authenticated caller ask whether a token is active
+without leaking secrets. Accepts JSON `{"token":"…"}` or form `token=…`.
+**Master** callers may introspect any token. **Virtual-key** callers may
+introspect **only the token they authenticated with** (self-introspection);
+any other subject (including another team's key or the master key) returns
+`{"active": false}` (RFC 7662-safe deny, no 403 oracle) and writes an
+`auth.introspect_denied` audit row with the caller `key_id` (no token
+material). Response: `{"active": true, …}` with `client_id`, `username`,
+optional `exp`, `team_id` / `team_name`, `tier_cap`, `rpm` / `tpm` / `rpd`
+(omitted when 0); or `{"active": false}` for unknown / revoked / expired /
+out-of-scope tokens (HTTP 200). Unauthenticated callers get 401.
 
 Tunnel setup (`daari setup cursor --tunnel`) auto-generates a key when unset.
 
