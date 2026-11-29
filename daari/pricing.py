@@ -20,7 +20,7 @@ from typing import Any
 
 # OpenAI / Anthropic / OpenRouter service_tier multipliers (#430).
 # `fast` is OpenAI's 30 Jul 2026 rename of Priority (same 2× Standard) (#1527).
-# `ultrafast` is 6× Standard for gpt-6.1-sol / gpt-6-astra (#1519).
+# `ultrafast` list is 6× Standard; GPT-6.2 promo is 3× through 2027-02-28 PT (#1519, #2375).
 _SERVICE_TIER_FACTORS = {
     "flex": 0.5,
     "priority": 2.0,
@@ -31,8 +31,12 @@ _SERVICE_TIER_FACTORS = {
     "auto": 1.0,
 }
 
-# OpenAI Ultrafast is only published for these Responses models (#1519).
-_ULTRAFAST_MODELS = ("gpt-6.1-sol", "gpt-6-astra")
+# OpenAI Ultrafast is only published for these Responses models (#1519, #2375).
+_ULTRAFAST_MODELS = ("gpt-6.1-sol", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol")
+# GPT-6.2 Ultrafast promo: 3× Standard until the PT calendar day of list cutover (#2375).
+_ULTRAFAST_PROMO_MODELS = ("gpt-6.2-astra", "gpt-6.2-sol")
+_ULTRAFAST_PROMO_FACTOR = 3.0
+_ULTRAFAST_PROMO_ENDS = date(2027, 3, 1)  # list 6× from this PT day onward
 
 # Anthropic fast mode (#1702). Opus 5.5 and Fable 5.2 are GA (no beta header);
 # Opus 5 / 4.8 still need the beta. Fable 5.2: $16/$80 at speed=fast (#2204).
@@ -46,8 +50,8 @@ _ANTHROPIC_FAST_MODELS = (
     "claude-opus-4-8",
 )
 _ANTHROPIC_FAST_PREVIEW = frozenset({"claude-opus-5", "claude-opus-4.8", "claude-opus-4-8"})
-# Astra Ultrafast supports US residency + global only; EU pin is unsupported.
-_ULTRAFAST_EU_UNSUPPORTED = frozenset({"gpt-6-astra"})
+# Astra-class Ultrafast supports US residency + global only; EU pin is unsupported.
+_ULTRAFAST_EU_UNSUPPORTED = frozenset({"gpt-6-astra", "gpt-6.2-astra"})
 
 # Model+speed deprecations the model-level lifecycle table cannot express (#2053).
 # Seeded for Anthropic's Opus 4.8 fast-mode removal (deprecated 2026-10-30,
@@ -93,11 +97,42 @@ def anthropic_speed_factor(speed: str | None) -> float:
     return 1.0
 
 
-def service_tier_factor(tier: str | None, model: str | None = None) -> float:
+def _ultrafast_as_of(
+    settings: Any | None = None,
+    now: date | datetime | None = None,
+) -> date:
+    """PT calendar day for Ultrafast promo cutover; hermetic via settings/now (#2375)."""
+    if now is not None:
+        if isinstance(now, datetime):
+            if now.tzinfo is not None:
+                from zoneinfo import ZoneInfo
+
+                return now.astimezone(ZoneInfo("America/Los_Angeles")).date()
+            return now.date()
+        return now
+    if settings is not None:
+        models = getattr(settings, "models", None)
+        override = getattr(models, "speed_lifecycle_as_of", None) if models else None
+        parsed = _parse_lifecycle_day(override)
+        if parsed is not None:
+            return parsed
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo("America/Los_Angeles")).date()
+
+
+def service_tier_factor(
+    tier: str | None,
+    model: str | None = None,
+    *,
+    settings: Any | None = None,
+    now: date | datetime | None = None,
+) -> float:
     """Multiplier for a client `service_tier`. Unknown → 1.0 + event.
 
     Gemini 4 Hydrogen publishes Priority at 1.8×, not the shared OpenAI 2×
     ``priority`` factor (#2359). Flex/Batch stay on the shared 0.5× ``flex``.
+    GPT-6.2 Ultrafast is 3× Standard before 2027-03-01 PT, then 6× (#2375).
     """
     if tier is None or not str(tier).strip():
         return 1.0
@@ -108,12 +143,28 @@ def service_tier_factor(tier: str | None, model: str | None = None) -> float:
         and matching_model_key(model, ("gemini-4-hydrogen",)) is not None
     ):
         return 1.8
+    if key == "ultrafast":
+        if model and matching_model_key(model, _ULTRAFAST_PROMO_MODELS) is not None:
+            if _ultrafast_as_of(settings, now) < _ULTRAFAST_PROMO_ENDS:
+                return _ULTRAFAST_PROMO_FACTOR
+        return _SERVICE_TIER_FACTORS["ultrafast"]
     if key in _SERVICE_TIER_FACTORS:
         return _SERVICE_TIER_FACTORS[key]
     from daari.gateway.request_log import log_gateway_event
 
     log_gateway_event("service_tier_ignored", {"tier": key})
     return 1.0
+
+
+def ultrafast_mode_spec(model: str | None) -> dict[str, bool] | None:
+    """Catalog flags for OpenAI Ultrafast, or None when the id does not publish it (#2375)."""
+    matched = matching_model_key(model or "", _ULTRAFAST_MODELS) if model else None
+    if matched is None:
+        return None
+    return {
+        "supported": True,
+        "eu_supported": matched not in _ULTRAFAST_EU_UNSUPPORTED,
+    }
 
 
 def regional_processing_factor(region_pin: str | None, model: str | None) -> float:
@@ -538,7 +589,7 @@ def cost_breakdown(
         input_raw += write_tokens / 1_000_000 * _cache_write_rate(price, cache_ttl)
     output_raw = max(0, output_tokens) / 1_000_000 * price.output_per_1m
     factor = (
-        service_tier_factor(service_tier, model)
+        service_tier_factor(service_tier, model, now=now)
         * regional_processing_factor(region_pin, model)
         * anthropic_speed_factor(usage_speed)
     )

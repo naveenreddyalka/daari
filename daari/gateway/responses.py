@@ -228,9 +228,10 @@ def responses_input_to_messages(
     body: ResponsesRequest,
     *,
     dropped_parts: list[str] | None = None,
+    include_instructions: bool = True,
 ) -> list[Message]:
     messages: list[Message] = []
-    if body.instructions:
+    if include_instructions and body.instructions:
         messages.append(Message(role="system", content=body.instructions))
     if isinstance(body.input, str):
         messages.append(Message(role="user", content=body.input))
@@ -1299,7 +1300,35 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             owner_key_id = _owner_key_id_from_request(request)
             claims = getattr(request.state, "auth_claims", None)
             dropped_content_parts: list[str] = []
-            messages = responses_input_to_messages(body, dropped_parts=dropped_content_parts)
+            from daari.router.openai_encrypted_reasoning import (
+                wants_gpt_62_developer_cache_placement,
+            )
+
+            model_for_placement = body.model or ctx.settings.models.l3
+            keep_instructions_top_level = False
+            if (
+                wants_gpt_62_developer_cache_placement(model_for_placement)
+                and body.instructions
+            ):
+                # Stable prefix already in input / prior turn → keep per-turn
+                # instructions off the cacheable developer message (#2376).
+                input_has_prefix = False
+                if isinstance(body.input, list):
+                    for item in body.input:
+                        if not isinstance(item, dict):
+                            continue
+                        role = str(item.get("role") or "").strip().lower()
+                        if role in {"system", "developer"}:
+                            input_has_prefix = True
+                            break
+                keep_instructions_top_level = bool(
+                    body.previous_response_id or input_has_prefix
+                )
+            messages = responses_input_to_messages(
+                body,
+                dropped_parts=dropped_content_parts,
+                include_instructions=not keep_instructions_top_level,
+            )
             if body.previous_response_id:
                 from daari.enterprise.audit import maybe_audit_tenancy_denied
 
@@ -1349,6 +1378,8 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             )
             apply_cost_tier(body, meta)
             meta.dropped_content_parts = list(dropped_content_parts)
+            if keep_instructions_top_level and body.instructions:
+                meta.responses_instructions = body.instructions
             model = body.model or ctx.settings.models.l3
             request.state.responses_body = body
             denied = _reject_responses_model(

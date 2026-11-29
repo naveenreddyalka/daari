@@ -84,8 +84,24 @@ def wants_openai_encrypted_reasoning(request: InternalRequest) -> bool:
     return isinstance(thinking, dict) and bool(thinking)
 
 
-def messages_to_responses_input(messages: list[Message]) -> list[dict[str, Any]]:
-    """Convert internal messages into Responses ``input`` items, replaying encrypted reasoning."""
+def wants_gpt_62_developer_cache_placement(model: str | None) -> bool:
+    """True for GPT-6.2+ where top-level ``instructions`` are appended after input (#2376)."""
+    from daari.pricing import matching_model_key
+
+    return matching_model_key(model or "", ("gpt-6.2",)) is not None
+
+
+def messages_to_responses_input(
+    messages: list[Message],
+    *,
+    system_as_developer: bool = False,
+) -> list[dict[str, Any]]:
+    """Convert internal messages into Responses ``input`` items, replaying encrypted reasoning.
+
+    When ``system_as_developer`` is set (GPT-6.2+ ``store: false``), leading system
+    text is emitted as ``role: developer`` so it stays in the prompt-cache prefix
+    instead of trailing top-level ``instructions`` (#2376).
+    """
     items: list[dict[str, Any]] = []
     for message in messages:
         encrypted_blocks = [
@@ -141,7 +157,10 @@ def messages_to_responses_input(messages: list[Message]) -> list[dict[str, Any]]
                 }
             )
             continue
-        role = message.role if message.role in {"user", "assistant", "system"} else "user"
+        allowed = {"user", "assistant", "system", "developer"}
+        role = message.role if message.role in allowed else "user"
+        if system_as_developer and role == "system":
+            role = "developer"
         content = message.content or ""
         if role == "assistant":
             items.append(

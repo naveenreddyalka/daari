@@ -10045,6 +10045,26 @@ alerts on `daari report` without a POST. A signed webhook and
 `daari_performance_alerts_total{kind}` fire once per resource, kind, and UTC
 day. Covered by `tests/unit/test_performance_alerts.py`.
 
+### Long tool-name governance fence ([#2369](https://github.com/naveenreddyalka/daari/issues/2369))
+
+<!-- tracking:#2369 -->
+**Status:** Done (2026-11-28). Hermetic tests prove MCP allow/deny,
+`server_tools`, chat `allowed_tools`, and Messages bridge match full tool
+names longer than 64 chars (no truncate / fail-open). Granted long names
+round-trip on the local tier. compare-litellm cites LiteLLM #47434/#52717.
+Covered by `tests/unit/test_long_tool_name_governance.py`.
+
+### MCP Events Extension relay SEP-3415 ([#2368](https://github.com/naveenreddyalka/daari/issues/2368))
+
+<!-- tracking:#2368 -->
+**Status:** Done (2026-11-28). Egress `initialize` caches
+`capabilities.extensions`; ingress advertises
+`io.modelcontextprotocol/events` only when a bound egress server does.
+`events/list` and `events/poll` relay with opaque cursors and
+`mcp_events_*` audit events; grant fail-closed returns empty catalogs.
+`events/stream` / `events/subscribe` return not-supported; unknown methods
+stay `-32601`. Covered by `tests/unit/test_mcp_events_sep3415.py`.
+
 ### GPT-6.2 Astra and Sol catalog rates ([#2367](https://github.com/naveenreddyalka/daari/issues/2367))
 
 <!-- tracking:#2367 -->
@@ -10054,6 +10074,27 @@ day. Covered by `tests/unit/test_performance_alerts.py`.
 the GPT-6 family (tools, JSON, vision, audio, long_context). 12h prompt-cache
 TTL bills `cache_write_12h_per_1m`. Covered by
 `tests/unit/test_gpt_6_2_pricing.py`.
+
+### GPT-6.2 store:false prompt-cache placement ([#2376](https://github.com/naveenreddyalka/daari/issues/2376))
+
+<!-- tracking:#2376 -->
+**Status:** Done (2026-11-28). L6 Responses payloads for GPT-6.2+ with
+hardcoded `store: false` emit leading system text as the first `input`
+item with `role: "developer"` (Chat/Messages bridges included). Distinct
+per-turn `instructions` stay top-level so continuations do not double-bill
+the stable prefix. Covered by
+`tests/unit/test_gpt_6_2_prompt_cache_placement.py`.
+
+### GPT-6.2 Ultrafast allowlist + 3× promo ([#2375](https://github.com/naveenreddyalka/daari/issues/2375))
+
+<!-- tracking:#2375 -->
+**Status:** Done (2026-11-28). `_ULTRAFAST_MODELS` includes `gpt-6.2-astra` /
+`gpt-6.2-sol`; Astra-class EU pins still clear with
+`ultrafast_eu_unsupported`. GPT-6.2 Ultrafast bills **3×** Standard before
+2027-03-01 PT (via `speed_lifecycle_as_of` / `now`), then **6×** list.
+`/v1/models` cards advertise `service_tier.ultrafast` only for allowlisted
+ids (`eu_supported` false for Astra). Covered by
+`tests/unit/test_gpt_6_2_ultrafast.py`.
 
 ### Gemini 4 Hydrogen catalog ([#2359](https://github.com/naveenreddyalka/daari/issues/2359))
 

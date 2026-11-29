@@ -228,6 +228,9 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
         speed = anthropic_speed_capability(model_id, pricing=getattr(settings, "pricing", None))
         if speed is not None:
             card["speed"] = speed
+        ultra = openai_ultrafast_capability(model_id, settings=settings)
+        if ultra is not None:
+            card["service_tier"] = ultra
         if is_ollama_cloud_model(model_id):
             card["hosted_on"] = "ollama-cloud"
         cards.append(card)
@@ -556,6 +559,37 @@ def anthropic_speed_capability(
     return {
         "fast": {
             **spec,
+            "input_per_1m": price.input_per_1m * factor,
+            "output_per_1m": price.output_per_1m * factor,
+        }
+    }
+
+
+def openai_ultrafast_capability(
+    model_id: str,
+    *,
+    pricing: Any = None,
+    settings: Any = None,
+    fallback_per_1k: float = 0.002,
+) -> dict[str, Any] | None:
+    """``service_tier.ultrafast`` for published Ultrafast ids (#2375)."""
+    from daari.pricing import resolve_price, service_tier_factor, ultrafast_mode_spec
+
+    spec = ultrafast_mode_spec(model_id)
+    if spec is None:
+        return None
+    if pricing is None:
+        pricing = getattr(settings, "pricing", None) if settings is not None else None
+    if pricing is None:
+        from daari.config.settings import PricingSettings
+
+        pricing = PricingSettings()
+    price = resolve_price(model_id, pricing, fallback_per_1k=fallback_per_1k)
+    factor = service_tier_factor("ultrafast", model_id, settings=settings)
+    return {
+        "ultrafast": {
+            **spec,
+            "factor": factor,
             "input_per_1m": price.input_per_1m * factor,
             "output_per_1m": price.output_per_1m * factor,
         }
