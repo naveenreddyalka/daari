@@ -62,13 +62,15 @@ _SUPPORTED_TOOL_TYPES: frozenset[str] = frozenset({"function"})
 
 def unsupported_responses_tools(tools: list[dict[str, Any]] | None) -> list[str]:
     """Return unsupported tool type names (stable order, unique)."""
+    from daari.gateway.deferred_tools import SEARCH_TOOL_TYPES
+
     if not tools:
         return []
     seen: set[str] = set()
     bad: list[str] = []
     for tool in tools:
         kind = str(tool.get("type") or "") or "(missing)"
-        if kind in _SUPPORTED_TOOL_TYPES:
+        if kind in _SUPPORTED_TOOL_TYPES or kind in SEARCH_TOOL_TYPES:
             continue
         if kind in seen:
             continue
@@ -157,6 +159,8 @@ class ResponsesRequest(BaseModel):
     user: str | None = None
     # gpt-6.1-sol / GPT-5.6 Responses multi-agent beta (#1478).
     multi_agent: dict[str, Any] | None = None
+    # OpenRouter deferred tool protocol control (#2392).
+    deferred_tools: dict[str, Any] | None = None
 
 
 class CompactRequest(BaseModel):
@@ -1229,11 +1233,29 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             mcp_ss_enabled = server_side_responses_enabled(ctx.settings)
             mcp_configured = configured_mcp_server_ids(ctx.settings)
             # Wire the #1135 helper so hosted types never silently drop (#1478).
+            from daari.gateway.deferred_tools import (
+                DeferredToolsError,
+                SEARCH_TOOL_TYPES,
+                resolve_tools_for_model,
+            )
+
+            try:
+                if body.deferred_tools is not None:
+                    from daari.gateway.deferred_tools import validate_deferred_tools_control
+
+                    validate_deferred_tools_control(body.deferred_tools)
+            except DeferredToolsError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
             hosted_bad = unsupported_responses_tools(body.tools)
             if mcp_ss_enabled:
                 hosted_bad = [kind for kind in hosted_bad if kind != "mcp"]
             if hosted_bad:
-                supported = sorted(_SUPPORTED_TOOL_TYPES | ({"mcp"} if mcp_ss_enabled else set()))
+                supported = sorted(
+                    _SUPPORTED_TOOL_TYPES
+                    | SEARCH_TOOL_TYPES
+                    | ({"mcp"} if mcp_ss_enabled else set())
+                )
                 raise HTTPException(
                     status_code=400,
                     detail=f"tools type not supported: {hosted_bad}. supported: {supported}",
@@ -1418,6 +1440,24 @@ class ResponsesGatewayAdapter(GatewayAdapter):
                 except ValueError as exc:
                     raise HTTPException(status_code=400, detail=str(exc)) from exc
                 route_tools = expanded
+            deferred_catalog: list[dict[str, Any]] = []
+            if route_tools:
+                from daari.gateway.mcp_policy import resolve_policy
+
+                claims = getattr(request.state, "auth_claims", None)
+                try:
+                    policy = resolve_policy(claims, ctx.settings)
+                except Exception:
+                    policy = None
+                try:
+                    route_tools, deferred_catalog = resolve_tools_for_model(
+                        route_tools,
+                        deferred_tools=body.deferred_tools,
+                        policy=policy,
+                    )
+                except DeferredToolsError as exc:
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
+            request.state.deferred_tool_catalog = deferred_catalog
             internal = InternalRequest(
                 messages=messages,
                 model=model,

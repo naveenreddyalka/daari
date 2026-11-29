@@ -10157,6 +10157,18 @@ Compare-litellm cites litellm#52461/#52616. Covered by
 `tests/unit/test_stream_fallback_continue.py` and
 `tests/unit/test_stream_incomplete.py`.
 
+### Deferred tool schema protocol ([#2392](https://github.com/naveenreddyalka/daari/issues/2392))
+
+<!-- tracking:#2392 -->
+**Status:** Done (2026-11-29). Responses + Messages honor `defer_loading` and
+`tool_search` / `openrouter:tool_search` / `tool_search_tool_regex` aliases:
+deferred schemas are withheld until search loads them. `deferred_tools.scope`
+accepts `all|mcp`; `client` returns 400. MCP grants filter the deferred
+catalog. Chat Completions lists `defer_loading` / `deferred_tools` in
+`dropped_params` (no silent bridge). Docs note OpenRouter/Gemini parity;
+Interactions Genie stays watch. Covered by
+`tests/unit/test_deferred_tools.py` and gateway flow integration.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

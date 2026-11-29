@@ -539,6 +539,12 @@ never an error to the client.
 resurface a denied tool. Off by default; catalogs at or under
 `min_catalog_size` are unchanged.
 
+The same ranking backend can power Responses/Messages **deferred tool**
+search (`defer_loading` + `tool_search` / `openrouter:tool_search`): deferred
+MCP names stay behind the search tool until a query loads them, and grants
+still filter the deferred catalog. See
+[clients and gateways](../../concepts/clients-and-gateways.md#deferred-tool-schemas-defer_loading--tool_search).
+
 ## tools/list cache hints (MCP 2026-07-28)
 
 `tools/list` (JSON-RPC and `/v1/mcp/query`) includes result `_meta` with

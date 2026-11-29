@@ -155,6 +155,20 @@ supported allowlist. Opt in to local server-side MCP with
 `integrations.mcp_servers` id; daari lists that server's tools, runs egress
 `tools/call` on model tool rounds (SSRF / policy / metering unchanged), and
 continues the turn. Unknown labels and other hosted types still **400**.
+
+### Deferred tool schemas (`defer_loading` / `tool_search`)
+
+OpenRouter Tool Search and Gemini Tool Retrieval mark large libraries with
+`defer_loading: true` and reveal them through a search tool. On Responses and
+Messages, daari honors that wire shape locally: deferred schemas are withheld
+from the model until a `tool_search` / `openrouter:tool_search` /
+`tool_search_tool_regex` call (or name-alike) loads matches. The
+`deferred_tools` control accepts `scope: all|mcp`; `scope: client` returns
+**400** (OpenRouter parity). MCP grants still filter deferred names before
+search can load them. Chat Completions does not bridge deferral yet — when
+`defer_loading` or `deferred_tools` is present they are listed in
+`daari_meta.dropped_params`. Full Gemini Interactions Genie path remains
+watch; local L0–L5 absorb the search loop at $0.
 OpenRouter-dialect chat `reasoning` objects map onto the same levers:
 `effort` → `reasoning_effort` (flat `reasoning_effort` wins when both are sent),
 `max_tokens` → Anthropic `thinking.budget_tokens` plus local effort buckets,
