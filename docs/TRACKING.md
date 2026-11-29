@@ -10137,6 +10137,15 @@ before close. Messages still go through `safe_detail`. Covered by
 `tests/unit/test_overload_envelopes.py`.
 
 
+### Scope POST /introspect to self for virtual keys ([#2386](https://github.com/naveenreddyalka/daari/issues/2386))
+
+<!-- tracking:#2386 -->
+**Status:** Done (2026-11-29). Virtual-key callers of `POST /introspect` may
+only self-introspect; cross-key and master-token probes return
+`{"active": false}` and write `auth.introspect_denied` (caller `key_id`, no
+token material). Master callers keep full introspection. Compare-litellm cites
+litellm#52838/#52925. Covered by `tests/unit/test_introspect.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
