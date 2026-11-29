@@ -10146,6 +10146,17 @@ only self-introspect; cross-key and master-token probes return
 token material). Master callers keep full introspection. Compare-litellm cites
 litellm#52838/#52925. Covered by `tests/unit/test_introspect.py`.
 
+### Fence no-duplicate stream delivery ([#2387](https://github.com/naveenreddyalka/daari/issues/2387))
+
+<!-- tracking:#2387 -->
+**Status:** Done (2026-11-29). Hermetic fences prove local mid-die + later tier
+never duplicates buffered deltas (continue ON = once-then-continue; OFF =
+buffer discarded), frontier prefetch death keeps partials + `stream_incomplete`
+with one upstream call, and midstream-continue L6 hop failure fails closed.
+Compare-litellm cites litellm#52461/#52616. Covered by
+`tests/unit/test_stream_fallback_continue.py` and
+`tests/unit/test_stream_incomplete.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

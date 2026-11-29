@@ -261,3 +261,85 @@ async def test_stream_fallback_continue_refuses_after_tool_calls(
             if choice.get("delta", {}).get("tool_calls"):
                 tool_deltas += 1
     assert tool_deltas == 1
+
+
+@pytest.mark.asyncio
+async def test_mid_die_continue_on_partial_once_then_continuation(
+    tmp_path, captured_events
+):
+    """#2387 / litellm#52461: continue ON flushes partial once, never replays."""
+    l4 = _DyingL4(base_url="http://l4", default_model="qwen2.5:14b")
+    l3 = _HealthyL3()
+    router = _router(tmp_path, l4=l4, l3=l3, stream_fallback_continue=True)
+    body = await _collect(router.stream_openai_chunks(_req()))
+    text = _openai_text(body)
+    assert text.count("PARTIAL ") == 1
+    assert text.count("CONTINUED") == 1
+    assert text.index("PARTIAL ") < text.index("CONTINUED")
+    assert l3.stream_calls == 1
+    assert len(_chunk_ids(body)) == 1
+    assert not _openai_errors(body)
+    assert router.metrics.stream_fallback_continue >= 1
+
+
+@pytest.mark.asyncio
+async def test_mid_die_continue_off_discards_buffer_no_dup(tmp_path, captured_events):
+    """#2387: continue OFF discards dying buffer; later tier starts fresh (no dup)."""
+    l4 = _DyingL4(base_url="http://l4", default_model="qwen2.5:14b")
+    l3 = _HealthyL3()
+    router = _router(tmp_path, l4=l4, l3=l3, stream_fallback_continue=False)
+    body = await _collect(router.stream_openai_chunks(_req()))
+    text = _openai_text(body)
+    assert "PARTIAL " not in text
+    assert text.count("CONTINUED") == 1
+    assert l3.stream_calls == 1
+    assert l3.seen_messages and all(
+        m.role != "assistant" or "PARTIAL" not in (m.content or "")
+        for m in l3.seen_messages[0]
+    )
+    assert router.metrics.stream_fallback_continue == 0
+    assert not _openai_errors(body)
+
+
+class _DyingFrontierContinue:
+    def __init__(self) -> None:
+        self.stream_calls = 0
+        self.breaker = CircuitBreaker(failure_threshold=1, cooldown_seconds=60.0)
+
+    async def execute(self, request, escalated_from=None, local_confidence=None):
+        raise AssertionError("buffered escalate must not run")
+
+    async def stream(self, request, escalated_from=None, local_confidence=None):
+        self.stream_calls += 1
+        yield "L6-PARTIAL "
+        raise RuntimeError("L6 continue died")
+
+
+@pytest.mark.asyncio
+async def test_midstream_continue_l6_hop_fail_closed_no_retry(
+    tmp_path, captured_events
+):
+    """#2387 / litellm#52616: dying L6 continue hop fails closed — no retry/dup."""
+    dying = _DyingL3(base_url="http://l3", default_model="llama3.2:3b")
+    frontier = _DyingFrontierContinue()
+    router = _router(
+        tmp_path,
+        l4=dying,
+        l3=dying,
+        stream_fallback_continue=True,
+        frontier=frontier,
+        frontier_enabled=True,
+    )
+    body = await _collect(
+        router.stream_openai_chunks(_req("say hello", tier="L3"))
+    )
+    text = _openai_text(body)
+    assert frontier.stream_calls == 1
+    assert text.count("L6-PARTIAL ") == 1
+    assert text.count("only ") == 1
+    errors = _openai_errors(body)
+    assert errors and errors[-1]["error"]["type"] == "stream_incomplete"
+    assert any(
+        name == "stream_incomplete" and payload.get("midstream_continue") is True
+        for name, payload in captured_events
+    )

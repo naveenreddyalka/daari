@@ -301,6 +301,18 @@ builds are superseded. The live LTS patch on the prior line is
   token, a dead local/L6 hop continues on the next tier/slot with the partial
   replayed into the transcript (see
   [routing tiers](../concepts/routing-tiers.md#mid-stream-fallback-continuation)).
+- **No-duplicate stream delivery** — LiteLLM's 11-20 wave fixed streams that
+  retried after output had already reached the client (duplicate events +
+  extra billing; [litellm#52461](https://github.com/BerriAI/litellm/issues/52461))
+  and streams that restarted on a fallback group after reasoning output
+  ([litellm#52616](https://github.com/BerriAI/litellm/issues/52616)). daari is
+  immune by construction: local tiers buffer into `pending_chunks` and flush
+  once on success or an explicit continue/fail path; the frontier relay
+  prefetches the whole upstream stream before the first client byte and keeps
+  partials + `stream_incomplete` on mid-stream death (never re-dispatch);
+  midstream-continue L6 hops fail closed with no retry. Fenced by
+  `tests/unit/test_stream_fallback_continue.py` and
+  `tests/unit/test_stream_incomplete.py`.
 - **Daily request + token limits** — 1.109 adds deployment RPD/TPD
   (with `daily_reset_time`) and per-provider/model RPM/TPM on project quotas.
   daari already fences key/team/user `--rpd` / `--user-rpd` and `--tpd` /
