@@ -1575,6 +1575,7 @@ class Router:
                 requested_model=request.model or "",
                 service_tier=getattr(request.sampling, "service_tier", None),
                 region_pin=getattr(meta, "region_pin", None),
+                completion_window=getattr(meta, "completion_window", None),
                 pricing=self.pricing,
                 fallback_per_1k=float(self.frontier_price_per_1k_tokens or 0.002),
                 cache_ttl=request_cache_ttl(request),
@@ -1668,6 +1669,7 @@ class Router:
                 service_tier=bill_tier,
                 region_pin=getattr(request.meta, "region_pin", None),
                 usage_speed=getattr(response.daari_meta, "usage_speed", None),
+                completion_window=getattr(request.meta, "completion_window", None),
             )
             agent_usage = getattr(response.daari_meta, "agent_usage", None)
             if isinstance(agent_usage, list) and agent_usage:
@@ -1711,6 +1713,7 @@ class Router:
                 service_tier=bill_tier,
                 region_pin=getattr(request.meta, "region_pin", None),
                 usage_speed=getattr(response.daari_meta, "usage_speed", None),
+                completion_window=getattr(request.meta, "completion_window", None),
             )
             spent = float(response.daari_meta.cost_usd)
             if parts.total > 0:
@@ -7316,11 +7319,13 @@ class Router:
         if served is not None:
             usage_speed = getattr(served.daari_meta, "usage_speed", None)
         cache_ttl = None
+        completion_window = None
         from daari.observability.spend import current_spend_context
 
         bound = current_spend_context()
         if bound is not None:
             cache_ttl = getattr(bound, "cache_ttl", None)
+            completion_window = getattr(bound, "completion_window", None)
         return stream_usage_cost_breakdown(
             tier=billed,
             model=model,
@@ -7337,6 +7342,7 @@ class Router:
             service_tier=service_tier,
             region_pin=region_pin,
             usage_speed=usage_speed,
+            completion_window=completion_window,
         )
 
     def _stream_usage_cost(
