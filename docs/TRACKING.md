@@ -10054,6 +10054,16 @@ names longer than 64 chars (no truncate / fail-open). Granted long names
 round-trip on the local tier. compare-litellm cites LiteLLM #47434/#52717.
 Covered by `tests/unit/test_long_tool_name_governance.py`.
 
+### Background Responses completion_window discounts ([#2377](https://github.com/naveenreddyalka/daari/issues/2377))
+
+<!-- tracking:#2377 -->
+**Status:** Done (2026-11-29). Responses `background: true` with
+`completion_window` `2h` / `8h` bills **0.70×** / **0.60×** Standard via
+`background_completion_window_factor`. GPT-6.2 `service_tier: flex` clears with
+`flex_unsupported_use_background`. Spend rows + `daari report --group-by
+completion_window` surface the window. Covered by
+`tests/unit/test_background_completion_window.py`.
+
 ### MCP Events Extension relay SEP-3415 ([#2368](https://github.com/naveenreddyalka/daari/issues/2368))
 
 <!-- tracking:#2368 -->

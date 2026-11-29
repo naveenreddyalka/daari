@@ -353,6 +353,7 @@ def stream_usage_cost_breakdown(
     service_tier: str | None = None,
     region_pin: str | None = None,
     usage_speed: str | None = None,
+    completion_window: str | None = None,
 ) -> CostBreakdown:
     """Input/output USD for a streamed usage object (#2182). Local tiers are $0."""
     if (tier or "").upper() != FRONTIER_TIER and not is_ollama_cloud_model(model):
@@ -374,6 +375,7 @@ def stream_usage_cost_breakdown(
         service_tier=service_tier,
         region_pin=region_pin,
         usage_speed=usage_speed,
+        completion_window=completion_window,
     )
     if reported_cost is not None:
         spent = float(reported_cost)
@@ -403,6 +405,7 @@ def stream_usage_cost(
     service_tier: str | None = None,
     region_pin: str | None = None,
     usage_speed: str | None = None,
+    completion_window: str | None = None,
 ) -> float:
     """USD for a streamed usage object. Local tiers are $0; L6 and :cloud match headers."""
     return stream_usage_cost_breakdown(
@@ -419,6 +422,7 @@ def stream_usage_cost(
         service_tier=service_tier,
         region_pin=region_pin,
         usage_speed=usage_speed,
+        completion_window=completion_window,
     ).total
 
 

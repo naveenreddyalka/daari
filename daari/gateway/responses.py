@@ -131,6 +131,8 @@ class ResponsesRequest(BaseModel):
     previous_response_id: str | None = None
     store: bool = True
     background: bool = False
+    # Background job SLA window: ``2h`` (−30%) or ``8h`` (−40%) vs Standard (#2377).
+    completion_window: str | None = None
     include: list[str] | None = None
     metadata: dict[str, str] | None = None
     # Responses-native sampling knobs (#1012). Declared for clarity; extra=allow
@@ -1380,6 +1382,12 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             meta.dropped_content_parts = list(dropped_content_parts)
             if keep_instructions_top_level and body.instructions:
                 meta.responses_instructions = body.instructions
+            if body.background:
+                from daari.pricing import normalize_completion_window
+
+                meta.completion_window = normalize_completion_window(
+                    body.completion_window
+                )
             model = body.model or ctx.settings.models.l3
             request.state.responses_body = body
             denied = _reject_responses_model(
