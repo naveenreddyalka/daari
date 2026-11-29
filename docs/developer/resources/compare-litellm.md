@@ -337,7 +337,10 @@ builds are superseded. The live LTS patch on the prior line is
   30m/12h cache writes; ≥272K long-context) in `_DEFAULT_MODEL_PRICES` and
   matches LiteLLM's GPT-6 family table: strip `temperature` / `top_p` /
   `logprobs`, route tools via Responses (effort `none` → `low`) without a
-  `drop_params` flag.
+  `drop_params` flag.   Adjacent GPT-5.6 / Sol rows keep the OpenAI promo
+  window through **2026-11-30** (`effective_to`; baseline $5/$30 after) —
+  matching the live Sol model card, not the earlier community rumor date.
+
 - **`LITELLM_OFFLINE_MODE`** — one switch to disable outbound fetches; daari is
   already local-first by default, so this is naming/ergonomics rather than a
   missing trust floor.

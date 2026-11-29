@@ -74,8 +74,8 @@ Redis-shared cooldowns, Meta Muse / Live Avatar, **FOCUS 1.5**
 OpenRouter `allow_safety_retention_*` (fold with retention honesty);
 OpenRouter `creator_user_id` keys filter; Anthropic EFS webhook relay;
 MCP next **2027-03-30**; Opus 4.8 fast removal **11-30** (lifecycle shield
-shipped); Sol promo → baseline on **2026-11-30** (cliff shipped; docs
-honesty sibling still open); Ollama **0.40.19** until GA; Astra/Sol for
+shipped); Sol promo → baseline on **2026-11-30** (cliff + docs honesty
+shipped); Ollama **0.40.19** until GA; Astra/Sol for
 Law + Rosalind (row 8); semantic-router / Kong / vLLM / A2A / SCIM / Web IQ
 — demand-triggered.
 
