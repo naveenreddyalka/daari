@@ -1742,7 +1742,7 @@ stream newest-first rows from `enterprise.audit_path` in seq batches. Docs:
 <!-- tracking:#355 -->
 **Status:** Done (2026-09-07). Default `pricing.models` now includes Claude
 Fable 5.1 ($10/$50, cache $0.25), Opus 5, Sonnet 5, Haiku 4.5, GPT-6 Astra
-($10/$50, cache $1), the GPT-5.6 family (Sol promo through 2026-11-21), and
+($10/$50, cache $1), the GPT-5.6 family (Sol promo through 2026-11-30), and
 Gemini 3.8 Flash intro rate ($0.75/$3.75, cache $0.075 through 2026-12-31).
 Dated and vendor-prefixed ids (`claude-fable-5-1-20260901`,
 `anthropic.claude-fable-5-1`) resolve via longest key. Known frontier
@@ -9570,9 +9570,9 @@ false; quiet when the flag is off or USD windows exist. Covered by
 (ISO 8601 UTC) + `baseline` rate set; on/after the boundary cost resolution
 bills baseline rates. Malformed windows keep top-level rates with a
 rate-limited `pricing_effective_to_ignored` warning. `gpt-5.6` /
-`gpt-5.6-sol` ship promo $4/$20 through 2026-11-21 and baseline $5/$30
-(cached $0.50, 30m/12h writes 1.25×/2.5× baseline input). Covered by
-`tests/unit/test_pricing_effective_to.py`.
+`gpt-5.6-sol` ship promo $4/$20 through 2026-11-30 and baseline $5/$30
+(cached $0.50, 30m/12h writes 1.25×/2.5× baseline input; window corrected
+in #2468 / #2393). Covered by `tests/unit/test_pricing_effective_to.py`.
 
 ### Preserve Responses output order / multi-reasoning (#2298) ([#2298](https://github.com/naveenreddyalka/daari/issues/2298))
 
@@ -10168,6 +10168,15 @@ catalog. Chat Completions lists `defer_loading` / `deferred_tools` in
 `dropped_params` (no silent bridge). Docs note OpenRouter/Gemini parity;
 Interactions Genie stays watch. Covered by
 `tests/unit/test_deferred_tools.py` and gateway flow integration.
+
+### Sol promo end-date honesty ([#2393](https://github.com/naveenreddyalka/daari/issues/2393))
+
+<!-- tracking:#2393 -->
+**Status:** Done (2026-11-29). Ops/docs pin OpenAI's official Sol promo end
+**2026-11-30** (not the stale community 2026-11-21). Catalog stays at promo
+$4/$20 with `effective_to: 2026-11-30` (no early flip). Hermetic pin test
+guards settings/budgets/enterprise/compare. Covered by
+`tests/unit/test_sol_promo_end_date.py`.
 
 ## How to update
 
