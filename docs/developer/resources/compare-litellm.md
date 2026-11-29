@@ -517,4 +517,16 @@ date. LiteLLM relies on its hosted `model_prices_and_context_window.json`
 refresh plus the provider's own 404; there is no local deprecation calendar
 or pre-cutover warning.
 
+### Key introspection scoping ([litellm#52838](https://github.com/BerriAI/litellm/issues/52838) / [#52925](https://github.com/BerriAI/litellm/pull/52925))
+
+LiteLLM's 11-20 wave fixed `/key/info` letting a key with no user read
+**other** userless keys by hash or alias (backported across LTS lines). The
+class: key-introspection surfaces that authenticate the caller but never
+scope *which* keys the caller may inspect. daari's RFC 7662 `POST /introspect`
+scopes the same way at the edge: **master** callers keep full introspection;
+**virtual keys** may **self-introspect** only — any other subject (cross-tenant
+token or the master key) returns `{"active": false}` with an
+`auth.introspect_denied` audit row (caller `key_id`, no token material). See
+[auth-and-keys](../guides/configuration/auth-and-keys.md#token-introspection-rfc-7662).
+
 Measured on the same Ollama corpus: [benchmark vs LiteLLM](benchmark-vs-litellm.md). Short matrix: [compare](compare.md).
