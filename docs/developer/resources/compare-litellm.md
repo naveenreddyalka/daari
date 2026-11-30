@@ -557,4 +557,17 @@ its hard USD window still gets **200** on `GET /v1/models` and
 Messages, …) return **402** `budget_exceeded`. Hermetic fence:
 `tests/unit/test_exhausted_key_discovery.py`.
 
+### Forwarded Anthropic credentials keep catalog prices ([litellm#52313](https://github.com/BerriAI/litellm/issues/52313))
+
+LiteLLM 1.110.2 / 1.112.0-dev fixed forwarded Anthropic credentials on
+`/v1/messages` ignoring the deployment's custom prices — spend stayed **0**
+and key/team budgets never advanced for models missing from the global cost
+map. daari is immune by construction: Messages (and every other door) meters
+from the on-box Pure-Python catalog (`_DEFAULT_MODEL_PRICES` + `resolve_price`
+/ `cost_usd`) regardless of whether L6 is signed with the global key, a
+team/key BYOK `frontier_api_key`, or an Anthropic-shaped client `x-api-key`.
+Unknown catalog ids use the flat `usage.frontier_price_per_1k_tokens` fallback
+(never a silent $0). Hermetic fence:
+`tests/unit/test_messages_forwarded_credential_catalog_rates.py`.
+
 Measured on the same Ollama corpus: [benchmark vs LiteLLM](benchmark-vs-litellm.md). Short matrix: [compare](compare.md).

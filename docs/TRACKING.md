@@ -10195,6 +10195,15 @@ on `GET /v1/models` and `POST /v1/messages/count_tokens` while chat/Messages
 402. Immune to litellm#51675 / 1.112-dev. Covered by
 `tests/unit/test_exhausted_key_discovery.py`.
 
+### Messages catalog rates with forwarded Anthropic credentials ([#2396](https://github.com/naveenreddyalka/daari/issues/2396))
+
+<!-- tracking:#2396 -->
+**Status:** Done (2026-11-30). Hermetic fence: Messages + key BYOK Anthropic
+credential still bills `_DEFAULT_MODEL_PRICES` / `cost_usd` (not silent $0);
+budget windows advance; unknown catalog ids use the flat fallback. compare-litellm
+notes immunity to litellm#52313. Covered by
+`tests/unit/test_messages_forwarded_credential_catalog_rates.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
