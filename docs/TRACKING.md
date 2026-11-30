@@ -10187,6 +10187,14 @@ per_minute`). `/v1/models` marks Live audio in/out with `live_route: false`
 (no `/v1/live` proxy). Docs note Live WS remains watch and backend tokens bill
 separately. Covered by `tests/unit/test_gpt_live_pricing.py`.
 
+### Exhausted-key discovery stays open ([#2395](https://github.com/naveenreddyalka/daari/issues/2395))
+
+<!-- tracking:#2395 -->
+**Status:** Done (2026-11-30). Virtual keys past hard USD windows still get 200
+on `GET /v1/models` and `POST /v1/messages/count_tokens` while chat/Messages
+402. Immune to litellm#51675 / 1.112-dev. Covered by
+`tests/unit/test_exhausted_key_discovery.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

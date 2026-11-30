@@ -548,4 +548,13 @@ token or the master key) returns `{"active": false}` with an
 `auth.introspect_denied` audit row (caller `key_id`, no token material). See
 [auth-and-keys](../guides/configuration/auth-and-keys.md#token-introspection-rfc-7662).
 
+### Exhausted-key discovery ([litellm#51675](https://github.com/BerriAI/litellm/pull/51675) / 1.112-dev)
+
+LiteLLM 1.112.0-dev.1 fixed exhausted keys being locked out of model listing
+and token counting. daari keeps the same immunity on-box: a virtual key past
+its hard USD window still gets **200** on `GET /v1/models` and
+`POST /v1/messages/count_tokens` while generative routes (`/v1/chat/completions`,
+Messages, …) return **402** `budget_exceeded`. Hermetic fence:
+`tests/unit/test_exhausted_key_discovery.py`.
+
 Measured on the same Ollama corpus: [benchmark vs LiteLLM](benchmark-vs-litellm.md). Short matrix: [compare](compare.md).

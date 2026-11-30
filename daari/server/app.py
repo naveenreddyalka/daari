@@ -723,6 +723,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             client = ""
             pricing = None
             fallback = 0.002
+            # Discovery / estimation stay open after a spend cliff (#2395).
+            _budget_path = request.url.path.rstrip("/") or "/"
+            budget_exempt = (
+                request.method == "GET"
+                and (
+                    _budget_path == "/v1/models"
+                    or _budget_path.startswith("/v1/models/")
+                )
+            ) or (
+                request.method == "POST"
+                and _budget_path == "/v1/messages/count_tokens"
+            )
             if claims.kind == "virtual" and claims.virtual_key is not None and store is not None:
                 # Per-key frontier budget, charged to the key that caused the
                 # spend. Billing against global spend let one key exhaust every
@@ -830,7 +842,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             mode = str(snap.get("degrade_mode") or "soft_allow")
                             budget_response_headers[BUDGET_DEGRADED_HEADER] = mode
                     exceeded = next((status for status in statuses if status.exceeded), None)
-                    if exceeded is not None:
+                    if exceeded is not None and not budget_exempt:
                         # #319: the 402 carries the same budget headers as a 2xx
                         # (remaining 0) plus Retry-After from the window reset.
                         headers = budget_headers(exceeded)
@@ -954,6 +966,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 and statuses
                 and reserve_ledger is not None
                 and ledger is not None
+                and not budget_exempt
             ):
                 from daari.observability.budget_reserve import admission_reserve_amount
 
