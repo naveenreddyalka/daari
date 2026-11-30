@@ -10178,6 +10178,15 @@ $4/$20 with `effective_to: 2026-11-30` (no early flip). Hermetic pin test
 guards settings/budgets/enterprise/compare. Covered by
 `tests/unit/test_sol_promo_end_date.py`.
 
+### GPT-Live-1.1 catalog duration rates ([#2394](https://github.com/naveenreddyalka/daari/issues/2394))
+
+<!-- tracking:#2394 -->
+**Status:** Done (2026-11-30). `_DEFAULT_MODEL_PRICES` pins `gpt-live-1.1` and
+`gpt-live-1` at $0.05/min active and $0.02/min standby (`billing_unit:
+per_minute`). `/v1/models` marks Live audio in/out with `live_route: false`
+(no `/v1/live` proxy). Docs note Live WS remains watch and backend tokens bill
+separately. Covered by `tests/unit/test_gpt_live_pricing.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

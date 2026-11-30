@@ -435,6 +435,17 @@ as Sol. Gemini 3.8 Flash's published standard rate becomes $1.50 / $7.50 on
 2027-01-01; the shipped default is the intro rate in effect now. Override
 `pricing.models` when that date passes or when a provider changes a quote.
 
+### OpenAI Live duration rates
+
+`gpt-live-1.1` and `gpt-live-1` ship **per-minute** duration rates in
+`pricing.models`: **$0.05/min active** and **$0.02/min standby** (WebRTC idle
+with speech-wake), via `usd_per_minute` / `usd_per_minute_standby` and
+`billing_unit: per_minute`. `/v1/models` cards mark Live modality (audio
+in/out) with `live_route: false` — a full `/v1/live` WebSocket/WebRTC proxy
+remains an enterprise watch (PRD row 8), not a shipped route. Backend
+model/tool token usage still bills separately from duration. Local TTS/ASR
+paths stay $0.
+
 ### Context-threshold pricing
 
 Optional fields on a `pricing.models` entry switch the **entire** request to a

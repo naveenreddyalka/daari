@@ -161,7 +161,11 @@ reach the client intact); speech / ASR duration billing ([#2250](https://github.
 prices from upstream `usage` or audio duration regardless of container; local
 Ollama / MLX speech and ASR stay **$0** on the ledger, and Responses
 `multi_agent` nested rows land on the same SQLite ledger (never a silent $0
-row for a billed hop).
+row for a billed hop). OpenAI **GPT-Live-1.1 / GPT-Live-1** catalog rows pin
+$0.05/min active and $0.02/min standby ([#2394](https://github.com/naveenreddyalka/daari/issues/2394));
+LiteLLM's cost-map addition is mirrored for discovery/reporting, while a full
+`/v1/live` WebSocket/WebRTC proxy stays an enterprise watch and backend tokens
+still bill separately.
 
 **1.108.16 MCP DCR opt-in (backport):** LiteLLM's MCP gateway can register
 itself with upstream OAuth servers via Dynamic Client Registration when an

@@ -94,6 +94,12 @@ _LOCAL_CAPABILITIES: dict[str, frozenset[str]] = {
     "ripple-preview": frozenset({"tools", "json"}),
 }
 
+# OpenAI Live API catalog ids — audio in/out; no /v1/live proxy yet (#2394).
+_LIVE_CAPABILITIES: frozenset[str] = frozenset({"audio", "live"})
+_LIVE_CATALOG_MODELS: tuple[str, ...] = ("gpt-live-1.1", "gpt-live-1")
+for _live_model in _LIVE_CATALOG_MODELS:
+    _FRONTIER_CAPABILITIES[_live_model] = _LIVE_CAPABILITIES
+
 
 class UnsupportedCapability(Exception):
     """The request needs a capability no configured local model declares."""
@@ -233,6 +239,10 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
             card["service_tier"] = ultra
         if is_ollama_cloud_model(model_id):
             card["hosted_on"] = "ollama-cloud"
+        if model_id in _LIVE_CATALOG_MODELS or "live" in set(caps):
+            card["modalities"] = {"input": ["audio"], "output": ["audio"]}
+            # Catalog honesty only — do not claim a working Live WS route.
+            card["live_route"] = False
         cards.append(card)
 
     local_union: set[str] = set()
@@ -298,6 +308,10 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
 
         for model_id in sorted(local_decisions_models(settings)):
             add(model_id, "ollama", ("decision",))
+
+    # OpenAI Live duration catalog — discovery honesty only (#2394).
+    for model_id in _LIVE_CATALOG_MODELS:
+        add(model_id, "openai", _LIVE_CAPABILITIES)
 
     def alias_of(source_id: str, alias_id: str) -> None:
         """Copy a tier card onto a :floor / :nitro id (#1733)."""
