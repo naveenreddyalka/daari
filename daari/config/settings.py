@@ -1615,7 +1615,11 @@ class ModelPriceBaseline(BaseModel):
     above_input_per_1m: float | None = None
     above_output_per_1m: float | None = None
     usd_per_minute: float | None = None
+    # OpenAI Live standby (WebRTC idle / speech-wake) duration rate (#2394).
+    usd_per_minute_standby: float | None = None
     usd_per_page: float | None = None
+    # Duration catalog unit when usd_per_minute* applies (e.g. "per_minute").
+    billing_unit: str | None = None
 
 
 class ModelPrice(BaseModel):
@@ -1642,10 +1646,15 @@ class ModelPrice(BaseModel):
     above_input_per_1m: float | None = None
     above_output_per_1m: float | None = None
     # Hosted ASR (whisper / gpt-transcribe) bills per audio minute when the
-    # upstream response has no token ``usage`` block (#2250).
+    # upstream response has no token ``usage`` block (#2250). Also the active
+    # duration rate for OpenAI Live models (#2394).
     usd_per_minute: float | None = None
+    # OpenAI Live standby (WebRTC idle / speech-wake) duration rate (#2394).
+    usd_per_minute_standby: float | None = None
     # Hosted OCR (mistral-ocr-latest) bills per page from ``usage_info.pages_processed`` (#2282).
     usd_per_page: float | None = None
+    # Duration catalog unit when usd_per_minute* applies (e.g. "per_minute").
+    billing_unit: str | None = None
     # Promo / intro window end (ISO 8601 date or datetime, UTC). On or after
     # this instant, ``baseline`` rates bill instead of the top-level rates (#2297).
     effective_to: str | None = None
@@ -2107,6 +2116,24 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "input_per_1m": 2.50,
         "output_per_1m": 10.00,
         "usd_per_minute": 0.006,
+    },
+    # OpenAI Live API duration rates (#2394). Active vs standby (WebRTC idle /
+    # speech-wake). Backend model/tool tokens remain separately metered; no
+    # /v1/live proxy in this catalog ship (enterprise PRD row-8 watch).
+    # https://developers.openai.com/api/docs/pricing
+    "gpt-live-1.1": {
+        "input_per_1m": 0.0,
+        "output_per_1m": 0.0,
+        "usd_per_minute": 0.05,
+        "usd_per_minute_standby": 0.02,
+        "billing_unit": "per_minute",
+    },
+    "gpt-live-1": {
+        "input_per_1m": 0.0,
+        "output_per_1m": 0.0,
+        "usd_per_minute": 0.05,
+        "usd_per_minute_standby": 0.02,
+        "billing_unit": "per_minute",
     },
     # Mistral OCR (#2282). $1 / 1,000 pages = $0.001/page (checked 2026-11-23).
     # https://mistral.ai/pricing
