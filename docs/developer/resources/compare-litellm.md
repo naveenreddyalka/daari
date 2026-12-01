@@ -579,4 +579,16 @@ Unknown catalog ids use the flat `usage.frontier_price_per_1k_tokens` fallback
 (never a silent $0). Hermetic fence:
 `tests/unit/test_messages_forwarded_credential_catalog_rates.py`.
 
+### Chat and Messages refuse previous_response_id ([litellm#53038](https://github.com/BerriAI/litellm/pull/53038) / 1.112-dev)
+
+LiteLLM 1.112.0-dev.2 rejects `previous_response_id` on chat completions and
+the Messages API instead of dropping it
+([#53038](https://github.com/BerriAI/litellm/pull/53038)). daari does the same
+at the edge: the field is not supported on `/v1/chat/completions` or `/v1/messages`
+and returns **400** `invalid_request_error` (OpenAI envelope on chat, Anthropic
+`type: error` envelope on Messages) naming the field and pointing at
+`/v1/responses`, which supports chaining. No tier is called.
+Ollama `/api/chat` and `/v1/decisions` are unchanged. Hermetic fence:
+`tests/unit/test_previous_response_id_wrong_door.py`.
+
 Measured on the same Ollama corpus: [benchmark vs LiteLLM](benchmark-vs-litellm.md). Short matrix: [compare](compare.md).

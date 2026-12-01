@@ -127,3 +127,50 @@ def request_deadline_response(exc: BaseException):
 
 def backend_unavailable_message(exc: BaseException) -> str:
     return safe_detail(exc)
+
+
+_CHAT_PREVIOUS_RESPONSE_ID = (
+    "`previous_response_id` is not supported on /v1/chat/completions. "
+    "Use /v1/responses, which supports chaining, or send the earlier turns in messages."
+)
+_MESSAGES_PREVIOUS_RESPONSE_ID = (
+    "`previous_response_id` is not supported on /v1/messages. "
+    "Continue a stored response on /v1/responses, which supports chaining, "
+    "or send the earlier turns in messages."
+)
+
+
+def previous_response_id_error_body(value: object, *, anthropic: bool) -> dict | None:
+    """Error envelope when chat or Messages is asked to chain (#2420).
+
+    JSON null and an omitted field are ``None`` and are not a chain request.
+    Any other value, including an empty string, is refused before routing.
+    """
+    if value is None:
+        return None
+    if anthropic:
+        return {
+            "type": "error",
+            "error": {
+                "type": "invalid_request_error",
+                "message": _MESSAGES_PREVIOUS_RESPONSE_ID,
+            },
+        }
+    return {
+        "error": {
+            "message": _CHAT_PREVIOUS_RESPONSE_ID,
+            "type": "invalid_request_error",
+            "param": "previous_response_id",
+            "code": "unsupported_parameter",
+        }
+    }
+
+
+def previous_response_id_rejected(value: object, *, anthropic: bool):
+    """400 JSON response for :func:`previous_response_id_error_body`, or None."""
+    content = previous_response_id_error_body(value, anthropic=anthropic)
+    if content is None:
+        return None
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(status_code=400, content=content)
