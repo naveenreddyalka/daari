@@ -92,6 +92,10 @@ in `.daari.yaml`, and every key is also settable via environment variable:
 | `tts.model` | str | `''` | Optional model name sent to the TTS server. When set, it replaces the client model so a local server always sees its own id. |
 | `tts.voice` | str | `''` | Optional default voice when the request omits voice (OpenAI alloy/echo/… or the local server's voice id). |
 | `tts.max_input_chars` | int | `4096` | Maximum length of POST /v1/audio/speech ``input`` (#1916). Oversized text returns 400 invalid_request_error before guardrails or upstream TTS. Matches OpenAI's 4096-char speech cap by default. Env: DAARI_TTS__MAX_INPUT_CHARS. |
+| `tts.supports_voice_cloning` | bool | `False` | When true, POST /v1/audio/speech accepts one input_audio clip in input_references and forwards it. Default false returns 400 invalid_request_error instead of dropping the field. A tts.base_url on openrouter.ai advertises cloning even when this is false and always forwards inline bytes. Env: DAARI_TTS__SUPPORTS_VOICE_CLONING. |
+| `tts.supports_multiple_audio_references` | bool | `False` | When true, allow two or three input_audio clips in input_references. A single clip only needs supports_voice_cloning. OpenRouter roots advertise this flag. Env: DAARI_TTS__SUPPORTS_MULTIPLE_AUDIO_REFERENCES. |
+| `tts.supports_image_reference` | bool | `False` | When true, allow one image_url part in input_references (scene image or image-only voice design). A second image is always rejected. OpenRouter roots advertise this flag. Env: DAARI_TTS__SUPPORTS_IMAGE_REFERENCE. |
+| `tts.reference_forward` | Literal | `'inline'` | How enabled reference audio and images are forwarded. inline (default) downloads http(s) URLs and sends only base64 data so the backend never sees the client URL. url forwards the client URL unchanged for a local server that fetches samples itself. OpenRouter roots always use inline. Env: DAARI_TTS__REFERENCE_FORWARD. |
 | `cache.l0.enabled` | bool | `True` |  |
 | `cache.l0.path` | str | `'~/.daari/cache/l0'` |  |
 | `cache.l0.ttl_seconds` | float | `0.0` |  |

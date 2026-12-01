@@ -1564,6 +1564,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     response_format=str(body.get("response_format") or "mp3"),
                     user=(str(raw_user).strip() if raw_user is not None else None) or None,
                     idem_slot=idem_slot,
+                    input_references=body.get("input_references"),
                 )
             except Exception:
                 abandon_slot(idem_slot)
