@@ -232,6 +232,20 @@ def _normalize_service_tier(raw: Any) -> str | None:
     return text or None
 
 
+def merge_gated_dropped_params(sampling: Any, target: Any) -> None:
+    """Copy capability-gate drops onto a response meta or stream outcome."""
+    if sampling is None or target is None:
+        return
+    names = list(getattr(sampling, "gated_dropped_params", None) or [])
+    if not names:
+        return
+    existing = list(getattr(target, "dropped_params", None) or [])
+    for name in names:
+        if name not in existing:
+            existing.append(name)
+    target.dropped_params = existing
+
+
 def normalize_reasoning_effort(raw: Any) -> str | None:
     if not isinstance(raw, str):
         return None
@@ -440,6 +454,8 @@ class SamplingParams(BaseModel):
     speed: str | None = None
     # Set by the router when speed/service_tier was cleared. Not forwarded.
     gate_warning: str | None = None
+    # Params rewritten by a capability gate (flex → standard). Not forwarded.
+    gated_dropped_params: list[str] | None = None
     # Agent SDK / OpenAI chat knobs (#940).
     parallel_tool_calls: bool | None = None
     logit_bias: dict[str, float] | None = None
@@ -775,6 +791,7 @@ class SamplingParams(BaseModel):
         top_logprobs: Any = None,
         tool_search: Any = None,
         response_compaction: Any = None,
+        tool_choice: Any = None,
     ) -> SamplingParams:
         """Merge top-level Ollama facade knobs into SamplingParams (#1011 / #1031 / #1066)."""
         merged = dict(options or {})
@@ -799,6 +816,8 @@ class SamplingParams(BaseModel):
             updates["tool_search"] = tool_search
         if response_compaction is not None:
             updates["response_compaction"] = response_compaction
+        if isinstance(tool_choice, (str, dict)):
+            updates["tool_choice"] = tool_choice
         if updates:
             return params.model_copy(update=updates)
         return params

@@ -602,6 +602,44 @@ class TtsSettings(BaseModel):
             "Env: DAARI_TTS__MAX_INPUT_CHARS."
         ),
     )
+    supports_voice_cloning: bool = Field(
+        default=False,
+        description=(
+            "When true, POST /v1/audio/speech accepts one input_audio clip in "
+            "input_references and forwards it. Default false returns 400 "
+            "invalid_request_error instead of dropping the field. A tts.base_url "
+            "on openrouter.ai advertises cloning even when this is false and "
+            "always forwards inline bytes. Env: DAARI_TTS__SUPPORTS_VOICE_CLONING."
+        ),
+    )
+    supports_multiple_audio_references: bool = Field(
+        default=False,
+        description=(
+            "When true, allow two or three input_audio clips in input_references. "
+            "A single clip only needs supports_voice_cloning. OpenRouter roots "
+            "advertise this flag. "
+            "Env: DAARI_TTS__SUPPORTS_MULTIPLE_AUDIO_REFERENCES."
+        ),
+    )
+    supports_image_reference: bool = Field(
+        default=False,
+        description=(
+            "When true, allow one image_url part in input_references (scene image "
+            "or image-only voice design). A second image is always rejected. "
+            "OpenRouter roots advertise this flag. "
+            "Env: DAARI_TTS__SUPPORTS_IMAGE_REFERENCE."
+        ),
+    )
+    reference_forward: Literal["inline", "url"] = Field(
+        default="inline",
+        description=(
+            "How enabled reference audio and images are forwarded. inline "
+            "(default) downloads http(s) URLs and sends only base64 data so the "
+            "backend never sees the client URL. url forwards the client URL "
+            "unchanged for a local server that fetches samples itself. "
+            "OpenRouter roots always use inline. Env: DAARI_TTS__REFERENCE_FORWARD."
+        ),
+    )
 
 
 class L0CacheSettings(RuntimeSettings):
@@ -712,6 +750,13 @@ class FrontierProviderConfig(BaseModel):
             "`upstream.retry.base_delay_ms` / 1000."
         ),
     )
+    service_tier: str | None = Field(
+        default=None,
+        description=(
+            "Optional service_tier pin for this provider slot. `flex` on a "
+            "model that is not flex-capable is a daari doctor tip."
+        ),
+    )
 
 
 class FrontierParamCompatSettings(BaseModel):
@@ -797,6 +842,13 @@ class FrontierSettings(RuntimeSettings):
     enabled: bool = False
     provider: str = "openai"
     model: str = "gpt-6-luna"
+    service_tier: str | None = Field(
+        default=None,
+        description=(
+            "Default service_tier pin for frontier.model when the client omits "
+            "one. `flex` on a model that is not flex-capable is a daari doctor tip."
+        ),
+    )
     confidence_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
     base_url: str = "https://api.openai.com/v1"
     # Host for Codex personal access tokens (`at-…`). Empty disables rewrite.
@@ -1383,6 +1435,13 @@ class RoutingSettings(RuntimeSettings):
             "replacement) (#2051)."
         ),
     )
+    virtual_model_service_tier: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Optional service_tier pin per routing.virtual_models name. "
+            "`flex` on a candidate that is not flex-capable is a daari doctor tip."
+        ),
+    )
     virtual_model_selection: Literal["ordered", "performance", "cost"] = Field(
         default="ordered",
         description=(
@@ -1676,6 +1735,11 @@ class ModelPrice(BaseModel):
             "alias_of wins when both are set."
         ),
     )
+    # ISO date the model launched. After 2026-11-17, Flex is off unless
+    # supports_flex is explicitly true.
+    launched: str | None = None
+    # Catalog Flex capability. None derives from launch date and family rules.
+    supports_flex: bool | None = None
 
     @model_validator(mode="after")
     def _require_rates_or_alias(self) -> ModelPrice:
@@ -1922,6 +1986,8 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "input_threshold_tokens": 272_000,
         "above_input_per_1m": 16.00,
         "above_output_per_1m": 60.00,
+        "launched": "2026-11-17",
+        "supports_flex": False,
     },
     "gpt-6.2-sol": {
         "input_per_1m": 2.00,
@@ -1932,6 +1998,8 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "input_threshold_tokens": 272_000,
         "above_input_per_1m": 4.00,
         "above_output_per_1m": 15.00,
+        "launched": "2026-11-17",
+        "supports_flex": False,
     },
     # OpenAI gpt-6.1-terra (2026-10-26): $1 / $0.05 cached / $5 Standard.
     # ≥272K input → 2× input/cache and 1.5× output for the full request.
@@ -2082,11 +2150,15 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "input_per_1m": 5.00,
         "output_per_1m": 30.00,
         "cached_input_per_1m": 1.25,
+        "launched": "2026-11-04",
+        "supports_flex": False,
     },
     "gpt-image-2.6-flare": {
         "input_per_1m": 5.00,
         "output_per_1m": 30.00,
         "cached_input_per_1m": 1.25,
+        "launched": "2026-11-04",
+        "supports_flex": False,
     },
     # OpenAI speech-to-text (#2250). Minute rates for duration-billed models;
     # gpt-4o-* transcribe family also ships token rates when ``usage`` is present.
@@ -2127,6 +2199,7 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "usd_per_minute": 0.05,
         "usd_per_minute_standby": 0.02,
         "billing_unit": "per_minute",
+        "supports_flex": False,
     },
     "gpt-live-1": {
         "input_per_1m": 0.0,
@@ -2134,6 +2207,7 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "usd_per_minute": 0.05,
         "usd_per_minute_standby": 0.02,
         "billing_unit": "per_minute",
+        "supports_flex": False,
     },
     # Mistral OCR (#2282). $1 / 1,000 pages = $0.001/page (checked 2026-11-23).
     # https://mistral.ai/pricing

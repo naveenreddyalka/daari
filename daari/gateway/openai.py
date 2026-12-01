@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from daari.config.project import apply_profile_to_meta, load_project_profile
 from daari.gateway.client_errors import (
     backend_unavailable_message,
+    previous_response_id_rejected,
     request_deadline_response,
     overload_json_response,
     overload_stream_frame,
@@ -197,6 +198,8 @@ class ChatCompletionRequest(BaseModel):
     cache_control: Any | None = None
     # OpenRouter deferred tool protocol — honesty via dropped_params on chat (#2392).
     deferred_tools: Any | None = None
+    # Responses-only chain id. Declared so extra="ignore" cannot drop it (#2420).
+    previous_response_id: str | None = None
 
 
 def _to_internal_messages(messages: list[ChatMessage]) -> list[Message]:
@@ -346,8 +349,14 @@ async def _execute_batch_chat_body(
 ) -> dict[str, Any]:
     """Run one batch item through the same router path as /v1/chat/completions."""
     from daari.gateway.batches import BatchGovernance, BatchItemRejected
+    from daari.gateway.client_errors import previous_response_id_error_body
 
     body = ChatCompletionRequest.model_validate(body_dict)
+    chain_error = previous_response_id_error_body(
+        body.previous_response_id, anthropic=False
+    )
+    if chain_error is not None:
+        raise BatchItemRejected(chain_error["error"])
     gov = governance if isinstance(governance, BatchGovernance) else None
     body_user = (body.user or "").strip() or None
     meta = RequestMeta(
@@ -1070,6 +1079,11 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             x_daari_tags: str | None = Header(default=None, alias="X-Daari-Tags"),
             baggage: str | None = Header(default=None, alias="baggage"),
         ) -> Any:
+            rejected = previous_response_id_rejected(
+                body.previous_response_id, anthropic=False
+            )
+            if rejected is not None:
+                return rejected
             confirm_value = (x_daari_confirm or x_daari_confirm_tool or "").strip().lower()
             confirm_tool = confirm_value in {"1", "true", "yes"}
             try:
@@ -1550,6 +1564,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     response_format=str(body.get("response_format") or "mp3"),
                     user=(str(raw_user).strip() if raw_user is not None else None) or None,
                     idem_slot=idem_slot,
+                    input_references=body.get("input_references"),
                 )
             except Exception:
                 abandon_slot(idem_slot)
@@ -1823,6 +1838,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 anthropic_model_line,
                 anthropic_server_tools,
                 anthropic_speed_capability,
+                openai_flex_capability,
                 openai_lifecycle_fields,
                 openai_model_cards,
                 openai_ultrafast_capability,
@@ -1871,8 +1887,16 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             if speed is not None:
                 stub["speed"] = speed
             ultra = openai_ultrafast_capability(model_id, settings=ctx.settings)
+            flex = openai_flex_capability(
+                model_id, pricing=getattr(ctx.settings, "pricing", None), settings=ctx.settings
+            )
+            service_tier = {}
             if ultra is not None:
-                stub["service_tier"] = ultra
+                service_tier.update(ultra)
+            if flex is not None:
+                service_tier.update(flex)
+            if service_tier:
+                stub["service_tier"] = service_tier
             return stub
 
         @router.get("/health")

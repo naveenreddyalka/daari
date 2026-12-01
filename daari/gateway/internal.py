@@ -65,6 +65,9 @@ class Message(BaseModel):
     # Anthropic tool_result blocks carry tool_use_id; OpenAI uses this as
     # tool_call_id. Absent on ordinary turns so cache keys stay stable.
     tool_call_id: str | None = None
+    # Ollama addresses tool results by function name (#2405). Absent on
+    # OpenAI/Anthropic turns so those payloads and cache keys stay stable.
+    tool_name: str | None = None
     # Signed thinking / redacted_thinking blocks for Anthropic L6 replay (#431).
     # Empty by default so cache keys stay stable when absent.
     thinking_blocks: list[dict[str, Any]] = Field(default_factory=list)
@@ -252,6 +255,8 @@ class DaariMeta(BaseModel):
     reasoning_effort: str | None = None
     # Client service_tier when present (#430).
     service_tier: str | None = None
+    # True when service_tier was copied from the upstream response body.
+    service_tier_from_upstream: bool = False
     # Provider-reported Anthropic usage.speed (fast|standard) (#1702).
     usage_speed: str | None = None
     # Key/team residency pin for regional-processing cost uplift (#1531).

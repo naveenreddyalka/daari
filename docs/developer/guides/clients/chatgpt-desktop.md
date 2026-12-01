@@ -38,7 +38,7 @@ custom headers so `daari report` attributes traffic correctly.
 
 | Surface | Notes |
 |---------|-------|
-| Chat (`/api/chat`) | Streaming NDJSON and non-stream JSON through cache, tiers, budgets; honors top-level `think`, `format`, `keep_alive`, `logprobs`, `top_logprobs`, `tool_search`, and `response_compaction` like native Ollama (local Ollama hops forward `tool_search` / `response_compaction`; cache and non-Ollama tiers surface them via dropped-params) |
+| Chat (`/api/chat`) | Streaming NDJSON and non-stream JSON through cache, tiers, budgets; honors top-level `think`, `format`, `keep_alive`, `logprobs`, `top_logprobs`, `tool_search`, and `response_compaction` like native Ollama (local Ollama hops forward `tool_search` / `response_compaction`; cache and non-Ollama tiers surface them via dropped-params). **Ollama 0.40.17 tool-calling parity:** accepts `tools` (JSON Schema keywords daari does not model are kept verbatim), assistant `tool_calls` replays, and `role: "tool"` results, and returns `message.tool_calls` with `done_reason: stop` on a tool stop. Deferred tool-loading clients (`ollama launch claude`, OpenCode) can run that loop through daari. Per-key and per-team tool governance matches `/v1/chat/completions` (`X-Daari-Tools`, `tool_choice` / `allowed_tools`, and key/team MCP server-tool subsets) |
 | Generate (`/api/generate`) | Same router path; prompt (+ optional `system` / `images`); same `think` / `format` / `keep_alive` / `logprobs` / `top_logprobs` / `tool_search` / `response_compaction` knobs |
 | Embed (`/api/embed`, `/api/embeddings`) | Mapped to daari's embedding model (L1 / `nomic-embed-text`) |
 | Tags / show / version / ps | Virtual model cards so the client can discover `daari` |

@@ -16,6 +16,8 @@ from daari.auth.virtual_keys import VirtualKeyStore
 from daari.enterprise.postgres_audit import audit_log_from_settings
 from daari.gateway.admin_read import redact_key, redact_team
 from daari.gateway.internal import DaariMeta, InternalRequest, InternalResponse, Message
+from daari.observability.trace import current_trace, end_trace, start_trace
+from daari.router.circuit_breaker import CircuitBreaker
 from daari.router.frontier import FrontierExecutor
 from daari.router.frontier_pool import FrontierPool, ProviderSlot
 from daari.router.router import AppContext
@@ -340,3 +342,74 @@ def test_doctor_tips_unresolvable_team_binding(settings, tmp_path, monkeypatch):
     results = run_doctor(settings)
     names = {r.name for r in results}
     assert "team_frontier_bindings" in names
+
+
+def _status_error(status: int) -> httpx.HTTPStatusError:
+    upstream = httpx.Request("POST", "http://frontier.test/v1/chat/completions")
+    return httpx.HTTPStatusError(
+        f"http {status}",
+        request=upstream,
+        response=httpx.Response(status, request=upstream),
+    )
+
+
+@pytest.mark.asyncio
+async def test_three_bound_401s_leave_shared_breaker_closed_for_next_caller():
+    """A revoked team key must not cool down the shared slot for everyone else."""
+    executor = FrontierExecutor(
+        base_url="http://primary", default_model="a", api_key="sk-house", provider="primary"
+    )
+    mode = {"auth": True}
+
+    async def execute(request, *, escalated_from, local_confidence):
+        if mode["auth"]:
+            raise _status_error(401)
+        return _ok()
+
+    executor.execute = execute  # type: ignore[method-assign]
+    breaker = CircuitBreaker(failure_threshold=3, cooldown_seconds=60)
+    pool = FrontierPool(
+        slots=[ProviderSlot(id="primary", executor=executor, keys=["sk-house"], breaker=breaker)]
+    )
+    start_trace()
+    try:
+        for _ in range(3):
+            with pytest.raises(RuntimeError, match="HTTPStatusError"):
+                await pool.execute(
+                    _request(frontier_api_key="sk-team-byok"),
+                    escalated_from="L3",
+                    local_confidence=0.1,
+                )
+        steps = [step["step"] for step in (current_trace().steps if current_trace() else [])]
+    finally:
+        end_trace()
+
+    assert breaker.failures == 0
+    assert breaker.allow() is True
+    assert steps.count("frontier_auth_failed_tenant_credential") == 3
+
+    mode["auth"] = False
+    served = await pool.execute(_request(), escalated_from="L3", local_confidence=0.1)
+    assert served.content.startswith("answer")
+    assert breaker.state == "closed"
+
+
+@pytest.mark.asyncio
+async def test_three_house_401s_open_shared_breaker():
+    executor = FrontierExecutor(
+        base_url="http://primary", default_model="a", api_key="sk-house", provider="primary"
+    )
+
+    async def execute(request, *, escalated_from, local_confidence):
+        raise _status_error(401)
+
+    executor.execute = execute  # type: ignore[method-assign]
+    breaker = CircuitBreaker(failure_threshold=3, cooldown_seconds=60)
+    pool = FrontierPool(
+        slots=[ProviderSlot(id="primary", executor=executor, keys=["sk-house"], breaker=breaker)]
+    )
+    for _ in range(3):
+        with pytest.raises(RuntimeError, match="HTTPStatusError"):
+            await pool.execute(_request(), escalated_from="L3", local_confidence=0.1)
+    assert breaker.failures == 3
+    assert breaker.allow() is False

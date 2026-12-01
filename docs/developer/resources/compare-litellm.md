@@ -298,6 +298,15 @@ builds are superseded. The live LTS patch on the prior line is
   truncates for matching: MCP allow/deny and `server_tools`, chat
   `tool_choice.allowed_tools`, and the Messages bridge compare full names.
   Fenced by `tests/unit/test_long_tool_name_governance.py`.
+- **Responses `previous_response_id` server-tool replay** — LiteLLM
+  **[1.108.14](https://github.com/BerriAI/litellm/releases/tag/v1.108.14)** LTS
+  patched Claude tool-search history going missing / leaking undeclared
+  `server_tool_use` on `/v1/responses` follow-ups
+  ([#50821](https://github.com/BerriAI/litellm/issues/50821)). daari is immune
+  by construction: chains rebuild from the flattened `_conversation` store
+  (plain messages), never raw provider server-tool blocks, so a tool-less
+  follow-up cannot 400 Anthropic with undeclared tool references. Fenced by
+  `tests/unit/test_responses_server_tool_replay.py`.
 
 - **Mid-stream fallback continuation** — LiteLLM can keep a streaming chat
   going on a configured fallback mid-answer. daari ships the same on-box via
@@ -569,5 +578,17 @@ team/key BYOK `frontier_api_key`, or an Anthropic-shaped client `x-api-key`.
 Unknown catalog ids use the flat `usage.frontier_price_per_1k_tokens` fallback
 (never a silent $0). Hermetic fence:
 `tests/unit/test_messages_forwarded_credential_catalog_rates.py`.
+
+### Chat and Messages refuse previous_response_id ([litellm#53038](https://github.com/BerriAI/litellm/pull/53038) / 1.112-dev)
+
+LiteLLM 1.112.0-dev.2 rejects `previous_response_id` on chat completions and
+the Messages API instead of dropping it
+([#53038](https://github.com/BerriAI/litellm/pull/53038)). daari does the same
+at the edge: the field is not supported on `/v1/chat/completions` or `/v1/messages`
+and returns **400** `invalid_request_error` (OpenAI envelope on chat, Anthropic
+`type: error` envelope on Messages) naming the field and pointing at
+`/v1/responses`, which supports chaining. No tier is called.
+Ollama `/api/chat` and `/v1/decisions` are unchanged. Hermetic fence:
+`tests/unit/test_previous_response_id_wrong_door.py`.
 
 Measured on the same Ollama corpus: [benchmark vs LiteLLM](benchmark-vs-litellm.md). Short matrix: [compare](compare.md).

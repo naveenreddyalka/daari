@@ -120,6 +120,9 @@ the same Bearer / `x-api-key` middleware as the rest of the daemon.
 The Responses surface round-trips `function_call` / `function_call_output` items,
 chains turns with `previous_response_id`, honors `store: false`, and returns
 `queued` for `background: true` (poll `GET /v1/responses/{id}`).
+`previous_response_id` is not supported on `/v1/chat/completions` or `/v1/messages`.
+Those doors return **400** `invalid_request_error` (Anthropic `type: error` on
+Messages) naming the field and do not dispatch a tier. Chain on `/v1/responses`.
 A `previous_response_id` that points at a terminal `failed` or `cancelled` row
 returns **400** (naming the status) rather than replaying poison `_conversation`
 history into the next turn — chain only from `completed` responses. A later

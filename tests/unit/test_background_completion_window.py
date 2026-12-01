@@ -61,8 +61,9 @@ def test_gpt_6_2_flex_cleared_with_background_warning():
         decision = resolve_service_tier_for_request(
             model=model, service_tier="flex", region_pin=None
         )
-        assert decision.service_tier is None
+        assert decision.service_tier == "standard"
         assert decision.warning == "flex_unsupported_use_background"
+        assert "service_tier" in decision.dropped_params
 
 
 def test_flex_still_halves_non_gpt_6_2():
