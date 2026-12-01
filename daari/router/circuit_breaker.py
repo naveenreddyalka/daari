@@ -15,6 +15,10 @@ from threading import Lock
 from typing import Any
 
 
+_OVERLOAD_STATUSES = frozenset({429, 529})
+_TENANT_AUTH_STATUSES = frozenset({401, 403})
+
+
 def counts_as_hard_provider_failure(exc: BaseException) -> bool:
     """429 and 529 are transient overloads, not hard provider failures.
 
@@ -22,7 +26,21 @@ def counts_as_hard_provider_failure(exc: BaseException) -> bool:
     """
     from daari.router.retry import status_of
 
-    return status_of(exc) not in {429, 529}
+    return status_of(exc) not in _OVERLOAD_STATUSES
+
+
+def is_tenant_credential_auth_failure(exc: BaseException, *, tenant_credential_sent: bool) -> bool:
+    """401/403 while the tenant BYOK credential was the one sent.
+
+    That is the caller's key, not the shared slot. House-credential auth
+    failures and every other exception stay on the hard-provider path.
+    Status comes only from ``status_of`` — exception text is not an auth failure.
+    """
+    if not tenant_credential_sent:
+        return False
+    from daari.router.retry import status_of
+
+    return status_of(exc) in _TENANT_AUTH_STATUSES
 
 
 def _breaker_store_client() -> Any | None:
