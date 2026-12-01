@@ -10213,6 +10213,16 @@ after a web_search-escalated Responses turn (litellm #50821 / 1.108.14 LTS
 class). compare-litellm notes immunity. Covered by
 `tests/unit/test_responses_server_tool_replay.py`.
 
+### Refuse previous_response_id on chat and Messages ([#2420](https://github.com/naveenreddyalka/daari/issues/2420))
+
+<!-- tracking:#2420 -->
+**Status:** Done (2026-11-30). `POST /v1/chat/completions` and `POST /v1/messages`
+return 400 `invalid_request_error` when `previous_response_id` is set, naming
+the field and pointing at `/v1/responses` (OpenAI envelope on chat, Anthropic
+`type: error` on Messages). The request is not dispatched. `/v1/responses`
+still chains. Batch chat items use the same refusal. Covered by
+`tests/unit/test_previous_response_id_wrong_door.py`.
+
 ### PRD cycle files to the dev-loop pace
 
 <!-- tracking:prd-backlog-cap -->
