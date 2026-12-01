@@ -2,7 +2,7 @@ name: prd-cycle
 
 # Daily backlog replenishment. Fallback/alternative to the Cursor Automation
 # in docs/automations/prd-cycle.md. No-ops until CURSOR_API_KEY is set.
-# Empty / no-delta filing is forbidden — see the prompt contract.
+# Filing follows the backlog cap in docs/automations/prd-cycle.md.
 
 on:
   schedule:
@@ -68,4 +68,4 @@ jobs:
           git config user.name "daari-autodev"
           git config user.email "autodev@users.noreply.github.com"
           cursor-agent --print --force \
-            "You are the product lead for naveenreddyalka/daari. Follow docs/automations/prd-cycle.md and AGENTS.md hard limits exactly. Never file zero issues (no-delta is forbidden). Always file 3-5 auto-dev issues: new features if they exist, otherwise improvements to performance, usability, testability, benchmarking, documentation, tooling, or tech debt. First body line must be Intended labels. Update docs/prd/ENTERPRISE.md on branch prd/<date> and open an auto-merging PR. Do not write feature code. Do not mention other open issue numbers in the PR title or body (picker hides mentioned issues). Hard limits: no tags, no releases, no force-push, no new runtime dependencies, no edits under .github/workflows/ unless an issue explicitly requires them."
+            "You are the product lead for naveenreddyalka/daari. Follow docs/automations/prd-cycle.md and AGENTS.md hard limits exactly. Count eligible auto-dev issues with python scripts/autodev_backlog.py --list (JSON length). If that count is 20 or more, file zero new issues. If it is 8 through 19, file at most 1 issue and only for a real product delta, not filler. If it is under 8, always file 3-5 auto-dev issues: new features if they exist, otherwise improvements to performance, usability, testability, benchmarking, documentation, tooling, or tech debt. First body line must be Intended labels. Update docs/prd/ENTERPRISE.md on branch prd/<date> only when the scan changes the doc, keep pinned Shipped rows Shipped, and open an auto-merging PR only when the branch has a real doc change. Do not write feature code. Do not mention other open issue numbers in the PR title or body (picker hides mentioned issues). Hard limits: no tags, no releases, no force-push, no new runtime dependencies, no edits under .github/workflows/ unless an issue explicitly requires them."

@@ -232,12 +232,21 @@ def test_prd_cycle_workflow_is_scheduled():
     assert "prd-cycle.md" in text
 
 
-def test_prd_cycle_prompt_forbids_empty_filing():
+def test_prd_cycle_prompt_caps_filing_to_dev_throughput():
     text = (REPO_ROOT / "docs" / "automations" / "prd-cycle.md").read_text(
         encoding="utf-8"
     ).lower()
+    assert "20 or more" in text
+    assert "file zero" in text
+    assert "under 8" in text
+    assert "always file 3" in text
     assert "no-delta" in text or "no delta" in text
-    assert "must file" in text or "always file" in text
+    workflow = (REPO_ROOT / ".github" / "workflows" / "prd-cycle.yml").read_text(
+        encoding="utf-8"
+    ).lower()
+    assert "file zero" in workflow
+    assert "under 8" in workflow
+    assert "always file 3-5" in workflow
     for word in (
         "performance",
         "usability",

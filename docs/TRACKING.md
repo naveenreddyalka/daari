@@ -10213,6 +10213,17 @@ after a web_search-escalated Responses turn (litellm #50821 / 1.108.14 LTS
 class). compare-litellm notes immunity. Covered by
 `tests/unit/test_responses_server_tool_replay.py`.
 
+
+### PRD cycle files to the dev-loop pace
+
+<!-- tracking:prd-backlog-cap -->
+**Status:** Done (2026-12-01). The daily scan counts eligible auto-dev
+issues. At 20 or more it files zero. From 8 through 19 it files at most one
+real product delta. Under 8 it still always files 3–5, including the
+empty-backlog refill. Pinned Shipped rows in `docs/prd/ENTERPRISE.md` stay
+Shipped. Covered by `tests/unit/test_autodev_backlog.py`.
+
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
