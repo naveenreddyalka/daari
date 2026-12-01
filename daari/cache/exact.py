@@ -39,6 +39,8 @@ def _messages_for_cache(request: InternalRequest) -> list[dict[str, Any]]:
         exclude = {"images", "audio"}
         if not message.tool_call_id:
             exclude.add("tool_call_id")
+        if not message.tool_name:
+            exclude.add("tool_name")
         # Empty thinking_blocks omitted so pre-#431 keys stay reachable.
         if not message.thinking_blocks:
             exclude.add("thinking_blocks")

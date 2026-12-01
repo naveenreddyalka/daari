@@ -10233,6 +10233,16 @@ always inline. `GET /v1/audio/voices` advertises the static capability until
 speech models show up on `/v1/models`. Covered by `tests/unit/test_speech.py`
 and `tests/unit/test_tts_docs.py`.
 
+### Ollama facade tool calling 0.40.17 ([#2405](https://github.com/naveenreddyalka/daari/issues/2405))
+
+<!-- tracking:#2405 -->
+**Status:** Done (2026-11-30). `/api/chat` accepts tools, assistant tool_calls,
+and role:tool results, preserves unmodeled JSON Schema keywords, and emits
+Ollama `message.tool_calls` with the tool stop on `done_reason`. Per-key/team
+governance matches chat completions. `/api/show` still advertises `tools` only
+for capable tiers. Facade guides note 0.40.17 parity for deferred tool-loading
+clients. Covered by `tests/unit/test_ollama_chat_tools.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
