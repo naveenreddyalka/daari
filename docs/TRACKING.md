@@ -10213,6 +10213,16 @@ after a web_search-escalated Responses turn (litellm #50821 / 1.108.14 LTS
 class). compare-litellm notes immunity. Covered by
 `tests/unit/test_responses_server_tool_replay.py`.
 
+### Refuse previous_response_id on chat and Messages ([#2420](https://github.com/naveenreddyalka/daari/issues/2420))
+
+<!-- tracking:#2420 -->
+**Status:** Done (2026-11-30). `POST /v1/chat/completions` and `POST /v1/messages`
+return 400 `invalid_request_error` when `previous_response_id` is set, naming
+the field and pointing at `/v1/responses` (OpenAI envelope on chat, Anthropic
+`type: error` on Messages). The request is not dispatched. `/v1/responses`
+still chains. Batch chat items use the same refusal. Covered by
+`tests/unit/test_previous_response_id_wrong_door.py`.
+
 ### PRD cycle files to the dev-loop pace
 
 <!-- tracking:prd-backlog-cap -->
@@ -10221,6 +10231,20 @@ issues. At 20 or more it files zero. From 8 through 19 it files at most one
 real product delta. Under 8 it still always files 3–5, including the
 empty-backlog refill. Pinned Shipped rows in `docs/prd/ENTERPRISE.md` stay
 Shipped. Covered by `tests/unit/test_autodev_backlog.py`.
+
+### Team/key BYOK signs POST /v1/extractions ([#2412](https://github.com/naveenreddyalka/daari/issues/2412))
+
+<!-- tracking:#2412 -->
+**Status:** Done (2026-11-30). Frontier legs of `POST /v1/extractions` resolve
+the upstream credential through `frontier_binding_from_request()` (same
+key-over-team binding as the other modality doors): a bound key replaces
+`pick_key()`, a pool pin filters to the named slot, and an unknown pin or
+unresolvable ref returns 502 `frontier_binding_error`. Spend rows record
+`credential_source` (`global` | `team` | `key`) and `frontier_slot_id` for
+those legs. Unbound keys keep the org frontier key. Chat L6 signing is
+unchanged. Docs: virtual-keys guide. Covered by
+`tests/unit/test_extractions_byok.py` and
+`tests/unit/test_team_frontier_byok_doors.py`.
 
 ### Speech input_references voice cloning ([#2411](https://github.com/naveenreddyalka/daari/issues/2411))
 
@@ -10243,6 +10267,24 @@ or stream. The caller still fails over and sees the auth error. House-key
 Trace step `frontier_auth_failed_tenant_credential` distinguishes the
 tenant-auth case. Covered by `tests/unit/test_frontier_pool.py` and
 `tests/unit/test_team_frontier_byok.py`.
+
+### Grafana panel for server-side tool fees
+
+<!-- tracking:#2448 -->
+**Status:** Done (2026-11-30). Overview dashboard + Helm copy add **Server-side
+tool fee USD** (`sum by (tool)` of
+`increase(daari_server_tool_cost_usd_total[$__rate_interval])`); metrics guide
+cross-links the panel. Covered by `tests/unit/test_grafana_dashboard.py`.
+
+### Ollama facade tool calling 0.40.17 ([#2405](https://github.com/naveenreddyalka/daari/issues/2405))
+
+<!-- tracking:#2405 -->
+**Status:** Done (2026-11-30). `/api/chat` accepts tools, assistant tool_calls,
+and role:tool results, preserves unmodeled JSON Schema keywords, and emits
+Ollama `message.tool_calls` with the tool stop on `done_reason`. Per-key/team
+governance matches chat completions. `/api/show` still advertises `tools` only
+for capable tiers. Facade guides note 0.40.17 parity for deferred tool-loading
+clients. Covered by `tests/unit/test_ollama_chat_tools.py`.
 
 ## How to update
 

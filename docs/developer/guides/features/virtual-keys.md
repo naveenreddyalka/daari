@@ -207,7 +207,8 @@ Key binding wins over team; `null` clears a side. Admin reads and audit rows
 redact the credential. The binding applies on **every** door where money
 leaves the box — chat / Responses / Messages L6 escalation and the modality and
 passthrough doors (`/v1/images/*`, `/v1/audio/transcriptions` frontier
-fallback, `/v1/ocr`, `/v1/moderations`, `/v1/rerank`, `/v1/decisions`). A bound
+fallback, `/v1/ocr`, `/v1/moderations`, `/v1/rerank`, `/v1/decisions`,
+`/v1/extractions`). A bound
 credential replaces slot key rotation; a pool pin filters to that slot. Daari
 fails closed rather than falling back to the global key: an unknown pool name
 or an unresolvable `secret://` ref returns 502 `frontier_binding_error` on all
