@@ -1315,6 +1315,25 @@
           "refId": "A"
         }
       ]
+    },
+    {
+      "id": 65,
+      "title": "Server-side tool fee USD",
+      "type": "timeseries",
+      "description": "Server-side tool fees that do not scale with tokens: `sum by (tool) (increase(daari_server_tool_cost_usd_total[$__rate_interval]))` over the dashboard window. Legend is the `tool` label (`web_search`, `file_search`, `web_fetch`, `code_execution`, …). Place beside the input/output cost USD panel.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 264
+      },
+      "targets": [
+        {
+          "expr": "sum by (tool) (increase(daari_server_tool_cost_usd_total[$__rate_interval]))",
+          "legendFormat": "{{tool}}",
+          "refId": "A"
+        }
+      ]
     }
   ],
   "refresh": "30s",

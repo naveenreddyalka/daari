@@ -10224,6 +10224,14 @@ empty-backlog refill. Pinned Shipped rows in `docs/prd/ENTERPRISE.md` stay
 Shipped. Covered by `tests/unit/test_autodev_backlog.py`.
 
 
+### Grafana panel for server-side tool fees
+
+<!-- tracking:#2448 -->
+**Status:** Done (2026-11-30). Overview dashboard + Helm copy add **Server-side
+tool fee USD** (`sum by (tool)` of
+`increase(daari_server_tool_cost_usd_total[$__rate_interval])`); metrics guide
+cross-links the panel. Covered by `tests/unit/test_grafana_dashboard.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
