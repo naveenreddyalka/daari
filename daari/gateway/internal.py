@@ -255,6 +255,8 @@ class DaariMeta(BaseModel):
     reasoning_effort: str | None = None
     # Client service_tier when present (#430).
     service_tier: str | None = None
+    # True when service_tier was copied from the upstream response body.
+    service_tier_from_upstream: bool = False
     # Provider-reported Anthropic usage.speed (fast|standard) (#1702).
     usage_speed: str | None = None
     # Key/team residency pin for regional-processing cost uplift (#1531).

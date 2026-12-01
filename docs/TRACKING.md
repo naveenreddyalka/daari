@@ -10257,6 +10257,18 @@ always inline. `GET /v1/audio/voices` advertises the static capability until
 speech models show up on `/v1/models`. Covered by `tests/unit/test_speech.py`
 and `tests/unit/test_tts_docs.py`.
 
+### Flex wind-down capability gate ([#2404](https://github.com/naveenreddyalka/daari/issues/2404))
+
+<!-- tracking:#2404 -->
+
+**Status:** Done (2026-12-01). Catalog `supports_flex` plus a post-2026-11-17
+launch default gates Flex. `service_tier: flex` on a non-flex-capable model
+degrades to `standard` with `dropped_params` and
+`flex_unsupported_use_background`. The 0.5× factor applies only when the
+model is flex-capable and an upstream `service_tier`, when present, confirms
+flex. Doctor `flex_service_tier` tips config pins. Covered by
+`tests/unit/test_flex_wind_down.py`.
+
 ### Tenant BYOK auth stays off the shared breaker ([#2463](https://github.com/naveenreddyalka/daari/issues/2463))
 
 <!-- tracking:#2463 -->

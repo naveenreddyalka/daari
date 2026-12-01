@@ -177,6 +177,9 @@ def run_doctor(
     results.append(_check_model_lifecycle(cfg))
     results.append(_check_zero_retention(cfg))
     results.append(_check_anthropic_speed_lifecycle(cfg))
+    flex_tip = _check_flex_service_tier(cfg)
+    if flex_tip is not None:
+        results.append(flex_tip)
     zdr_retention_tip = _check_zdr_retention_required(cfg)
     if zdr_retention_tip is not None:
         results.append(zdr_retention_tip)
@@ -3009,6 +3012,84 @@ def _check_zdr_retention_required(settings: Settings) -> CheckResult | None:
             f"({named}); provider.zdr requests will 400 unless listed in "
             "models.retention_authorized"
         ),
+    )
+
+
+def _flex_pin_models(models: list[str], settings: Settings) -> list[str]:
+    from daari.pricing import model_supports_flex
+
+    return [
+        model
+        for model in models
+        if model and not model_supports_flex(model, settings=settings)
+    ]
+
+
+def _check_flex_service_tier(settings: Settings) -> CheckResult | None:
+    """Tip when config pins service_tier=flex on a model that is not flex-capable."""
+    hits: list[str] = []
+    frontier = getattr(settings, "frontier", None)
+    if frontier is not None:
+        pin = str(getattr(frontier, "service_tier", None) or "").strip().lower()
+        model = str(getattr(frontier, "model", None) or "").strip()
+        if pin == "flex" and _flex_pin_models([model], settings):
+            hits.append(f"frontier.model={model}")
+        for provider in getattr(frontier, "providers", None) or []:
+            provider_pin = str(getattr(provider, "service_tier", None) or "").strip().lower()
+            provider_model = str(getattr(provider, "model", None) or "").strip()
+            if provider_pin == "flex" and _flex_pin_models([provider_model], settings):
+                hits.append(provider_model)
+    routing = getattr(settings, "routing", None)
+    if routing is not None:
+        pins = getattr(routing, "virtual_model_service_tier", None) or {}
+        catalog = getattr(routing, "virtual_models", None) or {}
+        for name, tier in pins.items():
+            if str(tier or "").strip().lower() != "flex":
+                continue
+            candidates = [str(item) for item in (catalog.get(name) or [])]
+            blocked = _flex_pin_models(candidates, settings)
+            if not candidates:
+                hits.append(str(name))
+            else:
+                hits.extend(blocked)
+    virtual_keys = getattr(getattr(settings, "server", None), "virtual_keys", None)
+    if virtual_keys is not None and getattr(virtual_keys, "enabled", False):
+        try:
+            path = settings.virtual_keys_path
+        except Exception:
+            path = None
+        if path is not None and path.is_file():
+            try:
+                from daari.auth.virtual_keys import VirtualKeyStore
+
+                store = VirtualKeyStore(path)
+                fallback = str(getattr(frontier, "model", None) or "").strip()
+                for key in store.list():
+                    if getattr(key, "revoked", False):
+                        continue
+                    meta = getattr(key, "metadata", None) or {}
+                    if str(meta.get("service_tier") or "").strip().lower() != "flex":
+                        continue
+                    if meta.get("model"):
+                        models = [str(meta["model"])]
+                    elif meta.get("default_model"):
+                        models = [str(meta["default_model"])]
+                    else:
+                        allowed = list(getattr(key, "allowed_models", None) or [])
+                        models = [str(item) for item in allowed] or ([fallback] if fallback else [])
+                    blocked = _flex_pin_models(models, settings)
+                    if blocked:
+                        hits.append(key.name)
+                        hits.extend(blocked)
+            except Exception:
+                pass
+    if not hits:
+        return None
+    return CheckResult(
+        name="flex_service_tier",
+        ok=False,
+        detail="; ".join(hits),
+        optional=True,
     )
 
 

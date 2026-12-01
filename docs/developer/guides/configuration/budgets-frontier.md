@@ -482,9 +482,15 @@ clears the tier with `daari_meta.warning=ultrafast_eu_unsupported`; unsupported
 models get `ultrafast_unsupported_model`), `standard` / `default` / `auto` /
 missing is 1×. Gemini 4 Hydrogen `priority` is 1.8× (Google's published factor); every
 other model stays at 2×. Hydrogen Batch/Flex use the shared `flex` 0.5×
-multiplier. GPT-6.2 does **not** support Flex — `service_tier: flex` is
-cleared with `daari_meta.warning=flex_unsupported_use_background`; use
-Responses `background: true` plus `completion_window` instead (below).
+multiplier. Models in the GPT-6.2, GPT-Live, and gpt-image-2.6 families, and
+any other id launched after 2026-11-17, are not flex-capable unless the
+catalog sets `supports_flex: true`. `service_tier: flex` on those models
+degrades to `standard` with `daari_meta.dropped_params` including
+`service_tier` and `daari_meta.warning=flex_unsupported_use_background`.
+The 0.5× flex factor applies only when the model is flex-capable and, when
+the upstream response includes `service_tier`, that confirmed value is flex.
+GPT-6.2 background work still uses Responses `background: true` plus
+`completion_window` (below).
 Unknown values log `service_tier_ignored` and bill as standard.
 When OpenAI rejects a requested tier under org/project service-tier
 restrictions (400 with `error.param=service_tier`), L6 retries once without

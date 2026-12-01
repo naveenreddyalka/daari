@@ -158,6 +158,31 @@ def merged_frontier_param_compat_table(
     return table
 
 
+def _degrade_unsupported_flex(
+    payload: dict[str, Any],
+    model: str,
+    result: FrontierParamCompatResult,
+) -> None:
+    """Rewrite flex → standard before egress when the model cannot serve Flex.
+
+    The rewrite is recorded on ``dropped_params`` so a successful non-flex
+    response is never a silent drop and the body cannot 400 on flex itself.
+    """
+    raw = payload.get("service_tier")
+    if not isinstance(raw, str) or raw.strip().lower() != "flex":
+        return
+    from daari.pricing import model_supports_flex
+
+    if model_supports_flex(model):
+        return
+    payload["service_tier"] = "standard"
+    if "service_tier" not in result.dropped_params:
+        result.dropped_params.append("service_tier")
+    note = "flex_unsupported_use_background"
+    if note not in result.warnings:
+        result.warnings.append(note)
+
+
 def lookup_frontier_param_compat(
     model: str,
     *,
@@ -188,6 +213,7 @@ def apply_frontier_param_compat(
     """
     result = FrontierParamCompatResult()
     _strip_adaptive_thinking_keys(payload, result)
+    _degrade_unsupported_flex(payload, model, result)
     entry = lookup_frontier_param_compat(model, table=table)
     if entry is None:
         return result

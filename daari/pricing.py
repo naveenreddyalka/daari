@@ -44,8 +44,11 @@ _ULTRAFAST_MODELS = ("gpt-6.1-sol", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol
 _ULTRAFAST_PROMO_MODELS = ("gpt-6.2-astra", "gpt-6.2-sol")
 _ULTRAFAST_PROMO_FACTOR = 3.0
 _ULTRAFAST_PROMO_ENDS = date(2027, 3, 1)  # list 6× from this PT day onward
-# GPT-6.2 does not support Flex; use background completion_window instead (#2377).
-_FLEX_UNSUPPORTED_MODELS = ("gpt-6.2-astra", "gpt-6.2-sol")
+# Flex wind-down: these families never take service_tier=flex. Catalog
+# ``supports_flex`` overrides this; ids launched after FLEX_UNSUPPORTED_AFTER
+# default to not flex-capable when the flag is unset.
+_FLEX_FAMILY_PREFIXES = ("gpt-6.2", "gpt-live", "gpt-image-2.6")
+FLEX_UNSUPPORTED_AFTER = date(2026, 11, 17)
 
 # Anthropic fast mode (#1702). Opus 5.5 and Fable 5.2 are GA (no beta header);
 # Opus 5 / 4.8 still need the beta. Fable 5.2: $16/$80 at speed=fast (#2204).
@@ -130,22 +133,92 @@ def _ultrafast_as_of(
     return datetime.now(ZoneInfo("America/Los_Angeles")).date()
 
 
+def _entry_value(entry: object, name: str) -> Any:
+    if entry is None:
+        return None
+    if isinstance(entry, dict):
+        return entry.get(name)
+    return getattr(entry, name, None)
+
+
+def _flex_price_table(pricing: Any | None, settings: Any | None) -> object:
+    if pricing is not None:
+        table = getattr(pricing, "models", None)
+        if table:
+            return table
+    if settings is not None:
+        table = getattr(getattr(settings, "pricing", None), "models", None)
+        if table:
+            return table
+    from daari.config.settings import _DEFAULT_MODEL_PRICES
+
+    return _DEFAULT_MODEL_PRICES
+
+
+def _family_blocks_flex(model: str) -> bool:
+    for candidate in _model_id_candidates(model.strip()):
+        lowered = candidate.lower().rstrip("*")
+        for prefix in _FLEX_FAMILY_PREFIXES:
+            if lowered == prefix or lowered.startswith(prefix + "-"):
+                return True
+    return False
+
+
+def model_supports_flex(
+    model: str | None,
+    *,
+    pricing: Any | None = None,
+    settings: Any | None = None,
+) -> bool:
+    """True when ``service_tier=flex`` is a catalog capability for ``model``.
+
+    An explicit ``supports_flex`` on the pricing catalog wins. Otherwise the
+    GPT-6.2, GPT-Live, and gpt-image-2.6 families are not flex-capable, and
+    any other id launched after 2026-11-17 defaults to not flex-capable.
+    Unknown launch dates stay flex-capable so older ids keep the 0.5× factor.
+    """
+    if model is None or not str(model).strip():
+        return True
+    table = _flex_price_table(pricing, settings)
+    entry = None
+    key = matching_model_key(str(model), table)
+    if key is not None:
+        entry = table[key]
+    explicit = _entry_value(entry, "supports_flex")
+    if isinstance(explicit, bool):
+        return explicit
+    if _family_blocks_flex(str(model)):
+        return False
+    launched = _parse_lifecycle_day(_entry_value(entry, "launched"))
+    if launched is not None and launched > FLEX_UNSUPPORTED_AFTER:
+        return False
+    return True
+
+
 def service_tier_factor(
     tier: str | None,
     model: str | None = None,
     *,
     settings: Any | None = None,
     now: date | datetime | None = None,
+    pricing: Any | None = None,
+    confirmed_service_tier: str | None = None,
 ) -> float:
     """Multiplier for a client `service_tier`. Unknown → 1.0 + event.
 
     Gemini 4 Hydrogen publishes Priority at 1.8×, not the shared OpenAI 2×
-    ``priority`` factor (#2359). Flex/Batch stay on the shared 0.5× ``flex``.
-    GPT-6.2 Ultrafast is 3× Standard before 2027-03-01 PT, then 6× (#2375).
+    ``priority`` factor (#2359). Flex stays on the shared 0.5× only when the
+    model is flex-capable and, when an upstream ``service_tier`` is present,
+    that confirmed value is flex. GPT-6.2 Ultrafast is 3× Standard before
+    2027-03-01 PT, then 6× (#2375).
     """
+    if confirmed_service_tier is not None and str(confirmed_service_tier).strip():
+        tier = confirmed_service_tier
     if tier is None or not str(tier).strip():
         return 1.0
     key = str(tier).strip().lower()
+    if key == "flex" and not model_supports_flex(model, pricing=pricing, settings=settings):
+        return 1.0
     if (
         key == "priority"
         and model
@@ -220,6 +293,7 @@ class ServiceTierDecision:
 
     service_tier: str | None
     warning: str | None = None
+    dropped_params: tuple[str, ...] = ()
 
 
 def resolve_service_tier_for_request(
@@ -227,19 +301,26 @@ def resolve_service_tier_for_request(
     model: str | None,
     service_tier: str | None,
     region_pin: str | None = None,
+    pricing: Any | None = None,
+    settings: Any | None = None,
 ) -> ServiceTierDecision:
     """Keep Ultrafast only for supported model + residency; else clear + warn.
 
     Unsupported model or EU-pinned Astra must not silently bill at 1.0× while
     still advertising ultrafast upstream — clear the tier and set a warning.
-    GPT-6.2 rejects Flex (use background ``completion_window`` instead) (#2377).
+    Flex on a model that is not flex-capable degrades to standard and is
+    listed in ``dropped_params`` (never forwarded as flex).
     """
     if service_tier is None or not str(service_tier).strip():
         return ServiceTierDecision(service_tier=None)
     key = str(service_tier).strip().lower()
-    if key == "flex" and model and matching_model_key(model, _FLEX_UNSUPPORTED_MODELS):
+    if key == "flex" and not model_supports_flex(
+        model, pricing=pricing, settings=settings
+    ):
         return ServiceTierDecision(
-            service_tier=None, warning="flex_unsupported_use_background"
+            service_tier="standard",
+            warning="flex_unsupported_use_background",
+            dropped_params=("service_tier",),
         )
     if key != "ultrafast":
         return ServiceTierDecision(service_tier=key)
@@ -611,6 +692,7 @@ def cost_breakdown(
     usage_speed: str | None = None,
     completion_window: str | None = None,
     now: date | datetime | None = None,
+    confirmed_service_tier: str | None = None,
 ) -> CostBreakdown:
     """Input/output USD components; ``input + output == cost_usd(...)``."""
     price = resolve_price(
@@ -632,7 +714,13 @@ def cost_breakdown(
         input_raw += write_tokens / 1_000_000 * _cache_write_rate(price, cache_ttl)
     output_raw = max(0, output_tokens) / 1_000_000 * price.output_per_1m
     factor = (
-        service_tier_factor(service_tier, model, now=now)
+        service_tier_factor(
+            service_tier,
+            model,
+            now=now,
+            pricing=pricing,
+            confirmed_service_tier=confirmed_service_tier,
+        )
         * regional_processing_factor(region_pin, model)
         * anthropic_speed_factor(usage_speed)
         * background_completion_window_factor(completion_window)
@@ -656,6 +744,7 @@ def cost_usd(
     usage_speed: str | None = None,
     completion_window: str | None = None,
     now: date | datetime | None = None,
+    confirmed_service_tier: str | None = None,
 ) -> float:
     return cost_breakdown(
         model,
@@ -672,6 +761,7 @@ def cost_usd(
         usage_speed=usage_speed,
         completion_window=completion_window,
         now=now,
+        confirmed_service_tier=confirmed_service_tier,
     ).total
 
 
@@ -691,6 +781,7 @@ def multi_agent_cost_breakdown(
     usage_speed: str | None = None,
     completion_window: str | None = None,
     now: date | datetime | None = None,
+    confirmed_service_tier: str | None = None,
 ) -> CostBreakdown:
     """Cost-true multi_agent split: each nested row at its declared model (#1553).
 
@@ -708,6 +799,7 @@ def multi_agent_cost_breakdown(
         usage_speed=usage_speed,
         completion_window=completion_window,
         now=now,
+        confirmed_service_tier=confirmed_service_tier,
     )
     nested_in = 0
     nested_out = 0
