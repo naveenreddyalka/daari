@@ -1011,10 +1011,11 @@ class FrontierExecutor:
         provider_prefs = (
             as_openrouter_payload(request.provider) if request.provider is not None else None
         )
+        upstream_tier = None if anthropic else _openai_response_service_tier(data)
         if anthropic:
             billed_tier = request.sampling.service_tier
         else:
-            billed_tier = _openai_response_service_tier(data)
+            billed_tier = upstream_tier
             if billed_tier is None and not degraded_service_tier:
                 billed_tier = request.sampling.service_tier
         meta = DaariMeta(
@@ -1037,6 +1038,7 @@ class FrontierExecutor:
             provider_prefs=provider_prefs,
             daari_cost_usd=0.0,
             service_tier=billed_tier,
+            service_tier_from_upstream=upstream_tier is not None,
             agent_usage=agent_usage,
             usage_speed=_anthropic_usage_speed(data) if anthropic else None,
         )
@@ -1057,6 +1059,9 @@ class FrontierExecutor:
             if self.metrics is not None and hasattr(self.metrics, "record_soft_warning"):
                 self.metrics.record_soft_warning(note)
         self._apply_param_compat_meta(meta)
+        from daari.gateway.sampling import merge_gated_dropped_params
+
+        merge_gated_dropped_params(request.sampling, meta)
         self.note_ignored_speed(request, meta)
         return InternalResponse(
             content=content or "",

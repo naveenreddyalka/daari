@@ -235,8 +235,16 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
         if speed is not None:
             card["speed"] = speed
         ultra = openai_ultrafast_capability(model_id, settings=settings)
+        flex = openai_flex_capability(
+            model_id, pricing=getattr(settings, "pricing", None), settings=settings
+        )
+        service_tier = {}
         if ultra is not None:
-            card["service_tier"] = ultra
+            service_tier.update(ultra)
+        if flex is not None:
+            service_tier.update(flex)
+        if service_tier:
+            card["service_tier"] = service_tier
         if is_ollama_cloud_model(model_id):
             card["hosted_on"] = "ollama-cloud"
         if model_id in _LIVE_CATALOG_MODELS or "live" in set(caps):
@@ -577,6 +585,23 @@ def anthropic_speed_capability(
             "output_per_1m": price.output_per_1m * factor,
         }
     }
+
+
+def openai_flex_capability(
+    model_id: str,
+    *,
+    pricing: Any = None,
+    settings: Any = None,
+) -> dict[str, Any] | None:
+    """``service_tier.flex`` when the id is not flex-capable; else None.
+
+    Capable models omit the key so existing cards stay unchanged.
+    """
+    from daari.pricing import model_supports_flex
+
+    if model_supports_flex(model_id, pricing=pricing, settings=settings):
+        return None
+    return {"flex": {"supported": False}}
 
 
 def openai_ultrafast_capability(

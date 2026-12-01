@@ -228,6 +228,11 @@ def _metered_cost_parts(
         service_tier=meta.service_tier,
         region_pin=meta.region_pin,
         usage_speed=getattr(meta, "usage_speed", None),
+        confirmed_service_tier=(
+            meta.service_tier
+            if getattr(meta, "service_tier_from_upstream", False)
+            else None
+        ),
     )
     meta_in = getattr(meta, "cost_input_usd", None)
     meta_out = getattr(meta, "cost_output_usd", None)
@@ -354,6 +359,7 @@ def stream_usage_cost_breakdown(
     region_pin: str | None = None,
     usage_speed: str | None = None,
     completion_window: str | None = None,
+    confirmed_service_tier: str | None = None,
 ) -> CostBreakdown:
     """Input/output USD for a streamed usage object (#2182). Local tiers are $0."""
     if (tier or "").upper() != FRONTIER_TIER and not is_ollama_cloud_model(model):
@@ -376,6 +382,7 @@ def stream_usage_cost_breakdown(
         region_pin=region_pin,
         usage_speed=usage_speed,
         completion_window=completion_window,
+        confirmed_service_tier=confirmed_service_tier,
     )
     if reported_cost is not None:
         spent = float(reported_cost)

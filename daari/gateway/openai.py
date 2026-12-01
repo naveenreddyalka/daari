@@ -1824,6 +1824,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 anthropic_model_line,
                 anthropic_server_tools,
                 anthropic_speed_capability,
+                openai_flex_capability,
                 openai_lifecycle_fields,
                 openai_model_cards,
                 openai_ultrafast_capability,
@@ -1872,8 +1873,16 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             if speed is not None:
                 stub["speed"] = speed
             ultra = openai_ultrafast_capability(model_id, settings=ctx.settings)
+            flex = openai_flex_capability(
+                model_id, pricing=getattr(ctx.settings, "pricing", None), settings=ctx.settings
+            )
+            service_tier = {}
             if ultra is not None:
-                stub["service_tier"] = ultra
+                service_tier.update(ultra)
+            if flex is not None:
+                service_tier.update(flex)
+            if service_tier:
+                stub["service_tier"] = service_tier
             return stub
 
         @router.get("/health")

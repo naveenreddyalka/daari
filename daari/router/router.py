@@ -816,6 +816,12 @@ class Router:
         )
         if request.sampling.service_tier != tier_decision.service_tier:
             request.sampling.service_tier = tier_decision.service_tier
+        if tier_decision.dropped_params:
+            names = list(request.sampling.gated_dropped_params or [])
+            for name in tier_decision.dropped_params:
+                if name not in names:
+                    names.append(name)
+            request.sampling.gated_dropped_params = names
         requested_speed = getattr(request.sampling, "speed", None)
         life = resolve_anthropic_speed_lifecycle(
             model=request.model,
@@ -1372,6 +1378,9 @@ class Router:
         if response.daari_meta.tier != "L6":
             unsupported = request.sampling.unsupported_locally()
             dropped = list(request.sampling.dropped_param_names())
+            for name in request.sampling.gated_dropped_params or []:
+                if name not in dropped:
+                    dropped.append(name)
             # Ollama 0.34 knobs: forward on Ollama hops; declare drops otherwise (#1066).
             if response.daari_meta.executor != "ollama":
                 unsupported = unsupported + request.sampling.unsupported_non_ollama()
@@ -1656,6 +1665,11 @@ class Router:
                     per_tool[str(tool)] = usd
             self.metrics.record_server_tool_cost(per_tool)
         bill_tier = served_tier or getattr(request.sampling, "service_tier", None)
+        confirmed_tier = (
+            served_tier
+            if getattr(response.daari_meta, "service_tier_from_upstream", False)
+            else None
+        )
         # When the provider omitted usage.cost, bill from pricing + request TTL (#1843).
         if (
             response.daari_meta.cost_usd is None
@@ -1667,6 +1681,7 @@ class Router:
                 cache_write_tokens=write_tokens,
                 cache_ttl=cache_ttl,
                 service_tier=bill_tier,
+                confirmed_service_tier=confirmed_tier,
                 region_pin=getattr(request.meta, "region_pin", None),
                 usage_speed=getattr(response.daari_meta, "usage_speed", None),
                 completion_window=getattr(request.meta, "completion_window", None),
@@ -1711,6 +1726,7 @@ class Router:
                 cache_write_tokens=write_tokens,
                 cache_ttl=cache_ttl,
                 service_tier=bill_tier,
+                confirmed_service_tier=confirmed_tier,
                 region_pin=getattr(request.meta, "region_pin", None),
                 usage_speed=getattr(response.daari_meta, "usage_speed", None),
                 completion_window=getattr(request.meta, "completion_window", None),
@@ -3862,6 +3878,8 @@ class Router:
                     stream_tier = getattr(self.frontier, "last_stream_service_tier", None)
                     if stream_tier and not flight_meta.service_tier:
                         flight_meta.service_tier = stream_tier
+                    if stream_tier:
+                        flight_meta.service_tier_from_upstream = True
                     # Attach frontier param-compat drops/warnings for stream
                     # parity with non-stream execute (#1173).
                     apply_meta = getattr(self.frontier, "_apply_param_compat_meta", None)
@@ -3880,6 +3898,9 @@ class Router:
                     stamp = getattr(self.frontier, "apply_fast_degraded_warning", None)
                     if callable(stamp):
                         stamp(flight_meta)
+                    from daari.gateway.sampling import merge_gated_dropped_params
+
+                    merge_gated_dropped_params(request.sampling, flight_meta)
                     if flight_meta.dropped_params:
                         outcome.dropped_params = list(flight_meta.dropped_params)
                     stream_flight_result = InternalResponse(
@@ -7258,6 +7279,7 @@ class Router:
                 cache_write_tokens=int(write_tok) if write_tok is not None else None,
                 usage_speed=speed.strip().lower() if has_speed else None,
                 service_tier=stream_tier,
+                service_tier_from_upstream=bool(stream_tier),
             ),
         )
         return served, tokens
@@ -7340,6 +7362,12 @@ class Router:
             reported_cost_input=reported_in,
             reported_cost_output=reported_out,
             service_tier=service_tier,
+            confirmed_service_tier=(
+                service_tier
+                if served is not None
+                and getattr(served.daari_meta, "service_tier_from_upstream", False)
+                else None
+            ),
             region_pin=region_pin,
             usage_speed=usage_speed,
             completion_window=completion_window,
