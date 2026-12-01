@@ -48,6 +48,35 @@ OpenAI JSON body: `model` (required unless `tts.model` is set), `input` (non-emp
 
 Auth, virtual-key request budgets, rate limits, model allowlists, and `X-Daari-Deadline-Ms` apply the same way as other gated routes. A key or team model allowlist is checked against the resolved model before any upstream call. Leave `base_url` empty and the route returns **501** without calling a cloud TTS API.
 
+## Voice cloning (`input_references`)
+
+`POST /v1/audio/speech` accepts an OpenRouter-shaped `input_references` array:
+
+- one to three `input_audio` parts, each with base64 `data` (raw or a `data:audio/...;base64,...` URI) or an `http(s)` `url`, plus an optional following `text` transcript
+- at most one `image_url` (JPEG, PNG, or WebP), beside the clips or on its own for image voice design
+- an empty array is treated as no reference
+
+Phonon, Kokoro, llama.cpp, and openedai-speech do not clone. When the resolved flags are off, a body that includes references returns **400** `invalid_request_error` naming `supports_voice_cloning`, `supports_multiple_audio_references`, or `supports_image_reference`. The field is refused, not omitted.
+
+Enable cloning only for a backend that accepts references:
+
+```yaml
+tts:
+  base_url: http://127.0.0.1:8080/v1
+  supports_voice_cloning: true
+  supports_multiple_audio_references: false
+  supports_image_reference: false
+  reference_forward: inline   # inline (default) or url
+```
+
+`reference_forward: inline` downloads each `http(s)` URL on the gateway and forwards only base64 bytes. The client URL is not sent upstream. Private, loopback, and link-local hosts are refused. `reference_forward: url` forwards the client URL unchanged for a local server that fetches samples itself.
+
+A `tts.base_url` on `openrouter.ai` is the frontier twin: cloning, multiple clips, and image references are advertised automatically, and references are always inlined so the provider never sees the client URL.
+
+`GET /v1/audio/voices` returns those flags on `capabilities`. Speech clone flags are not on `/v1/models` yet; until speech-model discovery lands, the voices payload and the `tts.supports_*` settings are the static capability surface.
+
+Inline data is limited to 20 MiB of base64 and 15 MiB decoded. A download over 15 MiB returns **413**. Transcripts are limited to 10000 characters and URLs to 2048 characters. `server.max_body_bytes` still caps the JSON body.
+
 ## Verify
 
 ```bash

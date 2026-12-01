@@ -10213,7 +10213,6 @@ after a web_search-escalated Responses turn (litellm #50821 / 1.108.14 LTS
 class). compare-litellm notes immunity. Covered by
 `tests/unit/test_responses_server_tool_replay.py`.
 
-
 ### PRD cycle files to the dev-loop pace
 
 <!-- tracking:prd-backlog-cap -->
@@ -10223,6 +10222,16 @@ real product delta. Under 8 it still always files 3–5, including the
 empty-backlog refill. Pinned Shipped rows in `docs/prd/ENTERPRISE.md` stay
 Shipped. Covered by `tests/unit/test_autodev_backlog.py`.
 
+### Speech input_references voice cloning ([#2411](https://github.com/naveenreddyalka/daari/issues/2411))
+
+<!-- tracking:#2411 -->
+**Status:** Done (2026-11-30). `POST /v1/audio/speech` accepts OpenRouter-shaped
+`input_references` (one to three `input_audio` parts, optional transcript, one
+`image_url`). Backends without clone flags return 400 instead of dropping the
+field. Inline forward downloads URLs and sends only base64; OpenRouter roots
+always inline. `GET /v1/audio/voices` advertises the static capability until
+speech models show up on `/v1/models`. Covered by `tests/unit/test_speech.py`
+and `tests/unit/test_tts_docs.py`.
 
 ## How to update
 
