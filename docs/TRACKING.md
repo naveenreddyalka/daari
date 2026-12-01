@@ -10232,6 +10232,20 @@ real product delta. Under 8 it still always files 3–5, including the
 empty-backlog refill. Pinned Shipped rows in `docs/prd/ENTERPRISE.md` stay
 Shipped. Covered by `tests/unit/test_autodev_backlog.py`.
 
+### Team/key BYOK signs POST /v1/extractions ([#2412](https://github.com/naveenreddyalka/daari/issues/2412))
+
+<!-- tracking:#2412 -->
+**Status:** Done (2026-11-30). Frontier legs of `POST /v1/extractions` resolve
+the upstream credential through `frontier_binding_from_request()` (same
+key-over-team binding as the other modality doors): a bound key replaces
+`pick_key()`, a pool pin filters to the named slot, and an unknown pin or
+unresolvable ref returns 502 `frontier_binding_error`. Spend rows record
+`credential_source` (`global` | `team` | `key`) and `frontier_slot_id` for
+those legs. Unbound keys keep the org frontier key. Chat L6 signing is
+unchanged. Docs: virtual-keys guide. Covered by
+`tests/unit/test_extractions_byok.py` and
+`tests/unit/test_team_frontier_byok_doors.py`.
+
 ### Speech input_references voice cloning ([#2411](https://github.com/naveenreddyalka/daari/issues/2411))
 
 <!-- tracking:#2411 -->

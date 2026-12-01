@@ -1,9 +1,9 @@
 """Team/key BYOK signs modality + passthrough L6 doors (#2313).
 
 Images (generations/edits/variations), ASR frontier fallback, OCR, moderations,
-rerank, and decisions must resolve their upstream credential through the same
-binding chat uses: bound key replaces slot rotation, pool pin filters to the
-named slot, unknown pin / unresolvable ref fail closed with 502.
+rerank, decisions, and extractions must resolve their upstream credential
+through the same binding chat uses: bound key replaces slot rotation, pool pin
+filters to the named slot, unknown pin / unresolvable ref fail closed with 502.
 """
 
 from __future__ import annotations
@@ -56,6 +56,14 @@ _OK = {
             }
         ],
     },
+    "extractions": {
+        "id": "ext_1",
+        "model": "cloudflare/clairic",
+        "answers": {
+            "invoice_number": {"type": "text", "value": "INV-1", "confidence": 1},
+        },
+        "usage": {"input_tokens": 4, "output_tokens": 1, "cost": 0.00001},
+    },
 }
 
 _DECISIONS_BODY = {
@@ -84,6 +92,7 @@ DOORS = [
     ("ocr", "ocr", "ocr"),
     ("transcriptions", "transcriptions", "transcriptions"),
     ("decisions", "decisions", "decisions"),
+    ("extractions", "extractions", "extractions"),
 ]
 
 
@@ -131,6 +140,16 @@ async def _call(client: AsyncClient, door: str, headers: dict[str, str]) -> http
         # Decisions caches by input; vary it per caller so each call reaches upstream.
         body = {**_DECISIONS_BODY, "input": f"{_DECISIONS_BODY['input']} {headers}"}
         return await client.post("/v1/decisions", json=body, headers=headers)
+    if door == "extractions":
+        return await client.post(
+            "/v1/extractions",
+            json={
+                "model": "cloudflare/clairic",
+                "state": "Invoice INV-1.",
+                "fields": {"invoice_number": {"type": "text"}},
+            },
+            headers=headers,
+        )
     raise AssertionError(door)
 
 
