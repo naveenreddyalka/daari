@@ -10257,6 +10257,14 @@ always inline. `GET /v1/audio/voices` advertises the static capability until
 speech models show up on `/v1/models`. Covered by `tests/unit/test_speech.py`
 and `tests/unit/test_tts_docs.py`.
 
+### Grafana panel for server-side tool fees
+
+<!-- tracking:#2448 -->
+**Status:** Done (2026-11-30). Overview dashboard + Helm copy add **Server-side
+tool fee USD** (`sum by (tool)` of
+`increase(daari_server_tool_cost_usd_total[$__rate_interval])`); metrics guide
+cross-links the panel. Covered by `tests/unit/test_grafana_dashboard.py`.
+
 ### Ollama facade tool calling 0.40.17 ([#2405](https://github.com/naveenreddyalka/daari/issues/2405))
 
 <!-- tracking:#2405 -->

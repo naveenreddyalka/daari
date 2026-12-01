@@ -898,3 +898,25 @@ def test_grafana_dashboard_includes_stream_fallback_continue_panel():
     assert "opt-in" in description or "opt in" in description
     assert "stream_fallback_continue" in description
     assert "midstream" in description or "mid-stream" in description or "dying" in description
+
+
+def test_grafana_dashboard_includes_server_tool_cost_panel():
+    """Server-side tool fee spend should chart by tool on the overview."""
+    payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
+    panel = next(
+        (
+            p
+            for p in payload["panels"]
+            if "tool" in p.get("title", "").lower() and "fee" in p.get("title", "").lower()
+        ),
+        None,
+    )
+    assert panel is not None, "expected a server-side tool fee panel in daari-dashboard.json"
+    targets = panel.get("targets", [])
+    exprs = [t.get("expr", "") for t in targets]
+    legends = [t.get("legendFormat", "") for t in targets]
+    assert any(
+        "increase(daari_server_tool_cost_usd_total[$__rate_interval])" in expr for expr in exprs
+    )
+    assert any("sum by (tool)" in expr or "sum by(tool)" in expr for expr in exprs)
+    assert any("{{tool}}" in legend for legend in legends)
