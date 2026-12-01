@@ -602,6 +602,44 @@ class TtsSettings(BaseModel):
             "Env: DAARI_TTS__MAX_INPUT_CHARS."
         ),
     )
+    supports_voice_cloning: bool = Field(
+        default=False,
+        description=(
+            "When true, POST /v1/audio/speech accepts one input_audio clip in "
+            "input_references and forwards it. Default false returns 400 "
+            "invalid_request_error instead of dropping the field. A tts.base_url "
+            "on openrouter.ai advertises cloning even when this is false and "
+            "always forwards inline bytes. Env: DAARI_TTS__SUPPORTS_VOICE_CLONING."
+        ),
+    )
+    supports_multiple_audio_references: bool = Field(
+        default=False,
+        description=(
+            "When true, allow two or three input_audio clips in input_references. "
+            "A single clip only needs supports_voice_cloning. OpenRouter roots "
+            "advertise this flag. "
+            "Env: DAARI_TTS__SUPPORTS_MULTIPLE_AUDIO_REFERENCES."
+        ),
+    )
+    supports_image_reference: bool = Field(
+        default=False,
+        description=(
+            "When true, allow one image_url part in input_references (scene image "
+            "or image-only voice design). A second image is always rejected. "
+            "OpenRouter roots advertise this flag. "
+            "Env: DAARI_TTS__SUPPORTS_IMAGE_REFERENCE."
+        ),
+    )
+    reference_forward: Literal["inline", "url"] = Field(
+        default="inline",
+        description=(
+            "How enabled reference audio and images are forwarded. inline "
+            "(default) downloads http(s) URLs and sends only base64 data so the "
+            "backend never sees the client URL. url forwards the client URL "
+            "unchanged for a local server that fetches samples itself. "
+            "OpenRouter roots always use inline. Env: DAARI_TTS__REFERENCE_FORWARD."
+        ),
+    )
 
 
 class L0CacheSettings(RuntimeSettings):

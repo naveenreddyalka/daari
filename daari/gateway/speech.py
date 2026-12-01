@@ -1,11 +1,18 @@
-"""POST /v1/audio/speech — local-first OpenAI-compatible TTS (#847, #1888, #1909)."""
+"""POST /v1/audio/speech — local-first OpenAI-compatible TTS (#847, #1888, #1909).
+
+``input_references`` is OpenRouter-shaped stateless voice cloning. Backends that
+do not advertise cloning get 400; supported backends receive inline bytes or a
+URL, and client URLs are not forwarded to inline providers.
+"""
 
 from __future__ import annotations
 
+import base64
 import time
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import Request
@@ -67,6 +74,416 @@ def coerce_phonon_response_format(response_format: str) -> str:
     if fmt in _PHONON_RESPONSE_FORMATS:
         return fmt
     return "wav"
+
+
+# OpenRouter stateless voice-clone limits (inline 20 MiB base64 / 15 MiB decoded).
+MAX_REFERENCE_BYTES = 15 * 1024 * 1024
+MAX_REFERENCE_B64_CHARS = 20 * 1024 * 1024
+MAX_REFERENCE_URL_CHARS = 2048
+MAX_TRANSCRIPT_CHARS = 10_000
+_IMAGE_MIMES = frozenset({"image/jpeg", "image/jpg", "image/png", "image/webp"})
+_AUDIO_EXTENSIONS = {
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".mpeg": "audio/mpeg",
+    ".flac": "audio/flac",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/opus",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".pcm": "audio/pcm",
+}
+_IMAGE_EXTENSIONS = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+
+
+class SpeechRequestError(ValueError):
+    """Client-visible speech request failure (400 or 413)."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+@dataclass(frozen=True)
+class SpeechCloneCapabilities:
+    """Resolved clone flags for the configured TTS backend."""
+
+    supports_voice_cloning: bool
+    supports_multiple_audio_references: bool
+    supports_image_reference: bool
+    reference_forward: str
+
+
+def resolve_speech_clone_capabilities(settings: Any) -> SpeechCloneCapabilities:
+    """Flags for the configured TTS root.
+
+    Local servers stay off until ``tts.supports_*`` is set. An OpenRouter root
+    is the frontier twin: it accepts clips, multiple clips, and one image, and
+    references are always inlined so the provider never sees the client URL.
+    """
+    tts = getattr(settings, "tts", None)
+    base = str(getattr(tts, "base_url", "") or "")
+    forward = str(getattr(tts, "reference_forward", "inline") or "inline").strip().lower()
+    if forward not in {"inline", "url"}:
+        forward = "inline"
+    cloning = bool(getattr(tts, "supports_voice_cloning", False))
+    multiple = bool(getattr(tts, "supports_multiple_audio_references", False))
+    image = bool(getattr(tts, "supports_image_reference", False))
+    from daari.gateway.provider_prefs import is_openrouter_base
+
+    if is_openrouter_base(base):
+        cloning = True
+        multiple = True
+        image = True
+        forward = "inline"
+    elif multiple:
+        cloning = True
+    return SpeechCloneCapabilities(
+        supports_voice_cloning=cloning,
+        supports_multiple_audio_references=multiple,
+        supports_image_reference=image,
+        reference_forward=forward,
+    )
+
+
+def speech_clone_capabilities_payload(settings: Any) -> dict[str, Any]:
+    """Static clone capability object until speech models land on ``/v1/models``."""
+    caps = resolve_speech_clone_capabilities(settings)
+    return {
+        "supports_voice_cloning": caps.supports_voice_cloning,
+        "supports_multiple_audio_references": caps.supports_multiple_audio_references,
+        "supports_image_reference": caps.supports_image_reference,
+        "reference_forward": caps.reference_forward,
+    }
+
+
+def parse_input_references(raw: Any) -> list[dict[str, Any]] | None:
+    """Normalize OpenRouter ``input_references``.
+
+    ``None`` and ``[]`` mean no references. Raises ``SpeechRequestError`` on a
+    shape this gateway will not forward.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list):
+        raise SpeechRequestError(400, "input_references must be an array")
+    if len(raw) == 0:
+        return None
+    parts = [_parse_reference_part(item) for item in raw]
+    _check_reference_shape(parts)
+    return parts
+
+
+def enforce_speech_clone_capabilities(
+    parts: list[dict[str, Any]],
+    caps: SpeechCloneCapabilities,
+) -> None:
+    """Refuse references the resolved backend cannot honor. Never drop them."""
+    audio = sum(1 for part in parts if part["type"] == "input_audio")
+    images = sum(1 for part in parts if part["type"] == "image_url")
+    if audio and not caps.supports_voice_cloning:
+        raise SpeechRequestError(
+            400,
+            "input_references requires a TTS backend with supports_voice_cloning. "
+            "This backend does not accept reference audio; omit input_references "
+            "or enable tts.supports_voice_cloning on a server that accepts clips. "
+            "OpenRouter base URLs advertise cloning and forward inline bytes.",
+        )
+    if audio > 1 and not caps.supports_multiple_audio_references:
+        raise SpeechRequestError(
+            400,
+            "input_references includes multiple input_audio clips, but this TTS "
+            "backend does not advertise supports_multiple_audio_references.",
+        )
+    if images and not caps.supports_image_reference:
+        raise SpeechRequestError(
+            400,
+            "input_references image_url requires supports_image_reference. "
+            "This TTS backend does not accept an image reference.",
+        )
+
+
+async def materialize_input_references(
+    parts: list[dict[str, Any]],
+    *,
+    forward: str,
+    timeout: float,
+) -> list[dict[str, Any]]:
+    """Return parts safe to put on the upstream speech body.
+
+    ``url`` keeps client URLs. ``inline`` downloads them and forwards base64
+    only, so a provider that expects bytes never sees the client URL.
+    """
+    mode = forward if forward in {"inline", "url"} else "inline"
+    if mode == "url":
+        return parts
+    rendered: list[dict[str, Any]] = []
+    for part in parts:
+        rendered.append(await _inline_reference_part(part, timeout=timeout))
+    return rendered
+
+
+def _parse_reference_part(item: Any) -> dict[str, Any]:
+    if not isinstance(item, dict):
+        raise SpeechRequestError(400, "input_references parts must be objects")
+    kind = item.get("type")
+    if kind == "input_audio":
+        return _parse_audio_reference(item)
+    if kind == "text":
+        return {"type": "text", "text": _parse_transcript(item.get("text"))}
+    if kind == "image_url":
+        return _parse_image_reference(item)
+    raise SpeechRequestError(
+        400,
+        "input_references part type must be input_audio, text, or image_url",
+    )
+
+
+def _parse_transcript(value: Any) -> str:
+    if not isinstance(value, str):
+        raise SpeechRequestError(400, "input_references text transcript must be a string")
+    if len(value) > MAX_TRANSCRIPT_CHARS:
+        raise SpeechRequestError(
+            400,
+            "input_references text transcript exceeds 10000 characters",
+        )
+    return value
+
+
+def _parse_audio_reference(item: dict[str, Any]) -> dict[str, Any]:
+    body = item.get("input_audio")
+    if not isinstance(body, dict):
+        raise SpeechRequestError(400, "input_audio part requires an input_audio object")
+    has_data = body.get("data") is not None
+    has_url = body.get("url") is not None
+    if has_data == has_url:
+        raise SpeechRequestError(400, "input_audio must set exactly one of data or url")
+    audio: dict[str, Any]
+    if has_data:
+        data = body.get("data")
+        if not isinstance(data, str) or not data.strip():
+            raise SpeechRequestError(400, "input_audio.data must be a base64 string")
+        audio = {"data": _validate_inline_audio(data)}
+    else:
+        url = body.get("url")
+        if not isinstance(url, str):
+            raise SpeechRequestError(400, "input_audio.url must be a string")
+        audio = {"url": _validate_reference_url(url)}
+    fmt = body.get("format")
+    if fmt is not None:
+        if not isinstance(fmt, str) or not fmt.strip():
+            raise SpeechRequestError(400, "input_audio.format must be a string")
+        audio["format"] = fmt.strip().lower()
+    return {"type": "input_audio", "input_audio": audio}
+
+
+def _parse_image_reference(item: dict[str, Any]) -> dict[str, Any]:
+    body = item.get("image_url")
+    if not isinstance(body, dict):
+        raise SpeechRequestError(400, "image_url part requires an image_url object")
+    url = body.get("url")
+    if not isinstance(url, str) or not url.strip():
+        raise SpeechRequestError(400, "image_url.url must be a string")
+    text = url.strip()
+    if text.lower().startswith("data:"):
+        mime, payload = _split_inline_payload(text)
+        if mime not in _IMAGE_MIMES:
+            raise SpeechRequestError(400, "image reference must be JPEG, PNG, or WebP")
+        _decode_limited(payload)
+        return {"type": "image_url", "image_url": {"url": text}}
+    return {"type": "image_url", "image_url": {"url": _validate_reference_url(text)}}
+
+
+def _check_reference_shape(parts: list[dict[str, Any]]) -> None:
+    audio_at = [index for index, part in enumerate(parts) if part["type"] == "input_audio"]
+    image_count = sum(1 for part in parts if part["type"] == "image_url")
+    if len(audio_at) > 3:
+        raise SpeechRequestError(400, "input_references accepts at most three input_audio parts")
+    if image_count > 1:
+        raise SpeechRequestError(400, "input_references accepts at most one image_url part")
+    if not audio_at and image_count == 0:
+        raise SpeechRequestError(
+            400,
+            "input_references requires an input_audio clip or an image_url",
+        )
+    texts = [part for part in parts if part["type"] == "text"]
+    if len(audio_at) <= 1:
+        if len(texts) > 1:
+            raise SpeechRequestError(
+                400,
+                "a single input_audio clip accepts at most one text transcript",
+            )
+        if texts and not audio_at:
+            raise SpeechRequestError(
+                400,
+                "a text transcript must accompany an input_audio clip",
+            )
+        return
+    index = 0
+    while index < len(parts):
+        part = parts[index]
+        if part["type"] == "text":
+            raise SpeechRequestError(
+                400,
+                "with multiple input_audio clips, each text transcript must "
+                "immediately follow its clip",
+            )
+        if (
+            part["type"] == "input_audio"
+            and index + 1 < len(parts)
+            and parts[index + 1]["type"] == "text"
+        ):
+            index += 2
+            continue
+        index += 1
+
+
+def _validate_reference_url(url: str) -> str:
+    text = url.strip()
+    if len(text) > MAX_REFERENCE_URL_CHARS:
+        raise SpeechRequestError(400, "input reference URL exceeds 2048 characters")
+    parsed = urlparse(text)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in {"http", "https"} or not parsed.hostname:
+        raise SpeechRequestError(400, "input reference URL must be an http(s) URL")
+    return text
+
+
+def _validate_inline_audio(value: str) -> str:
+    text = value.strip()
+    if text.lower().startswith(("http://", "https://")):
+        raise SpeechRequestError(
+            400,
+            "input_audio.data must be base64; put http(s) URLs in input_audio.url",
+        )
+    mime, payload = _split_inline_payload(text)
+    if mime is not None and mime != "application/octet-stream" and not mime.startswith("audio/"):
+        raise SpeechRequestError(400, "input_audio data URI must use an audio/* media type")
+    _decode_limited(payload)
+    return text
+
+
+def _split_inline_payload(text: str) -> tuple[str | None, str]:
+    if not text.lower().startswith("data:"):
+        return None, text
+    header, sep, data = text.partition(",")
+    if not sep or ";base64" not in header.lower():
+        raise SpeechRequestError(400, "input reference data URI must be base64-encoded")
+    mime = header[5:].split(";", 1)[0].strip().lower()
+    return (mime or None), data
+
+
+def _decode_limited(payload: str) -> bytes:
+    compact = "".join(payload.split())
+    if len(compact) > MAX_REFERENCE_B64_CHARS:
+        raise SpeechRequestError(400, "inline input reference exceeds 20 MiB of base64")
+    pad = (-len(compact)) % 4
+    try:
+        decoded = base64.b64decode(compact + ("=" * pad), validate=True)
+    except ValueError as exc:
+        raise SpeechRequestError(400, "input reference data is not valid base64") from exc
+    if len(decoded) > MAX_REFERENCE_BYTES:
+        raise SpeechRequestError(400, "inline input reference exceeds 15 MiB decoded")
+    if not decoded:
+        raise SpeechRequestError(400, "input reference data is empty")
+    return decoded
+
+
+async def _inline_reference_part(part: dict[str, Any], *, timeout: float) -> dict[str, Any]:
+    if part["type"] == "text":
+        return {"type": "text", "text": part["text"]}
+    if part["type"] == "input_audio":
+        audio = dict(part["input_audio"])
+        url = audio.get("url")
+        if isinstance(url, str):
+            audio.pop("url", None)
+            audio["data"] = await _download_reference_as_data_uri(url, kind="audio", timeout=timeout)
+        return {"type": "input_audio", "input_audio": audio}
+    image = dict(part["image_url"])
+    url = str(image.get("url") or "")
+    if url.lower().startswith(("http://", "https://")):
+        image["url"] = await _download_reference_as_data_uri(url, kind="image", timeout=timeout)
+    return {"type": "image_url", "image_url": image}
+
+
+async def _download_reference_as_data_uri(url: str, *, kind: str, timeout: float) -> str:
+    from daari.security.egress_url import EgressUrlBlocked, validate_egress_url
+
+    try:
+        validate_egress_url(url)
+    except EgressUrlBlocked as exc:
+        log_gateway_event("tts_reference_blocked", {"reason": "egress"})
+        raise SpeechRequestError(
+            400,
+            "input reference URL must be a public http(s) address "
+            "(private, loopback, and link-local hosts are refused)",
+        ) from exc
+    try:
+        response = await _shared_client().get(url, timeout=timeout, follow_redirects=False)
+    except httpx.HTTPError as exc:
+        log_gateway_event(
+            "tts_reference_download_error",
+            {"reason": type(exc).__name__},
+        )
+        raise SpeechRequestError(400, "failed to download input reference") from exc
+    if response.status_code in {301, 302, 303, 307, 308}:
+        raise SpeechRequestError(400, "input reference URL redirects are not followed")
+    if response.status_code < 200 or response.status_code >= 300:
+        raise SpeechRequestError(
+            400,
+            f"failed to download input reference (HTTP {response.status_code})",
+        )
+    declared = response.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MAX_REFERENCE_BYTES:
+        raise SpeechRequestError(413, "input reference download exceeds the 15 MiB cap")
+    body = response.content or b""
+    if len(body) > MAX_REFERENCE_BYTES:
+        raise SpeechRequestError(413, "input reference download exceeds the 15 MiB cap")
+    if not body:
+        raise SpeechRequestError(400, "input reference download was empty")
+    mime = _reference_mime(response.headers.get("content-type"), url, kind)
+    encoded = base64.b64encode(body).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
+
+
+def _reference_mime(content_type: str | None, url: str, kind: str) -> str:
+    ct = (content_type or "").split(";")[0].strip().lower()
+    if ct == "image/jpg":
+        ct = "image/jpeg"
+    path = urlparse(url).path.lower()
+    extension = ""
+    for candidate in (*_AUDIO_EXTENSIONS, *_IMAGE_EXTENSIONS):
+        if path.endswith(candidate):
+            extension = candidate
+            break
+    if kind == "image":
+        if ct in {"image/jpeg", "image/png", "image/webp"}:
+            return ct
+        guessed = _IMAGE_EXTENSIONS.get(extension)
+        if guessed and ct in {"", "application/octet-stream", "binary/octet-stream"}:
+            return guessed
+        raise SpeechRequestError(400, "image reference must be JPEG, PNG, or WebP")
+    if ct.startswith("audio/"):
+        return ct
+    guessed_audio = _AUDIO_EXTENSIONS.get(extension)
+    if guessed_audio and ct in {"", "application/octet-stream", "binary/octet-stream"}:
+        return guessed_audio
+    if ct in {"", "application/octet-stream", "binary/octet-stream"}:
+        return "application/octet-stream"
+    raise SpeechRequestError(400, "audio reference must be an audio file")
+
+
+def _voices_response(settings: Any, names: list[str]) -> JSONResponse:
+    payload = build_voices_catalog(names)
+    payload["capabilities"] = speech_clone_capabilities_payload(settings)
+    return JSONResponse(payload)
+
 
 _http: httpx.AsyncClient | None = None
 
@@ -394,9 +811,9 @@ async def handle_list_voices(request: Request) -> JSONResponse:
                 continue
             seen.add(key)
             ordered.append(name)
-        return JSONResponse(build_voices_catalog(ordered))
+        return _voices_response(ctx.settings, ordered)
     # Non-Phonon OpenAI-compatible TTS: advertise common OpenAI voice ids.
-    return JSONResponse(build_voices_catalog(list(_OPENAI_TO_PHONON.keys())))
+    return _voices_response(ctx.settings, list(_OPENAI_TO_PHONON.keys()))
 
 
 async def handle_speech(
@@ -408,6 +825,7 @@ async def handle_speech(
     response_format: str,
     user: str | None = None,
     idem_slot: Any | None = None,
+    input_references: Any = None,
 ) -> Response | JSONResponse:
     from daari.gateway.idempotency import abandon_slot
 
@@ -432,6 +850,7 @@ async def handle_speech(
                     response_format=response_format,
                     user=user,
                     idem_slot=idem_slot,
+                    input_references=input_references,
                 )
         except RequestDeadlineExceeded as exc:
             abandon_slot(idem_slot)
@@ -486,6 +905,19 @@ async def handle_speech(
         return endpoint_guardrail_blocked_response(policy.block_message)
     text = policy.text
 
+    try:
+        parsed_references = parse_input_references(input_references)
+        clone_caps = (
+            resolve_speech_clone_capabilities(ctx.settings)
+            if parsed_references is not None
+            else None
+        )
+        if parsed_references is not None and clone_caps is not None:
+            enforce_speech_clone_capabilities(parsed_references, clone_caps)
+    except SpeechRequestError as exc:
+        abandon_slot(idem_slot)
+        return _error(exc.status, "invalid_request_error", exc.message)
+
     voice_name = ((voice or "").strip() or target.voice or "alloy").strip()
     format_warning: str | None = None
     if is_phonon_tts(target, model_name):
@@ -518,12 +950,38 @@ async def handle_speech(
                 metrics.record_tts_phonon_format_coerced(
                     requested=requested_fmt, served=fmt
                 )
+    forwarded_references: list[dict[str, Any]] | None = None
+    if parsed_references is not None and clone_caps is not None:
+        try:
+            forwarded_references = await materialize_input_references(
+                parsed_references,
+                forward=clone_caps.reference_forward,
+                timeout=float(target.timeout or 30.0),
+            )
+        except SpeechRequestError as exc:
+            abandon_slot(idem_slot)
+            return _error(exc.status, "invalid_request_error", exc.message)
+        log_gateway_event(
+            "audio_speech_references",
+            {
+                "audio": sum(
+                    1 for part in forwarded_references if part.get("type") == "input_audio"
+                ),
+                "images": sum(
+                    1 for part in forwarded_references if part.get("type") == "image_url"
+                ),
+                "forward": clone_caps.reference_forward,
+            },
+        )
+
     payload: dict[str, Any] = {
         "model": model_name,
         "input": text,
         "voice": voice_name,
         "response_format": fmt,
     }
+    if forwarded_references:
+        payload["input_references"] = forwarded_references
     url = f"{target.base_url}/audio/speech"
     started = time.perf_counter()
     timeout = nonstream_timeout(target.timeout, "tts")
