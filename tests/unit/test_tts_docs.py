@@ -80,6 +80,19 @@ def test_tts_guide_documents_phonon_response_format_coerce() -> None:
     assert "coerce" in text.lower() or "coerces" in text.lower()
 
 
+def test_tts_guide_documents_input_references() -> None:
+    """Stateless voice cloning is refused or forwarded, never dropped."""
+    text = TTS_GUIDE.read_text(encoding="utf-8")
+    assert "input_references" in text
+    assert "supports_voice_cloning" in text
+    assert "supports_multiple_audio_references" in text
+    assert "supports_image_reference" in text
+    assert "reference_forward" in text
+    assert "400" in text
+    assert "/v1/audio/voices" in text
+    assert "capabilities" in text
+
+
 def test_tts_guide_documents_phonon_language_tags_and_license() -> None:
     """Phonon 40M language tags + CC BY-NC vs Apache-2.0 31M (#1936)."""
     text = TTS_GUIDE.read_text(encoding="utf-8")

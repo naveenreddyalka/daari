@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import json
+
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -12,6 +15,26 @@ from daari.router.router import AppContext
 from daari.server.app import create_app
 
 AUDIO = b"ID3fake-mp3-bytes"
+TINY_B64 = base64.b64encode(b"RIFFtiny").decode()
+SAMPLE_URL = "https://voice.example/clips/narrator-sample.wav"
+
+
+def _audio_part(*, data: str | None = None, url: str | None = None, fmt: str | None = None) -> dict:
+    body: dict = {}
+    if data is not None:
+        body["data"] = data
+    if url is not None:
+        body["url"] = url
+    if fmt is not None:
+        body["format"] = fmt
+    return {"type": "input_audio", "input_audio": body}
+
+
+def _allow_reference_downloads(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "daari.security.egress_url.validate_egress_url",
+        lambda *_args, **_kwargs: None,
+    )
 
 
 def _patch_upstream(monkeypatch, handler):
@@ -59,6 +82,10 @@ def test_default_tts_settings_are_unset(settings):
     assert settings.tts.model == ""
     assert settings.tts.voice == ""
     assert settings.tts.max_input_chars == 4096
+    assert settings.tts.supports_voice_cloning is False
+    assert settings.tts.supports_multiple_audio_references is False
+    assert settings.tts.supports_image_reference is False
+    assert settings.tts.reference_forward == "inline"
     assert resolve_tts_target(settings) is None
 
 
@@ -671,3 +698,453 @@ async def test_phonon_unknown_voice_is_400(settings, monkeypatch):
     err = response.json()["error"]
     assert err["type"] == "invalid_request_error"
     assert "Unknown voice" in err["message"]
+
+
+@pytest.mark.asyncio
+async def test_input_references_refused_when_cloning_unsupported(settings, monkeypatch):
+    """Reference clips are not silently dropped when the backend cannot clone."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"must not call upstream for {request.url}")
+
+    _patch_upstream(monkeypatch, handler)
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.tts.model = "kokoro"
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "kokoro",
+                "input": "hello from a cloned voice",
+                "voice": "alloy",
+                "input_references": [
+                    {
+                        "type": "input_audio",
+                        "input_audio": {"data": "UklGRg=="},
+                    }
+                ],
+            },
+        )
+    assert response.status_code == 400
+    err = response.json()["error"]
+    assert err["type"] == "invalid_request_error"
+    assert "input_references" in err["message"]
+    assert "supports_voice_cloning" in err["message"]
+
+
+def test_parse_input_references_accepts_audio_text_and_image():
+    from daari.gateway.speech import parse_input_references
+
+    image = "data:image/png;base64," + base64.b64encode(b"png-bytes").decode()
+    parts = parse_input_references(
+        [
+            _audio_part(data=f"data:audio/wav;base64,{TINY_B64}", fmt="wav"),
+            {"type": "text", "text": "reference transcript"},
+            {"type": "image_url", "image_url": {"url": image}},
+        ]
+    )
+    assert parts is not None
+    assert [part["type"] for part in parts] == ["input_audio", "text", "image_url"]
+    assert parts[0]["input_audio"]["format"] == "wav"
+    assert parts[1]["text"] == "reference transcript"
+    assert parts[2]["image_url"]["url"] == image
+
+
+def test_parse_input_references_empty_array_is_absent():
+    from daari.gateway.speech import parse_input_references
+
+    assert parse_input_references(None) is None
+    assert parse_input_references([]) is None
+
+
+def test_parse_input_references_rejects_bad_shape():
+    from daari.gateway.speech import SpeechRequestError, parse_input_references
+
+    image = {"type": "image_url", "image_url": {"url": "https://cdn.example/a.png"}}
+    four_clips = [_audio_part(data=TINY_B64) for _ in range(4)]
+    two_images = [image, {"type": "image_url", "image_url": {"url": "https://cdn.example/b.png"}}]
+    cases = [
+        ("not-a-list", "array"),
+        ([{"type": "video"}], "input_audio"),
+        (four_clips, "three"),
+        (two_images, "one image_url"),
+        ([{"type": "text", "text": "orphan"}], "input_audio"),
+        ([_audio_part(data=TINY_B64, url=SAMPLE_URL)], "exactly one"),
+        ([_audio_part(url="file:///tmp/clip.wav")], "http(s)"),
+        ([_audio_part(url="https://voice.example/" + ("a" * 2100))], "2048"),
+        ([_audio_part(data="!!!!")], "base64"),
+        (
+            [_audio_part(data=TINY_B64), {"type": "text", "text": "one"}, {"type": "text", "text": "two"}],
+            "at most one",
+        ),
+        (
+            [
+                {"type": "text", "text": "too early"},
+                _audio_part(data=TINY_B64),
+                _audio_part(data=TINY_B64),
+            ],
+            "immediately follow",
+        ),
+    ]
+    for raw, needle in cases:
+        with pytest.raises(SpeechRequestError) as exc:
+            parse_input_references(raw)
+        assert exc.value.status == 400
+        assert needle in exc.value.message
+
+
+def test_parse_input_references_allows_transcript_around_one_clip():
+    from daari.gateway.speech import parse_input_references
+
+    before = parse_input_references(
+        [{"type": "text", "text": "said first"}, _audio_part(data=TINY_B64)]
+    )
+    after = parse_input_references(
+        [_audio_part(url=SAMPLE_URL), {"type": "text", "text": "said after"}]
+    )
+    three = parse_input_references([_audio_part(data=TINY_B64) for _ in range(3)])
+    assert before is not None and before[0]["type"] == "text"
+    assert after is not None and after[1]["text"] == "said after"
+    assert three is not None and len(three) == 3
+
+
+def test_parse_input_references_rejects_oversized_inline_audio(monkeypatch):
+    from daari.gateway import speech
+
+    monkeypatch.setattr(speech, "MAX_REFERENCE_BYTES", 4)
+    with pytest.raises(speech.SpeechRequestError) as exc:
+        speech.parse_input_references([_audio_part(data=TINY_B64)])
+    assert exc.value.status == 400
+    assert "15 MiB" in exc.value.message
+
+
+@pytest.mark.asyncio
+async def test_inline_reference_download_blocks_loopback():
+    from daari.gateway.speech import SpeechRequestError, materialize_input_references
+
+    with pytest.raises(SpeechRequestError) as exc:
+        await materialize_input_references(
+            [_audio_part(url="http://127.0.0.1/clip.wav")],
+            forward="inline",
+            timeout=5.0,
+        )
+    assert exc.value.status == 400
+    assert "public" in exc.value.message
+
+
+@pytest.mark.asyncio
+async def test_input_references_inline_base64_is_forwarded(settings, monkeypatch):
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.tts.model = "clone-local"
+    settings.tts.supports_voice_cloning = True
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "clone-local",
+                "input": "hello from my cloned voice",
+                "voice": "alloy",
+                "input_references": [
+                    _audio_part(data=TINY_B64, fmt="wav"),
+                    {"type": "text", "text": "reference transcript"},
+                ],
+            },
+        )
+    assert response.status_code == 200, response.text
+    payload = json.loads(seen[0].content)
+    assert payload["input_references"][0]["input_audio"]["data"] == TINY_B64
+    assert payload["input_references"][0]["input_audio"]["format"] == "wav"
+    assert "url" not in payload["input_references"][0]["input_audio"]
+    assert payload["input_references"][1] == {"type": "text", "text": "reference transcript"}
+
+
+@pytest.mark.asyncio
+async def test_input_reference_url_is_inlined_without_leaking(settings, monkeypatch):
+    seen: list[httpx.Request] = []
+    _allow_reference_downloads(monkeypatch)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            assert request.url.host == "voice.example"
+            return httpx.Response(
+                200,
+                content=b"RIFFtiny",
+                headers={"content-type": "audio/wav"},
+            )
+        seen.append(request)
+        return httpx.Response(200, content=AUDIO, headers={"content-type": "audio/mpeg"})
+
+    _patch_upstream(monkeypatch, handler)
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.tts.supports_voice_cloning = True
+    settings.tts.reference_forward = "inline"
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "clone-local",
+                "input": "speak in this voice",
+                "input_references": [_audio_part(url=SAMPLE_URL)],
+            },
+        )
+    assert response.status_code == 200, response.text
+    raw = seen[0].content.decode()
+    payload = json.loads(raw)
+    data = payload["input_references"][0]["input_audio"]["data"]
+    assert data == f"data:audio/wav;base64,{TINY_B64}"
+    assert SAMPLE_URL not in raw
+    assert "voice.example" not in raw
+
+
+@pytest.mark.asyncio
+async def test_input_reference_url_forwarded_when_backend_accepts_urls(settings, monkeypatch):
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            raise AssertionError("url forward must not download the client URL")
+        seen.append(request)
+        return httpx.Response(200, content=AUDIO, headers={"content-type": "audio/mpeg"})
+
+    _patch_upstream(monkeypatch, handler)
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.tts.supports_voice_cloning = True
+    settings.tts.reference_forward = "url"
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "clone-local",
+                "input": "speak in this voice",
+                "input_references": [_audio_part(url="http://10.1.2.3/clip.wav")],
+            },
+        )
+    assert response.status_code == 200, response.text
+    payload = json.loads(seen[0].content)
+    assert payload["input_references"] == [_audio_part(url="http://10.1.2.3/clip.wav")]
+
+
+@pytest.mark.asyncio
+async def test_openrouter_twin_inlines_references_without_explicit_flags(settings, monkeypatch):
+    seen: list[httpx.Request] = []
+    _allow_reference_downloads(monkeypatch)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                content=b"RIFFtiny",
+                headers={"content-type": "audio/wav"},
+            )
+        seen.append(request)
+        return httpx.Response(200, content=AUDIO, headers={"content-type": "audio/mpeg"})
+
+    _patch_upstream(monkeypatch, handler)
+    settings.tts.base_url = "https://openrouter.ai/api/v1"
+    settings.tts.reference_forward = "url"
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "fish-audio/s2.1-pro",
+                "input": "hello from openrouter",
+                "input_references": [_audio_part(url=SAMPLE_URL)],
+            },
+        )
+    assert response.status_code == 200, response.text
+    raw = seen[0].content.decode()
+    assert f"data:audio/wav;base64,{TINY_B64}" in raw
+    assert "voice.example" not in raw
+    assert seen[0].url.host == "openrouter.ai"
+
+
+@pytest.mark.asyncio
+async def test_multiple_audio_references_require_the_flag(settings, monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"must not call upstream for {request.url}")
+
+    _patch_upstream(monkeypatch, handler)
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.tts.supports_voice_cloning = True
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "clone-local",
+                "input": "@Audio1 hi. @Audio2 there.",
+                "input_references": [_audio_part(data=TINY_B64), _audio_part(data=TINY_B64)],
+            },
+        )
+    assert response.status_code == 400
+    message = response.json()["error"]["message"]
+    assert "supports_multiple_audio_references" in message
+
+
+@pytest.mark.asyncio
+async def test_three_audio_references_forward_when_enabled(settings, monkeypatch):
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.tts.supports_voice_cloning = True
+    settings.tts.supports_multiple_audio_references = True
+    app = _app(settings)
+    clips = [_audio_part(data=TINY_B64) for _ in range(3)]
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={"model": "clone-local", "input": "three voices", "input_references": clips},
+        )
+    assert response.status_code == 200, response.text
+    payload = json.loads(seen[0].content)
+    assert payload["input_references"] == clips
+
+
+@pytest.mark.asyncio
+async def test_image_reference_refused_without_flag(settings, monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"must not call upstream for {request.url}")
+
+    _patch_upstream(monkeypatch, handler)
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.tts.supports_voice_cloning = True
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "clone-local",
+                "input": "design a voice",
+                "input_references": [
+                    {"type": "image_url", "image_url": {"url": "https://cdn.example/face.png"}}
+                ],
+            },
+        )
+    assert response.status_code == 400
+    assert "supports_image_reference" in response.json()["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_image_reference_url_is_inlined(settings, monkeypatch):
+    seen: list[httpx.Request] = []
+    _allow_reference_downloads(monkeypatch)
+    image_url = "https://cdn.example/portraits/guide.png"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                content=b"png-bytes",
+                headers={"content-type": "image/png"},
+            )
+        seen.append(request)
+        return httpx.Response(200, content=AUDIO, headers={"content-type": "audio/mpeg"})
+
+    _patch_upstream(monkeypatch, handler)
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.tts.supports_image_reference = True
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "clone-local",
+                "input": "guide voice",
+                "input_references": [{"type": "image_url", "image_url": {"url": image_url}}],
+            },
+        )
+    assert response.status_code == 200, response.text
+    raw = seen[0].content.decode()
+    encoded = base64.b64encode(b"png-bytes").decode()
+    assert f"data:image/png;base64,{encoded}" in raw
+    assert image_url not in raw
+    assert "cdn.example" not in raw
+
+
+@pytest.mark.asyncio
+async def test_empty_input_references_are_omitted(settings, monkeypatch):
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={"model": "tts-1", "input": "hi", "voice": "alloy", "input_references": []},
+        )
+    assert response.status_code == 200, response.text
+    payload = json.loads(seen[0].content)
+    assert "input_references" not in payload
+
+
+@pytest.mark.asyncio
+async def test_input_reference_download_over_cap_is_413(settings, monkeypatch):
+    from daari.gateway import speech
+
+    _allow_reference_downloads(monkeypatch)
+    monkeypatch.setattr(speech, "MAX_REFERENCE_BYTES", 4)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                content=b"RIFFtiny",
+                headers={"content-type": "audio/wav"},
+            )
+        raise AssertionError("oversized reference must not call speech")
+
+    _patch_upstream(monkeypatch, handler)
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.tts.supports_voice_cloning = True
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "clone-local",
+                "input": "too big",
+                "input_references": [_audio_part(url=SAMPLE_URL)],
+            },
+        )
+    assert response.status_code == 413
+    assert "15 MiB" in response.json()["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_voices_advertise_clone_capabilities(settings, monkeypatch):
+    from daari.gateway import speech
+
+    async def _fallback(target, model_name="", client=None):
+        return speech.phonon_fallback_voices()
+
+    monkeypatch.setattr(speech, "fetch_phonon_voice_names", _fallback)
+    settings.tts.base_url = "http://127.0.0.1:11434/v1"
+    settings.tts.model = "phonon"
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        plain = await client.get("/v1/audio/voices")
+    assert plain.status_code == 200
+    caps = plain.json()["capabilities"]
+    assert caps["supports_voice_cloning"] is False
+    assert caps["supports_multiple_audio_references"] is False
+    assert caps["supports_image_reference"] is False
+    assert caps["reference_forward"] == "inline"
+
+    settings.tts.base_url = "https://openrouter.ai/api/v1"
+    settings.tts.model = "fish-audio/s2.1-pro"
+    settings.tts.reference_forward = "url"
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        routed = await client.get("/v1/audio/voices")
+    advertised = routed.json()["capabilities"]
+    assert advertised["supports_voice_cloning"] is True
+    assert advertised["supports_multiple_audio_references"] is True
+    assert advertised["supports_image_reference"] is True
+    assert advertised["reference_forward"] == "inline"
