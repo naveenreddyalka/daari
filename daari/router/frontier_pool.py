@@ -25,7 +25,11 @@ from daari.gateway.provider_prefs import (
 )
 from daari.observability.trace import add_step
 from daari.router.breaker_redis import share_key_for
-from daari.router.circuit_breaker import CircuitBreaker, counts_as_hard_provider_failure
+from daari.router.circuit_breaker import (
+    CircuitBreaker,
+    counts_as_hard_provider_failure,
+    is_tenant_credential_auth_failure,
+)
 from daari.router.retry import RetryPolicy, is_retryable, resolve_upstream_policy, status_of
 from daari.router.frontier import FrontierExecutor
 from daari.router.http_pool import pool_limits_from_settings
@@ -81,6 +85,29 @@ def _key_for_slot(slot: ProviderSlot, request: InternalRequest) -> str | None:
         record_frontier_binding(metrics, outcome="signed", source=source)
         return key
     return slot.pick_key()
+
+
+def _tenant_credential_sent(request: InternalRequest) -> bool:
+    """True when this attempt signed with ``request.meta.frontier_api_key``."""
+    return bool(getattr(request.meta, "frontier_api_key", None))
+
+
+def _note_slot_failure(
+    slot: ProviderSlot,
+    exc: BaseException,
+    *,
+    tenant_credential_sent: bool,
+) -> None:
+    """Count slot health. Tenant-credential 401/403 must not open the shared breaker."""
+    if is_tenant_credential_auth_failure(exc, tenant_credential_sent=tenant_credential_sent):
+        add_step(
+            "frontier_auth_failed_tenant_credential",
+            provider=slot.id,
+            status=status_of(exc),
+        )
+        return
+    if counts_as_hard_provider_failure(exc):
+        slot.breaker.record_failure()
 
 
 @dataclass
@@ -275,6 +302,7 @@ class FrontierPool:
                 errors.append(f"{slot.id}:no_key")
                 continue
             # Rotate the key onto the executor for this attempt.
+            tenant_credential_sent = _tenant_credential_sent(request)
             slot.executor.api_key = key
             credential_source = self._note_binding(slot, request)
             from daari.router.openrouter import openrouter_base_for_region
@@ -343,8 +371,12 @@ class FrontierPool:
                 # unhealthy (#159). Auth failures never retry and fail over at
                 # once, since another key or provider is the only way forward.
                 # 429/529 stay transient overloads and do not open the circuit.
-                if counts_as_hard_provider_failure(exc):
-                    slot.breaker.record_failure()
+                # Tenant BYOK 401/403 is the caller's credential, not slot health.
+                _note_slot_failure(
+                    slot,
+                    exc,
+                    tenant_credential_sent=tenant_credential_sent,
+                )
                 errors.append(f"{slot.id}:{type(exc).__name__}")
                 add_step(
                     "frontier_fail",
@@ -423,6 +455,7 @@ class FrontierPool:
             if not key:
                 errors.append(f"{slot.id}:no_key")
                 continue
+            tenant_credential_sent = _tenant_credential_sent(request)
             slot.executor.api_key = key
             self._note_binding(slot, request)
             try:
@@ -436,8 +469,11 @@ class FrontierPool:
                 slot.breaker.record_success()
                 return
             except Exception as exc:  # noqa: BLE001 — try next provider
-                if counts_as_hard_provider_failure(exc):
-                    slot.breaker.record_failure()
+                _note_slot_failure(
+                    slot,
+                    exc,
+                    tenant_credential_sent=tenant_credential_sent,
+                )
                 errors.append(f"{slot.id}:{type(exc).__name__}")
                 add_step(
                     "frontier_fail",

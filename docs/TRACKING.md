@@ -10233,6 +10233,17 @@ always inline. `GET /v1/audio/voices` advertises the static capability until
 speech models show up on `/v1/models`. Covered by `tests/unit/test_speech.py`
 and `tests/unit/test_tts_docs.py`.
 
+### Tenant BYOK auth stays off the shared breaker ([#2463](https://github.com/naveenreddyalka/daari/issues/2463))
+
+<!-- tracking:#2463 -->
+**Status:** Done (2026-11-30). A 401/403 raised while `request.meta.frontier_api_key`
+was the credential sent does not call `slot.breaker.record_failure()` on execute
+or stream. The caller still fails over and sees the auth error. House-key
+401/403 and tenant-bound 5xx/timeouts still count as hard provider failures.
+Trace step `frontier_auth_failed_tenant_credential` distinguishes the
+tenant-auth case. Covered by `tests/unit/test_frontier_pool.py` and
+`tests/unit/test_team_frontier_byok.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
