@@ -31,7 +31,11 @@ from daari.gateway.embeddings_api import (
 )
 from daari.gateway.internal import ContentImage, InternalRequest, Message, RequestMeta
 from daari.gateway.sampling import SamplingParams
-from daari.gateway.disconnect import ClientDisconnected, await_unless_disconnected, note_request_cancelled
+from daari.gateway.disconnect import (
+    ClientDisconnected,
+    await_unless_disconnected,
+    note_request_cancelled,
+)
 from daari.gateway.streaming import NDJSON_KEEPALIVE_FRAME, stream_with_keepalive
 from daari.router.capabilities import UnsupportedCapability
 from daari.router.local_pool import BackendUnavailable, CloudEgressBlocked
@@ -46,6 +50,12 @@ class OllamaChatMessage(BaseModel):
     role: str
     content: str | list[dict[str, Any]] | None = None
     images: list[str] | None = None
+    # Assistant replay and tool results (#2405). Declared so extra="ignore"
+    # does not drop the tool loop. Arguments stay untyped so object-valued
+    # Ollama arguments are not coerced into a string.
+    tool_calls: list[Any] | None = None
+    tool_name: str | None = None
+    tool_call_id: str | None = None
 
 
 class OllamaChatRequest(BaseModel):
@@ -65,6 +75,12 @@ class OllamaChatRequest(BaseModel):
     # Ollama 0.34 (#1066).
     tool_search: Any | None = None
     response_compaction: Any | None = None
+    # Ollama 0.40.17 tool loop (#2405). ``list[Any]`` keeps JSON Schema
+    # keywords daari does not model ($schema, additionalProperties, pattern,
+    # minLength, default, …) verbatim instead of dropping them.
+    tools: list[Any] | None = None
+    # Same governance object as /v1/chat/completions (allowed_tools / none).
+    tool_choice: Any | None = None
 
 
 class OllamaGenerateRequest(BaseModel):
@@ -131,6 +147,180 @@ def _model_entry(name: str, *, capabilities: list[str] | None = None) -> dict[st
     return entry
 
 
+def ollama_wire_tool_calls(tool_calls: list[Any] | None) -> list[dict[str, Any]] | None:
+    """Map internal / OpenAI tool calls onto Ollama's wire shape (#2405).
+
+    Arguments are a JSON object, not a string. ``index`` is always present
+    (Ollama's ToolCallFunction encodes it without omitempty).
+    """
+    if not tool_calls:
+        return None
+    wired: list[dict[str, Any]] = []
+    for index, call in enumerate(tool_calls):
+        if not isinstance(call, dict):
+            continue
+        function = call.get("function") if isinstance(call.get("function"), dict) else {}
+        name = function.get("name") or call.get("name") or ""
+        arguments = function.get("arguments", call.get("arguments"))
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments) if arguments.strip() else {}
+            except json.JSONDecodeError:
+                arguments = {}
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            arguments = {"value": arguments}
+        raw_index = function.get("index", call.get("index"))
+        fn: dict[str, Any] = {
+            "name": name if isinstance(name, str) else str(name),
+            "arguments": arguments,
+            "index": raw_index if isinstance(raw_index, int) else index,
+        }
+        item: dict[str, Any] = {"type": call.get("type") or "function", "function": fn}
+        if call.get("id"):
+            item["id"] = call["id"]
+        wired.append(item)
+    return wired or None
+
+
+def ollama_done_reason(finish_reason: str | None, *, has_tool_calls: bool = False) -> str:
+    """Map an internal finish_reason onto Ollama ``done_reason``.
+
+    A tool stop is ``stop``: Ollama 0.40.17 reports that reason and carries
+    the calls on ``message.tool_calls``. Truncation stays ``length``.
+    """
+    token = (finish_reason or "").strip().lower()
+    if has_tool_calls or token in {"tool_calls", "tool_use"}:
+        return "stop"
+    if token in {"length", "max_tokens"}:
+        return "length"
+    if token in {"unload", "load"}:
+        return token
+    return "stop"
+
+
+def _merge_openai_tool_deltas(deltas: list[Any]) -> list[dict[str, Any]]:
+    """Reassemble streamed OpenAI ``delta.tool_calls`` into complete calls."""
+    order: list[int] = []
+    slots: dict[int, dict[str, Any]] = {}
+    for delta in deltas:
+        if not isinstance(delta, dict):
+            continue
+        try:
+            index = int(delta.get("index") or 0)
+        except (TypeError, ValueError):
+            index = 0
+        slot = slots.get(index)
+        if slot is None:
+            slot = {"id": None, "type": "function", "function": {"name": "", "arguments": ""}}
+            slots[index] = slot
+            order.append(index)
+        if delta.get("id"):
+            slot["id"] = delta["id"]
+        if delta.get("type"):
+            slot["type"] = delta["type"]
+        function = delta.get("function")
+        if not isinstance(function, dict):
+            continue
+        name = function.get("name")
+        if isinstance(name, str) and name:
+            slot["function"]["name"] += name
+        arguments = function.get("arguments")
+        if isinstance(arguments, str):
+            slot["function"]["arguments"] += arguments
+        elif isinstance(arguments, dict):
+            slot["function"]["arguments"] += json.dumps(arguments)
+    merged: list[dict[str, Any]] = []
+    for index in order:
+        slot = slots[index]
+        item: dict[str, Any] = {
+            "type": slot["type"] or "function",
+            "function": {
+                "name": slot["function"]["name"],
+                "arguments": slot["function"]["arguments"],
+                "index": index,
+            },
+        }
+        if slot["id"]:
+            item["id"] = slot["id"]
+        merged.append(item)
+    return merged
+
+
+def _text_field(value: str | None) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _messages_from_ollama(messages: list[OllamaChatMessage]) -> list[Message]:
+    """Map Ollama chat messages onto the router's internal tool contract."""
+    internal: list[Message] = []
+    for message in messages:
+        if message.role == "tool" and isinstance(message.content, str):
+            text: str | None = message.content
+        else:
+            text = content_to_text(message.content)
+            if message.role == "tool" and text is None:
+                text = ""
+        calls = list(message.tool_calls) if message.tool_calls else None
+        images = extract_images(message.content) + [
+            ContentImage(data=item) for item in (message.images or []) if item
+        ]
+        internal.append(
+            Message(
+                role=message.role,
+                content=text,
+                tool_calls=calls,
+                tool_call_id=_text_field(message.tool_call_id),
+                tool_name=_text_field(message.tool_name),
+                images=images,
+            )
+        )
+    return internal
+
+
+def _verbatim_tools(tools: list[Any] | None) -> list[Any] | None:
+    """Keep client tool objects, including unmodeled JSON Schema keywords."""
+    if not tools:
+        return None
+    kept = [tool for tool in tools if isinstance(tool, dict)]
+    return kept or None
+
+
+def _govern_ollama_tools(
+    messages: list[Message],
+    tools: list[Any] | None,
+    *,
+    tools_mode: str | None,
+    tool_choice: Any,
+) -> tuple[list[Message], list[Any] | None]:
+    """Apply the same tool switches as ``/v1/chat/completions``.
+
+    Ollama clients that send ``tools`` are agent loops (``ollama launch claude``,
+    OpenCode), so the default is passthrough. ``X-Daari-Tools: strip`` and
+    ``tool_choice: none`` match the OpenAI facade. ``allowed_tools`` is applied
+    later by the executor, on the same ``SamplingParams.tool_choice``.
+    """
+    mode = (tools_mode or "").strip().lower()
+    if mode == "strip":
+        from daari.gateway.content import sanitize_messages_for_ollama
+        from daari.gateway.openai import NO_TOOLS_HINT
+
+        tools = None
+        already = any(
+            message.role == "system" and NO_TOOLS_HINT in (message.content or "")
+            for message in messages
+        )
+        if not already:
+            messages = [Message(role="system", content=NO_TOOLS_HINT), *messages]
+        messages = sanitize_messages_for_ollama(messages)
+    if tool_choice == "none":
+        tools = None
+    return messages, tools
+
+
 def _chat_line(
     model: str,
     content: str,
@@ -138,16 +328,21 @@ def _chat_line(
     done: bool,
     done_reason: str | None = None,
     usage: tuple[int, int] | None = None,
+    tool_calls: list[Any] | None = None,
 ) -> str:
+    message: dict[str, Any] = {"role": "assistant", "content": content}
+    wired = ollama_wire_tool_calls(tool_calls)
+    if wired:
+        message["tool_calls"] = wired
     payload: dict[str, Any] = {
         "model": model,
         "created_at": _now_iso(),
-        "message": {"role": "assistant", "content": content},
+        "message": message,
         "done": done,
     }
     if done:
         prompt_tokens, completion_tokens = usage if usage is not None else (0, 0)
-        payload["done_reason"] = done_reason or "stop"
+        payload["done_reason"] = done_reason or ollama_done_reason(None, has_tool_calls=bool(wired))
         payload.update(
             {
                 "total_duration": 0,
@@ -166,7 +361,9 @@ def _generate_line(
     done: bool,
     done_reason: str | None = None,
     usage: tuple[int, int] | None = None,
+    tool_calls: list[Any] | None = None,
 ) -> str:
+    del tool_calls
     payload: dict[str, Any] = {
         "model": model,
         "created_at": _now_iso(),
@@ -187,10 +384,13 @@ def _generate_line(
     return json.dumps(payload) + "\n"
 
 
-def _extract_content_deltas(sse_chunk: str) -> tuple[list[str], bool, tuple[int, int] | None]:
-    """Pull assistant content deltas, the [DONE] marker, and any usage report
-    out of an OpenAI-style SSE chunk string."""
+def _extract_stream_parts(
+    sse_chunk: str,
+) -> tuple[list[str], list[Any], str | None, bool, tuple[int, int] | None]:
+    """Pull content, tool-call deltas, finish_reason, [DONE], and usage from SSE."""
     deltas: list[str] = []
+    tool_deltas: list[Any] = []
+    finish_reason: str | None = None
     done = False
     usage: tuple[int, int] | None = None
     for line in sse_chunk.splitlines():
@@ -206,16 +406,26 @@ def _extract_content_deltas(sse_chunk: str) -> tuple[list[str], bool, tuple[int,
         except json.JSONDecodeError:
             continue
         for choice in parsed.get("choices", []):
-            content = (choice.get("delta") or {}).get("content")
-            if isinstance(content, str) and content:
-                deltas.append(content)
+            if not isinstance(choice, dict):
+                continue
+            delta = choice.get("delta") or {}
+            if isinstance(delta, dict):
+                content = delta.get("content")
+                if isinstance(content, str) and content:
+                    deltas.append(content)
+                calls = delta.get("tool_calls")
+                if isinstance(calls, list):
+                    tool_deltas.extend(calls)
+            reason = choice.get("finish_reason")
+            if isinstance(reason, str) and reason:
+                finish_reason = reason
         reported = parsed.get("usage")
         if isinstance(reported, dict):
             usage = (
                 int(reported.get("prompt_tokens") or 0),
                 int(reported.get("completion_tokens") or 0),
             )
-    return deltas, done, usage
+    return deltas, tool_deltas, finish_reason, done, usage
 
 
 def _temperature_from_options(options: dict[str, Any] | None) -> float | None:
@@ -270,7 +480,12 @@ class OllamaCompatGatewayAdapter(GatewayAdapter):
             from daari.router.capabilities import ollama_facade_capabilities_for_name
 
             ctx: AppContext = request.app.state.ctx
-            names = ["daari", ctx.settings.models.l3, ctx.settings.models.l4, ctx.settings.models.l5]
+            names = [
+                "daari",
+                ctx.settings.models.l3,
+                ctx.settings.models.l4,
+                ctx.settings.models.l5,
+            ]
             systemone = getattr(ctx.settings, "systemone", None)
             if bool(getattr(systemone, "enabled", True)):
                 names.extend(sorted(local_decisions_models(ctx.settings)))
@@ -355,6 +570,8 @@ class OllamaCompatGatewayAdapter(GatewayAdapter):
                 # last report wins so the final NDJSON line carries the
                 # provider's real counts (#320).
                 usage: tuple[int, int] | None = None
+                tool_deltas: list[Any] = []
+                finish_reason: str | None = None
                 try:
                     async for sse_chunk in stream_with_keepalive(
                         ctx.router.stream_openai_chunks(internal),
@@ -368,13 +585,26 @@ class OllamaCompatGatewayAdapter(GatewayAdapter):
                         if sse_chunk == NDJSON_KEEPALIVE_FRAME:
                             yield sse_chunk
                             continue
-                        deltas, done, reported = _extract_content_deltas(sse_chunk)
+                        deltas, new_tools, finish, done, reported = _extract_stream_parts(sse_chunk)
                         if reported is not None:
                             usage = reported
+                        if finish:
+                            finish_reason = finish
+                        tool_deltas.extend(new_tools)
                         for delta in deltas:
                             yield line_fn(client_model, delta, done=False)
                         if done:
-                            yield line_fn(client_model, "", done=True, usage=usage)
+                            wired = ollama_wire_tool_calls(_merge_openai_tool_deltas(tool_deltas))
+                            yield line_fn(
+                                client_model,
+                                "",
+                                done=True,
+                                done_reason=ollama_done_reason(
+                                    finish_reason, has_tool_calls=bool(wired)
+                                ),
+                                usage=usage,
+                                tool_calls=wired,
+                            )
                 except Exception as exc:
                     yield json.dumps({"error": safe_detail(exc), "done": True}) + "\n"
 
@@ -431,12 +661,14 @@ class OllamaCompatGatewayAdapter(GatewayAdapter):
                 if overloaded is not None:
                     return overloaded
                 raise HTTPException(status_code=503, detail=routing_failure_detail(exc)) from exc
+
         @router.post("/api/chat", response_model=None)
         async def chat(
             body: OllamaChatRequest,
             request: Request,
             x_daari_client_id: str | None = Header(default=None, alias="X-Daari-Client-Id"),
             x_daari_deadline_ms: str | None = Header(default=None, alias="X-Daari-Deadline-Ms"),
+            x_daari_tools: str | None = Header(default=None, alias="X-Daari-Tools"),
         ) -> Any:
             from daari.router.deadline import (
                 RequestDeadlineExceeded,
@@ -452,46 +684,48 @@ class OllamaCompatGatewayAdapter(GatewayAdapter):
             from daari.gateway.request_id import request_id_from_request
 
             request_id = request_id_from_request(request)
+            sampling = SamplingParams.from_ollama_facade(
+                body.options,
+                think=body.think,
+                format=body.format,
+                keep_alive=body.keep_alive,
+                logprobs=body.logprobs,
+                top_logprobs=body.top_logprobs,
+                tool_search=body.tool_search,
+                response_compaction=body.response_compaction,
+                tool_choice=body.tool_choice,
+            )
+            messages, tools = _govern_ollama_tools(
+                _messages_from_ollama(body.messages),
+                _verbatim_tools(body.tools),
+                tools_mode=x_daari_tools,
+                tool_choice=sampling.tool_choice,
+            )
             internal = InternalRequest(
-                messages=[
-                    Message(
-                        role=message.role,
-                        content=content_to_text(message.content),
-                        images=(
-                            extract_images(message.content)
-                            + [
-                                ContentImage(data=item)
-                                for item in (message.images or [])
-                                if item
-                            ]
-                        ),
-                    )
-                    for message in body.messages
-                ],
+                messages=messages,
                 model=_resolve_model(client_model, ctx),
                 temperature=_temperature_from_options(body.options),
+                tools=tools,
                 stream=body.stream,
                 meta=RequestMeta(
                     client_id=(x_daari_client_id or DEFAULT_CLIENT_ID).strip(),
                     deadline_ms=deadline_ms,
                     request_id=request_id,
                 ),
-                sampling=SamplingParams.from_ollama_facade(
-                    body.options,
-                    think=body.think,
-                    format=body.format,
-                    keep_alive=body.keep_alive,
-                    logprobs=body.logprobs,
-                    top_logprobs=body.top_logprobs,
-                    tool_search=body.tool_search,
-                    response_compaction=body.response_compaction,
-                ),
+                sampling=sampling,
             )
             denied = _enforce_ollama_model(
                 request, ctx, internal.meta, client_model, internal.model
             )
             if denied is not None:
                 return denied
+            from daari.gateway.mcp_policy import apply_server_tool_subset_to_meta
+
+            apply_server_tool_subset_to_meta(
+                internal.meta,
+                getattr(request.state, "auth_claims", None),
+                ctx.settings,
+            )
 
             if body.stream:
                 seconds = resolve_deadline_seconds(
@@ -511,7 +745,18 @@ class OllamaCompatGatewayAdapter(GatewayAdapter):
             result = await _route_non_stream(ctx, internal, request)
             if isinstance(result, JSONResponse):
                 return result
-            payload = json.loads(_chat_line(client_model, result.content, done=True))
+            wired = ollama_wire_tool_calls(result.tool_calls)
+            payload = json.loads(
+                _chat_line(
+                    client_model,
+                    result.content,
+                    done=True,
+                    done_reason=ollama_done_reason(
+                        result.finish_reason, has_tool_calls=bool(wired)
+                    ),
+                    tool_calls=wired,
+                )
+            )
             payload["daari_meta"] = result.daari_meta.model_dump(exclude_none=True)
             return JSONResponse(payload, headers={"X-Request-ID": request_id})
 

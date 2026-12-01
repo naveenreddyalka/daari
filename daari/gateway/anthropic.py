@@ -14,6 +14,7 @@ from daari.gateway.client_errors import (
     backend_unavailable_message,
     overload_json_response,
     overload_stream_frame,
+    previous_response_id_rejected,
     request_deadline_response,
     routing_failure_detail,
     safe_detail,
@@ -319,6 +320,8 @@ class AnthropicRequest(BaseModel):
     cache_control: Any | None = None
     # OpenRouter deferred tool protocol control (#2392).
     deferred_tools: dict[str, Any] | None = None
+    # Responses-only chain id. Declared so unknown-field ignore cannot drop it (#2420).
+    previous_response_id: str | None = None
 
     @field_validator("thread", mode="before")
     @classmethod
@@ -374,6 +377,11 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             x_daari_tags: str | None = Header(default=None, alias="X-Daari-Tags"),
             baggage: str | None = Header(default=None, alias="baggage"),
         ) -> Any:
+            rejected = previous_response_id_rejected(
+                body.previous_response_id, anthropic=True
+            )
+            if rejected is not None:
+                return rejected
             confirm_value = (x_daari_confirm or x_daari_confirm_tool or "").strip().lower()
             confirm_tool = confirm_value in {"1", "true", "yes"}
 
