@@ -298,6 +298,15 @@ builds are superseded. The live LTS patch on the prior line is
   truncates for matching: MCP allow/deny and `server_tools`, chat
   `tool_choice.allowed_tools`, and the Messages bridge compare full names.
   Fenced by `tests/unit/test_long_tool_name_governance.py`.
+- **Responses `previous_response_id` server-tool replay** — LiteLLM
+  **[1.108.14](https://github.com/BerriAI/litellm/releases/tag/v1.108.14)** LTS
+  patched Claude tool-search history going missing / leaking undeclared
+  `server_tool_use` on `/v1/responses` follow-ups
+  ([#50821](https://github.com/BerriAI/litellm/issues/50821)). daari is immune
+  by construction: chains rebuild from the flattened `_conversation` store
+  (plain messages), never raw provider server-tool blocks, so a tool-less
+  follow-up cannot 400 Anthropic with undeclared tool references. Fenced by
+  `tests/unit/test_responses_server_tool_replay.py`.
 
 - **Mid-stream fallback continuation** — LiteLLM can keep a streaming chat
   going on a configured fallback mid-answer. daari ships the same on-box via

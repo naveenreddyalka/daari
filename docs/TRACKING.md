@@ -10204,6 +10204,15 @@ budget windows advance; unknown catalog ids use the flat fallback. compare-litel
 notes immunity to litellm#52313. Covered by
 `tests/unit/test_messages_forwarded_credential_catalog_rates.py`.
 
+### Responses previous_response_id server-tool replay fence ([#2402](https://github.com/naveenreddyalka/daari/issues/2402))
+
+<!-- tracking:#2402 -->
+**Status:** Done (2026-12-01). Prove `previous_response_id` follow-ups never
+replay undeclared `server_tool_use` / tool-search / `web_search_call` blocks
+after a web_search-escalated Responses turn (litellm #50821 / 1.108.14 LTS
+class). compare-litellm notes immunity. Covered by
+`tests/unit/test_responses_server_tool_replay.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

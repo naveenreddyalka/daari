@@ -22,7 +22,7 @@ def _settings_with_lifecycle(**overrides: object) -> Settings:
             "llama3.2:3b": {
                 "lifecycle": "deprecated",
                 "deprecated_at": "2026-01-01T00:00:00Z",
-                "retires_at": "2026-12-01T00:00:00Z",
+                "retires_at": "2027-12-01T00:00:00Z",
             },
             "retired-model": {"lifecycle": "retired"},
         },
@@ -59,7 +59,7 @@ def test_openai_model_cards_include_lifecycle_and_server_tools():
     dep = by_id["llama3.2:3b"]
     assert dep["lifecycle"] == "deprecated"
     assert dep["deprecated_at"] == "2026-01-01T00:00:00Z"
-    assert dep["retires_at"] == "2026-12-01T00:00:00Z"
+    assert dep["retires_at"] == "2027-12-01T00:00:00Z"
 
     retired = by_id["retired-model"]
     assert retired["lifecycle"] == "retired"
