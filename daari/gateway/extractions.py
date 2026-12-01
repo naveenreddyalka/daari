@@ -18,7 +18,10 @@ from daari.gateway.decisions import (
     local_decisions_models,
 )
 from daari.gateway.l6_passthrough import (
+    FrontierBindingError,
     RegionUnavailable,
+    frontier_binding_error_response,
+    frontier_binding_from_request,
     is_slot_failure,
     post_l6,
     region_pin_from_request,
@@ -265,6 +268,26 @@ def _caller_client_id(request: Request) -> str | None:
     return text or None
 
 
+def _frontier_credential_source(request: Request) -> str:
+    """``global`` | ``team`` | ``key`` for a frontier extractions leg.
+
+    Same key-over-team precedence as chat ``binding_credential_source``. A pool
+    pin alone still signs with the slot key, so it stays ``global``.
+    """
+    from daari.auth.frontier_binding import (
+        CREDENTIAL_SOURCE_GLOBAL,
+        binding_credential_source,
+    )
+
+    claims = getattr(getattr(request, "state", None), "auth_claims", None)
+    vk = getattr(claims, "virtual_key", None) if claims is not None else None
+    source = binding_credential_source(
+        key_api_key=getattr(vk, "frontier_api_key", None) if vk is not None else None,
+        team_api_key=getattr(claims, "team_frontier_api_key", None) if claims is not None else None,
+    )
+    return source or CREDENTIAL_SOURCE_GLOBAL
+
+
 def _bind_spend_context(
     request: Request,
     ctx: Any,
@@ -272,6 +295,8 @@ def _bind_spend_context(
     model: str,
     client_id: str | None,
     user_id: str | None = None,
+    credential_source: str | None = None,
+    frontier_slot_id: str | None = None,
 ) -> None:
     router = getattr(ctx, "router", None)
     ledger = getattr(router, "spend_ledger", None)
@@ -305,6 +330,8 @@ def _bind_spend_context(
             pricing=pricing,
             fallback_per_1k=fallback,
             reported_cost=0.0,
+            credential_source=credential_source or "",
+            frontier_slot_id=frontier_slot_id or "",
         )
     )
 
@@ -580,10 +607,18 @@ async def _handle_frontier(
     settings = ctx.settings
     pin = region_pin_from_request(request)
     try:
-        targets = resolve_l6_targets(settings, region_pin=pin, default_model=model)
+        targets = resolve_l6_targets(
+            settings,
+            region_pin=pin,
+            default_model=model,
+            binding=frontier_binding_from_request(request),
+        )
     except RegionUnavailable as exc:
         log_gateway_event("extractions_region_unavailable", {"pin": exc.pin})
         return _error(400, "region_unavailable", str(exc))
+    except FrontierBindingError as exc:
+        log_gateway_event("extractions_frontier_binding_error", {"error": str(exc)})
+        return frontier_binding_error_response(exc)
     if not targets:
         log_gateway_event(
             "extractions_frontier_unavailable",
@@ -713,7 +748,13 @@ async def _handle_frontier(
             )
         caller = _caller_client_id(request)
         _bind_spend_context(
-            request, ctx, model=resolved_model, client_id=caller, user_id=body.user
+            request,
+            ctx,
+            model=resolved_model,
+            client_id=caller,
+            user_id=body.user,
+            credential_source=_frontier_credential_source(request),
+            frontier_slot_id=target.slot_id,
         )
         _record_request(
             ctx,
