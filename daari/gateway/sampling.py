@@ -775,6 +775,7 @@ class SamplingParams(BaseModel):
         top_logprobs: Any = None,
         tool_search: Any = None,
         response_compaction: Any = None,
+        tool_choice: Any = None,
     ) -> SamplingParams:
         """Merge top-level Ollama facade knobs into SamplingParams (#1011 / #1031 / #1066)."""
         merged = dict(options or {})
@@ -799,6 +800,8 @@ class SamplingParams(BaseModel):
             updates["tool_search"] = tool_search
         if response_compaction is not None:
             updates["response_compaction"] = response_compaction
+        if isinstance(tool_choice, (str, dict)):
+            updates["tool_choice"] = tool_choice
         if updates:
             return params.model_copy(update=updates)
         return params
