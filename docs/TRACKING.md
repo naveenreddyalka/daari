@@ -10288,6 +10288,17 @@ tool fee USD** (`sum by (tool)` of
 `increase(daari_server_tool_cost_usd_total[$__rate_interval])`); metrics guide
 cross-links the panel. Covered by `tests/unit/test_grafana_dashboard.py`.
 
+### Linked billing refuses customer-paid + billable code_execution ([#2409](https://github.com/naveenreddyalka/daari/issues/2409))
+
+<!-- tracking:#2409 -->
+**Status:** Done (2026-12-02). When `billing_policy.bill_to=user_profile` and
+the request carries billable Anthropic/OpenAI `code_execution` (or
+`code_interpreter`) tools, Messages and chat/completions return 400
+`invalid_request_error` before any frontier hop; platform-paid
+(`bill_to=self` / omitted) and customer-paid without code_execution still
+forward. `log_gateway_event("linked_billing_code_execution_refused")` records
+the deny. Covered by `tests/unit/test_linked_billing_code_execution.py`.
+
 ### Anthropic linked billing — billing_policy + ledger bill_to ([#2403](https://github.com/naveenreddyalka/daari/issues/2403))
 
 <!-- tracking:#2403 -->

@@ -1168,12 +1168,25 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             )
             # Linked billing on Anthropic L6 chat escalations (#2403).
             if getattr(body, "billing_policy", None) is not None:
-                from daari.router.anthropic_messages import normalize_billing_policy
+                from daari.router.anthropic_messages import (
+                    normalize_billing_policy,
+                    reject_customer_paid_code_execution,
+                )
 
                 try:
                     meta.billing_policy = normalize_billing_policy(body.billing_policy)
                 except ValueError as exc:
                     raise HTTPException(status_code=400, detail=str(exc)) from exc
+                code_exec_deny = reject_customer_paid_code_execution(
+                    billing_policy=meta.billing_policy,
+                    tools=list(body.tools or []) if body.tools else None,
+                )
+                if code_exec_deny is not None:
+                    log_gateway_event(
+                        "linked_billing_code_execution_refused",
+                        {"request_id": request_id, "detail": code_exec_deny},
+                    )
+                    raise HTTPException(status_code=400, detail=code_exec_deny)
             apply_cost_tier(body, meta)
             # Virtual-key defaults (issue #111); headers keep precedence.
             from daari.providers.mcp_token_exchange import bearer_from_authorization
