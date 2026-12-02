@@ -535,6 +535,29 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                     ),
                 ),
             )
+            # Customer-paid + billable code_execution is refused on-box (#2409).
+            from daari.router.anthropic_messages import reject_customer_paid_code_execution
+
+            code_exec_deny = reject_customer_paid_code_execution(
+                billing_policy=body.billing_policy,
+                tools=list(body.tools or []) if body.tools else None,
+            )
+            if code_exec_deny is not None:
+                log_gateway_event(
+                    "linked_billing_code_execution_refused",
+                    {"request_id": request_id, "detail": code_exec_deny},
+                )
+                ctx.metrics.record_error(status=400)
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "type": "error",
+                        "error": {
+                            "type": "invalid_request_error",
+                            "message": code_exec_deny,
+                        },
+                    },
+                )
             # Local / non-Anthropic: continue fail-closed unless soft-ignore (#2093).
             if thread and thread.get("type") == "continue":
                 localish = meta.no_frontier or not bool(

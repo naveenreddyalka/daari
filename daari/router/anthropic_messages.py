@@ -81,6 +81,57 @@ def bill_to_for_policy(policy: dict[str, Any] | None) -> str:
     return "platform"
 
 
+def _tool_looks_like_code_execution(tool: Any) -> bool:
+    """True when a tool dict declares Anthropic/OpenAI code-execution shapes (#2409)."""
+    if not isinstance(tool, dict):
+        return False
+    for key in ("type", "anthropic_type"):
+        raw = tool.get(key)
+        if isinstance(raw, str) and "code_execution" in raw.lower().replace("-", "_"):
+            return True
+        if isinstance(raw, str) and raw.strip().lower() in {
+            "code_interpreter",
+            "code_interpreter_call",
+        }:
+            return True
+    name = tool.get("name")
+    if not isinstance(name, str):
+        function = tool.get("function")
+        if isinstance(function, dict):
+            name = function.get("name")
+    if isinstance(name, str) and "code_execution" in name.lower().replace("-", "_"):
+        return True
+    return False
+
+
+def tools_include_billable_code_execution(tools: list[Any] | None) -> bool:
+    """True when any tool is billable Anthropic code execution (#2409)."""
+    for tool in tools or []:
+        if _tool_looks_like_code_execution(tool):
+            return True
+    return False
+
+
+CUSTOMER_PAID_CODE_EXECUTION_DETAIL = (
+    "billing_policy.bill_to=user_profile cannot be combined with billable "
+    "code_execution; send code_execution as platform-paid (bill_to=self or "
+    "omit billing_policy)"
+)
+
+
+def reject_customer_paid_code_execution(
+    *,
+    billing_policy: dict[str, Any] | None,
+    tools: list[Any] | None,
+) -> str | None:
+    """Return an error detail when customer-paid + code_execution collide (#2409)."""
+    if bill_to_for_policy(billing_policy) != "user_profile":
+        return None
+    if not tools_include_billable_code_execution(tools):
+        return None
+    return CUSTOMER_PAID_CODE_EXECUTION_DETAIL
+
+
 def thread_cache_token(thread: dict[str, Any] | None) -> str:
     """Stable cache-key fragment for create vs continue (#2093)."""
     if not thread or not isinstance(thread, dict):
