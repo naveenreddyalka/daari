@@ -16,6 +16,8 @@ _ANTHROPIC_SAMPLING_KEYS = ("temperature", "top_p", "top_k")
 DEFAULT_MAX_TOKENS = 4096
 EFFORT_BETA = "effort-2025-11-24"
 THREAD_BETA = "message-threads-2026-08-12"
+# Linked billing (customer-paid via user profile) (#2403).
+BILLING_POLICY_BETA = "user-profiles-billing-2026-10-01"
 # Preserved-thinking prefix-mismatch control (#2196 / Kong AI Gateway 2.3.0).
 THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
 _PRESERVED_FAMILY_VERSION = re.compile(
@@ -48,6 +50,35 @@ def normalize_anthropic_thread(raw: Any) -> dict[str, Any] | None:
     raise ValueError(
         f"unsupported thread.type {kind!r}; expected create or continue"
     )
+
+
+def normalize_billing_policy(raw: Any) -> dict[str, Any] | None:
+    """Validate Anthropic linked-billing ``billing_policy`` (#2403).
+
+    Shape: ``{"type": "billing_policy", "bill_to": "self"|"user_profile"}``.
+    Returns a normalized dict, ``None`` when absent, or raises ``ValueError``.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError(
+            "billing_policy must be an object with type=billing_policy and "
+            "bill_to=self|user_profile"
+        )
+    kind = raw.get("type")
+    bill_to = raw.get("bill_to")
+    if kind != "billing_policy" or bill_to not in {"self", "user_profile"}:
+        raise ValueError(
+            "billing_policy must be {type: billing_policy, bill_to: self|user_profile}"
+        )
+    return {"type": "billing_policy", "bill_to": bill_to}
+
+
+def bill_to_for_policy(policy: dict[str, Any] | None) -> str:
+    """Ledger bill-to: ``user_profile`` when customer-paid, else ``platform`` (#2403)."""
+    if isinstance(policy, dict) and policy.get("bill_to") == "user_profile":
+        return "user_profile"
+    return "platform"
 
 
 def thread_cache_token(thread: dict[str, Any] | None) -> str:
@@ -292,6 +323,9 @@ def anthropic_headers_for_request(
         and is_preserved_thinking_model(effective_model)
     ):
         beta = _merge_anthropic_beta(beta, THINKING_BINDING_BETA)
+    # Linked billing requires the beta whenever billing_policy rides the wire (#2403).
+    if getattr(meta, "billing_policy", None):
+        beta = _merge_anthropic_beta(beta, BILLING_POLICY_BETA)
     return anthropic_headers(
         api_key,
         anthropic_beta=beta,
@@ -822,6 +856,13 @@ def to_anthropic_payload(
     thread = getattr(request.meta, "anthropic_thread", None)
     if isinstance(thread, dict) and thread.get("type") in {"create", "continue"}:
         payload["thread"] = dict(thread)
+    # Linked billing — Anthropic L6 only; local/OpenAI legs never call this (#2403).
+    policy = getattr(request.meta, "billing_policy", None)
+    if isinstance(policy, dict) and policy.get("bill_to") in {"self", "user_profile"}:
+        payload["billing_policy"] = {
+            "type": "billing_policy",
+            "bill_to": policy["bill_to"],
+        }
     # Top-level Anthropic auto caching (#2221): client-supplied wins over dial.
     # Each outcome has its own Prom/stats counter so operators can tell the dial
     # firing apart from callers already sending cache_control (#2322).
