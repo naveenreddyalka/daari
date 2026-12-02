@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from daari.config.project import apply_profile_to_meta, load_project_profile
 from daari.gateway.client_errors import (
     backend_unavailable_message,
+    linked_billing_refusal_response,
     overload_json_response,
     overload_stream_frame,
     previous_response_id_rejected,
@@ -315,6 +316,8 @@ class AnthropicRequest(BaseModel):
     mcp_servers: list[Any] | None = None
     # Anthropic message-threads public beta create/continue (#2093).
     thread: dict[str, Any] | None = None
+    # Linked billing who-pays selector (#2403).
+    billing_policy: dict[str, Any] | None = None
     # Top-level Anthropic auto caching marker (#2221). Client value beats
     # frontier.auto_caching when both are present.
     cache_control: Any | None = None
@@ -330,6 +333,16 @@ class AnthropicRequest(BaseModel):
 
         try:
             return normalize_anthropic_thread(value)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
+
+    @field_validator("billing_policy", mode="before")
+    @classmethod
+    def _validate_billing_policy(cls, value: Any) -> dict[str, Any] | None:
+        from daari.router.anthropic_messages import normalize_billing_policy
+
+        try:
+            return normalize_billing_policy(value)
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -511,6 +524,7 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 anthropic_version=(request.headers.get("anthropic-version") or "").strip()
                 or None,
                 anthropic_thread=thread,
+                billing_policy=body.billing_policy,
                 request_id=request_id,
                 tags=parse_request_tags(
                     header=x_daari_tags,
@@ -881,6 +895,10 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             except RequestDeadlineExceeded as exc:
                 return request_deadline_response(exc)
             except Exception as exc:
+                linked = linked_billing_refusal_response(exc)
+                if linked is not None:
+                    ctx.metrics.record_error(status=linked.status_code)
+                    return linked
                 overloaded = overload_json_response(exc, anthropic=True)
                 if overloaded is not None:
                     ctx.metrics.record_error(status=overloaded.status_code)

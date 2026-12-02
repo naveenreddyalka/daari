@@ -10288,6 +10288,20 @@ tool fee USD** (`sum by (tool)` of
 `increase(daari_server_tool_cost_usd_total[$__rate_interval])`); metrics guide
 cross-links the panel. Covered by `tests/unit/test_grafana_dashboard.py`.
 
+### Anthropic linked billing — billing_policy + ledger bill_to ([#2403](https://github.com/naveenreddyalka/daari/issues/2403))
+
+<!-- tracking:#2403 -->
+**Status:** Done (2026-12-02). `billing_policy` on Messages and chat/completions
+validates `{type: billing_policy, bill_to: self|user_profile}` (malformed →
+400/422, never silent drop) and forwards verbatim on the Anthropic L6 leg with
+the `user-profiles-billing-2026-10-01` beta; OpenAI/local legs never emit it.
+Spend rows gain `bill_to` (`platform` | `user_profile`); customer-paid legs
+keep catalog cost on the spend ledger but zero usage tokens so org USD budget
+windows ignore them, and analytics reconcile always excludes
+`bill_to=user_profile` from expected spend. Linked-billing upstream refusals
+(`user_profile_not_billable` and kin) surface verbatim — never fall back to
+platform billing. Covered by `tests/unit/test_anthropic_linked_billing.py`.
+
 ### Ollama facade tool calling 0.40.17 ([#2405](https://github.com/naveenreddyalka/daari/issues/2405))
 
 <!-- tracking:#2405 -->

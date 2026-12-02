@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
 
 from daari.security.secret_refs import redact_secrets
@@ -174,3 +176,55 @@ def previous_response_id_rejected(value: object, *, anthropic: bool):
     from fastapi.responses import JSONResponse
 
     return JSONResponse(status_code=400, content=content)
+
+
+# Anthropic linked-billing refusal codes (customer-paid never falls back) (#2403).
+_LINKED_BILLING_ERROR_CODES = frozenset(
+    {
+        "user_profile_billing_not_authorized",
+        "user_profile_not_billable",
+        "linked_organization_spend_limit_reached",
+    }
+)
+
+
+def linked_billing_refusal_response(exc: BaseException):
+    """Pass through Anthropic linked-billing refusals verbatim (#2403).
+
+    Returns a JSONResponse when the exception chain carries an HTTPStatusError
+    whose body names a known linked-billing ``error.details.error_code``.
+    Otherwise ``None`` so callers keep their generic routing failure path.
+    """
+    from fastapi.responses import JSONResponse
+
+    for item in _exception_chain(exc):
+        if not isinstance(item, httpx.HTTPStatusError):
+            continue
+        response = getattr(item, "response", None)
+        if response is None:
+            continue
+        status = getattr(response, "status_code", None)
+        if not isinstance(status, int) or status < 400:
+            continue
+        body: Any = None
+        json_fn = getattr(response, "json", None)
+        if callable(json_fn):
+            try:
+                body = json_fn()
+            except Exception:
+                body = None
+        if not isinstance(body, dict):
+            continue
+        error = body.get("error")
+        if not isinstance(error, dict):
+            continue
+        details = error.get("details")
+        code = ""
+        if isinstance(details, dict):
+            code = str(details.get("error_code") or "").strip()
+        if not code:
+            code = str(error.get("code") or "").strip()
+        if code not in _LINKED_BILLING_ERROR_CODES:
+            continue
+        return JSONResponse(status_code=status, content=body)
+    return None

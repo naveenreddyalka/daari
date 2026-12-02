@@ -299,8 +299,11 @@ def local_anthropic_rollup_by_credential(
     *,
     since: str,
     until: str,
-) -> dict[tuple[str, str, str], dict[str, float]]:
-    """Sum ledger cost/tokens/rows per (day, model, credential_source) for Anthropic rows."""
+) -> dict[tuple[str, str, str, str], dict[str, float]]:
+    """Sum ledger cost/tokens/rows per (day, model, credential_source, bill_to).
+
+    ``bill_to`` is empty on pre-#2403 rows (treated as platform-paid).
+    """
     if not getattr(ledger, "enabled", False):
         return {}
     ph = "%s" if hasattr(ledger, "dsn") else "?"
@@ -313,15 +316,25 @@ def local_anthropic_rollup_by_credential(
     )
     params: list[Any] = [since, until, "%anthropic%", "%claude%", "claude%"]
     sql = (
-        "SELECT substr(ts, 1, 10) AS day, model, credential_source, "
+        "SELECT substr(ts, 1, 10) AS day, model, credential_source, bill_to, "
+        "SUM(cost_usd) AS cost_usd, "
+        "SUM(input_tokens + output_tokens) AS tokens, COUNT(*) AS rows_n "
+        f"{where}"
+        "GROUP BY day, model, credential_source, bill_to "
+        "ORDER BY day, model, credential_source, bill_to"
+    )
+    # Pre-#2403 ledgers lack bill_to; still group by credential_source (#2315).
+    no_bill_sql = (
+        "SELECT substr(ts, 1, 10) AS day, model, credential_source, '' AS bill_to, "
         "SUM(cost_usd) AS cost_usd, "
         "SUM(input_tokens + output_tokens) AS tokens, COUNT(*) AS rows_n "
         f"{where}"
         "GROUP BY day, model, credential_source ORDER BY day, model, credential_source"
     )
-    # Ledgers opened by an older daari lack the column: every row was global-signed.
+    # Ledgers opened by an older daari lack credential_source too.
     legacy_sql = (
         "SELECT substr(ts, 1, 10) AS day, model, '' AS credential_source, "
+        "'' AS bill_to, "
         "SUM(cost_usd) AS cost_usd, "
         "SUM(input_tokens + output_tokens) AS tokens, COUNT(*) AS rows_n "
         f"{where}"
@@ -331,12 +344,20 @@ def local_anthropic_rollup_by_credential(
         rows = _ledger_query(ledger, sql, params)
     except Exception:
         try:
-            rows = _ledger_query(ledger, legacy_sql, params)
+            rows = _ledger_query(ledger, no_bill_sql, params)
         except Exception:
-            return {}
-    out: dict[tuple[str, str, str], dict[str, float]] = {}
-    for day, model, source, cost, tokens, count in rows:
-        key = (str(day or ""), str(model or ""), str(source or "").strip().lower())
+            try:
+                rows = _ledger_query(ledger, legacy_sql, params)
+            except Exception:
+                return {}
+    out: dict[tuple[str, str, str, str], dict[str, float]] = {}
+    for day, model, source, bill_to, cost, tokens, count in rows:
+        key = (
+            str(day or ""),
+            str(model or ""),
+            str(source or "").strip().lower(),
+            str(bill_to or "").strip().lower(),
+        )
         if not key[0] or not key[1]:
             continue
         out[key] = {
@@ -348,13 +369,31 @@ def local_anthropic_rollup_by_credential(
 
 
 def split_rollup_by_credential(
-    rollup: dict[tuple[str, str, str], dict[str, float]],
+    rollup: dict[tuple[str, str, str, str], dict[str, float]]
+    | dict[tuple[str, str, str], dict[str, float]],
     credential: str,
 ) -> tuple[dict[tuple[str, str], dict[str, float]], ExcludedSpend]:
-    """Keep (day, model) sums for rows in ``credential`` scope; total the rest."""
+    """Keep (day, model) sums for rows in ``credential`` scope; total the rest.
+
+    Customer-paid linked-billing rows (``bill_to=user_profile``) are always
+    excluded from expected spend — they never appear on the operator invoice (#2403).
+    """
     local: dict[tuple[str, str], dict[str, float]] = {}
     excluded = ExcludedSpend()
-    for (day, model, source), slot in rollup.items():
+    for key, slot in rollup.items():
+        if len(key) == 4:
+            day, model, source, bill_to = key  # type: ignore[misc]
+        else:
+            day, model, source = key  # type: ignore[misc]
+            bill_to = ""
+        if (bill_to or "").strip().lower() == "user_profile":
+            excluded.rows += int(slot.get("rows") or 0)
+            excluded.cost_usd += float(slot["cost_usd"])
+            excluded.tokens += int(slot["tokens"])
+            excluded.by_source["user_profile"] = excluded.by_source.get(
+                "user_profile", 0.0
+            ) + float(slot["cost_usd"])
+            continue
         if credential_in_scope(source, credential):
             agg = local.setdefault((day, model), {"cost_usd": 0.0, "tokens": 0.0})
             agg["cost_usd"] += float(slot["cost_usd"])

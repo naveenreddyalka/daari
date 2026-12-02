@@ -139,6 +139,9 @@ class RequestMeta(BaseModel):
     dropped_content_parts: list[str] = Field(default_factory=list)
     # Anthropic user profile id for end-customer safety isolation (#1844).
     anthropic_user_profile_id: str | None = None
+    # Linked billing policy forwarded on Anthropic L6 only (#2403).
+    # Shape: {"type": "billing_policy", "bill_to": "self"|"user_profile"}.
+    billing_policy: dict | None = None
     # Sanitized X-Request-ID (or generated) for spend/log correlation (#965).
     request_id: str | None = None
     # Decision-classifier hint (#1292). Not part of the L0/L1 cache key.
@@ -270,6 +273,8 @@ class DaariMeta(BaseModel):
     operation_name: str | None = None
     # Forwarded Anthropic user-profile id (audit; id only) (#1844).
     anthropic_user_profile_id: str | None = None
+    # Who pays the Anthropic leg: platform | user_profile (#2403).
+    bill_to: str | None = None
     # Bounded request-fact signals (#1996): has_images, has_tools, tool_count,
     # approx_context_tokens bucket, client_agent, category, complexity, phase.
     signals: dict | None = None

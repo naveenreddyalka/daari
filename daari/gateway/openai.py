@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from daari.config.project import apply_profile_to_meta, load_project_profile
 from daari.gateway.client_errors import (
     backend_unavailable_message,
+    linked_billing_refusal_response,
     previous_response_id_rejected,
     request_deadline_response,
     overload_json_response,
@@ -200,6 +201,8 @@ class ChatCompletionRequest(BaseModel):
     deferred_tools: Any | None = None
     # Responses-only chain id. Declared so extra="ignore" cannot drop it (#2420).
     previous_response_id: str | None = None
+    # Anthropic linked billing when chat escalates to Claude L6 (#2403).
+    billing_policy: Any | None = None
 
 
 def _to_internal_messages(messages: list[ChatMessage]) -> list[Message]:
@@ -1163,6 +1166,14 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     baggage_to_tags=baggage_to_tags,
                 ),
             )
+            # Linked billing on Anthropic L6 chat escalations (#2403).
+            if getattr(body, "billing_policy", None) is not None:
+                from daari.router.anthropic_messages import normalize_billing_policy
+
+                try:
+                    meta.billing_policy = normalize_billing_policy(body.billing_policy)
+                except ValueError as exc:
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
             apply_cost_tier(body, meta)
             # Virtual-key defaults (issue #111); headers keep precedence.
             from daari.providers.mcp_token_exchange import bearer_from_authorization
@@ -1407,6 +1418,10 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             except Exception as exc:
                 if idem_slot is not None:
                     idem_slot.abandon()
+                linked = linked_billing_refusal_response(exc)
+                if linked is not None:
+                    ctx.metrics.record_error(status=linked.status_code)
+                    return linked
                 ctx.metrics.record_error(status=503)
                 overloaded = overload_json_response(exc)
                 if overloaded is not None:

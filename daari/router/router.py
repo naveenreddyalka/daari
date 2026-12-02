@@ -1614,6 +1614,9 @@ class Router:
             bound.credential_source = str(source)
         if slot_id:
             bound.frontier_slot_id = str(slot_id)
+        bill_to = getattr(meta, "bill_to", None)
+        if bill_to:
+            bound.bill_to = str(bill_to)
 
     def _ledger_record(self, request: InternalRequest, response: InternalResponse) -> None:
         if self.usage_ledger is None:
@@ -1750,6 +1753,24 @@ class Router:
             in_usd, out_usd = 0.0, 0.0
         self.metrics.record_cost(input_usd=in_usd, output_usd=out_usd)
         self._record_regional_uplift(request, response)
+        # Linked billing: stamp bill_to; zero usage tokens so org budgets ignore
+        # customer-paid legs while the spend ledger keeps catalog cost (#2403).
+        from daari.router.anthropic_messages import bill_to_for_policy
+
+        bill_to = bill_to_for_policy(getattr(request.meta, "billing_policy", None))
+        if response.daari_meta.bill_to is None:
+            response.daari_meta.bill_to = bill_to
+        customer_paid = bill_to == "user_profile"
+        if bound is not None:
+            bound.bill_to = bill_to
+            if customer_paid:
+                bound.catalog_input_tokens = int(input_tokens)
+                bound.catalog_output_tokens = int(output_tokens)
+                bound.reported_cost = (
+                    float(response.daari_meta.cost_usd)
+                    if response.daari_meta.cost_usd is not None
+                    else None
+                )
         self.usage_ledger.record(
             tier=response.daari_meta.tier,
             cache_hit=response.daari_meta.cache_hit,
@@ -1759,11 +1780,11 @@ class Router:
             user_id=request.meta.user,
             model=response.daari_meta.model or response.model,
             provider=response.daari_meta.provider_id,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
+            input_tokens=0 if customer_paid else input_tokens,
+            output_tokens=0 if customer_paid else output_tokens,
             cached_tokens=response.daari_meta.cached_tokens,
             cache_write_tokens=response.daari_meta.cache_write_tokens,
-            reported_cost=response.daari_meta.cost_usd,
+            reported_cost=0.0 if customer_paid else response.daari_meta.cost_usd,
         )
         perf = getattr(self, "performance_ledger", None)
         if perf is not None:
