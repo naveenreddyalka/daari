@@ -11,31 +11,36 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-01)
+## Where daari stands (verified in-tree, 2026-12-02)
 
-**Loop velocity.** Main absorbed GPT-Live-1.1 duration rates, USD-exhausted
-keys keeping `/v1/models` + `count_tokens` open, and the Messages catalog
-credential fence. Prior day: Sol promo end-date honesty, deferred tool
-schema, introspect self-scope, GPT-6.2 chat-leg cache, background
-`completion_window`, no-dup stream fence. Open bands through 2556 still in
-flight; regression watchers on stalled auto-merge still open.
+**Loop velocity.** Main absorbed Anthropic linked billing (+ `code_execution`
+refuse), tenant-BYOK breaker isolation, Extractions team/key BYOK, chat/Messages
+`previous_response_id` refuse, speech `input_references`, flex capability-gate,
+Ollama facade tool-call forward, and Grafana server-side tool-fee panel. Prior
+stand: GPT-Live-1.1 duration rates, USD-exhausted discovery doors, Messages
+catalog credential fence. Eligible `auto-dev` backlog is **106** (≥20 cap) —
+this run files **zero** new issues so the drain can continue.
 
-**Outward (delta since 11-29).** LiteLLM **1.108.21 (LTS)** and **1.111.1**
-(2026-11-28/29): stop writing zero-cost spend-log / daily-usage rows for
-pre-authentication refusals — **agent-workable now**. Stable floor remains
-**1.111.0** (+1.111.1 patch); LTS compare track moves **1.108.20 → 1.108.21**.
-**1.112.0-rc.2** / **1.113.0-dev.2** still hold GA. OpenRouter **11-30**:
-`BatchImageGenerationImage` / `BatchImageGenerationResponse`,
-`SpeechOutputModality.languages`, `BatchResult` union + `BatchSubmitBody`
-enum extension; **12-01** wire so far is credits/purchases payment-info
-copy only. Portkey Enterprise Gateway still **2.34.2**; Ollama **0.40.20**
-still **rc0** (hold). Kong AI GW / vLLM flat for agent-workable deltas.
+**Outward (delta since 12-01).** LiteLLM **1.112.0 GA** (2026-12-01): control
+plane, Perplexity Orchestrator, priority queues, Customer Management app
+groups, gpt-live-1 WebRTC, FOCUS **1.5** `ServiceProviderName`, chat/Messages
+`previous_response_id` 400 (daari already matches). Stable floor moves
+**1.111.0 → 1.112.0**. LTS **1.108.22** (2026-12-02): Decisions prompt-cache
+fields, cancelled/timeout cost-map billing, background-bridge refuse —
+**agent-workable compare bump when backlog drains**. **1.113.0-rc.1**
+(2026-12-02) replaces 1.113.0-dev.2: ITPM/OTPM, LDAP team sync, per-scope
+semantic-cache overrides, Huawei Cloud MaaS — hold GA. OpenRouter **12-01**:
+`BatchImageGenerationResponse.id`, `ProviderPreferences.tee`, STT/rerank
+model-discovery doors, SCIM org-role mappings; **12-02** SDK adds
+`langChain` provider enum. Portkey Enterprise Gateway still **2.34.2**.
+Ollama **0.40.20** still pre-release (**rc1**; hold). Kong AI GW **2.3.3**
+nginx CVE patch only; Cedar / Token Vault remain demand-triggered.
 
-**Inward theme: FinOps silence + batch image wire + Dec-1 cliffs.**
-Pre-auth spend noise vs LiteLLM LTS/GA patch; batch image result shapes
-after images + `/results` already ship; Gemini 4 Carbon/Argon list-rate
-cliff is **today** (`effective_to: 2026-12-01`). Sol gpt-5.6 promo →
-baseline already **Shipped** (end 2026-11-30).
+**Inward theme: drain + compare freshness.** Linked-billing / BYOK / wrong-door
+Responses honesty just landed; next valuable deltas (LTS 1.108.22 compare,
+1.112.0 compare floor, OR batch-image `id` / `tee` / modality discovery) wait
+behind the backlog cap. Pre-auth spend silence and Carbon cliff pins remain
+open from the 12-01 filing band.
 
 ---
 
@@ -43,6 +48,10 @@ baseline already **Shipped** (end 2026-11-30).
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
+| 533 | Compare LTS floor → 1.108.22; note 1.112.0 GA + 1.113-rc.1 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
+| 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | Watch (cap) |
+| 535 | Honor `provider.tee` on marketplace / OpenRouter legs | 3 | 2 | OpenRouter ProviderPreferences | Local TEE preference without cloud OR console | Watch (cap) |
+| 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) | 3 | 2 | OpenRouter 12-01 discovery | Local catalog honesty for ASR/rerank clients | Watch (cap) |
 | 528 | Skip usage/spend rows for pre-authentication refusals | 4 | 2 | LiteLLM 1.111.1 / 1.108.21 | On-box ledger matches invoice without \$0 auth noise | Filed [#2563](https://github.com/naveenreddyalka/daari/issues/2563) |
 | 529 | Preserve `BatchImageGeneration*` on batch create + `/results` | 3 | 2 | OpenRouter Batches 11-30 | Overnight image jobs without hosted batch plane | Filed [#2564](https://github.com/naveenreddyalka/daari/issues/2564) |
 | 530 | Compare LTS floor → 1.108.21; note 1.111.1 spend silence | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Filed [#2565](https://github.com/naveenreddyalka/daari/issues/2565) |
@@ -53,9 +62,10 @@ baseline already **Shipped** (end 2026-11-30).
 | 513–517 | TRUSTED_CUSTOM_HOSTS; app groups; `creator_user_id`; LTS 1.108.20; Ollama 0.40.19 GA | 2–4 | 1–2 | Portkey / LiteLLM / OR / Ollama | SSRF + CM + compare floors | Open [#2529](https://github.com/naveenreddyalka/daari/issues/2529)–[#2533](https://github.com/naveenreddyalka/daari/issues/2533) |
 | 508–512 | BYOK `is_exclusive`; per-key headers; OAuth `extra_token_params`; provisional; `compaction_trigger` | 3–4 | 1–2 | OR / LiteLLM / Portkey | Tenancy + IdP + Codex wire | Open [#2510](https://github.com/naveenreddyalka/daari/issues/2510)–[#2514](https://github.com/naveenreddyalka/daari/issues/2514) |
 | 505–507 | Speech `output_delivery`; batches `/results`; evening fence | 2–3 | 2 | OpenRouter TTS/Batches | Local FileStore + hermetic pins | Open [#2470](https://github.com/naveenreddyalka/daari/issues/2470)–[#2472](https://github.com/naveenreddyalka/daari/issues/2472) |
-| 499–502 | Tenant-BYOK breaker; `context_management`; compare 1.111.0; overnight fence | 2–4 | 1–2 | LiteLLM / OpenRouter | Credential blast radius + wire-shape | Open [#2463](https://github.com/naveenreddyalka/daari/issues/2463)–[#2466](https://github.com/naveenreddyalka/daari/issues/2466) |
+| 499–502 | Tenant-BYOK breaker; `context_management`; compare 1.111.0; overnight fence | 2–4 | 1–2 | LiteLLM / OpenRouter | Credential blast radius + wire-shape | Open / **Shipped** breaker |
 | 494–498 | Healthcare; PHI/BAA; `configuration_update`; chat-latest; night fence | 2–4 | 1–2 | OpenAI | Clinical pins + Responses honesty | Open [#2453](https://github.com/naveenreddyalka/daari/issues/2453)–[#2457](https://github.com/naveenreddyalka/daari/issues/2457) |
 | 474–493 | Data-policy; TTS duration; deadlines; Opus/EFS; Neon; fences | 2–4 | 1–2 | OR / LiteLLM / Anthropic | Policy + FinOps | Open bands; many Shipped |
+| — | Anthropic linked billing + `code_execution` refuse; Extractions BYOK; chat/Messages `previous_response_id` refuse; speech `input_references`; flex gate; facade tools; tool-fee Grafana | 3–4 | 1–2 | Anthropic / LiteLLM / OR | Local FinOps + wrong-door honesty | **Shipped** (12-01→12-02) |
 | 62–67 | Inventory; guardrail profiles; web-ui pagination; nested usage | 4–5 | 2–3 | OR / LiteLLM / Portkey | Ledger meters; console | **Shipped** |
 | 6 | Hot-reload `config.yaml` | 3 | 2 | LiteLLM config ownership | **Shipped** | Shipped |
 | 19 | Config ownership for `routing.compact_to_fit.*` | 3 | 2 | LiteLLM config ownership | Shipped | Shipped |
@@ -70,16 +80,21 @@ baseline already **Shipped** (end 2026-11-30).
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (do not file yet): **1.112 / 1.113-dev.2** remainder (control
-plane, gpt-live-1 WebRTC, priority queues, Lens agent spans, FIPS 140-3,
-Redis-shared cooldowns, Meta Muse / Live Avatar, **FOCUS 1.5**
-`ServiceProviderName`, Rust forwarding-policy — hold GA); full OpenRouter
-alignment plugin (enforce/audit); `SpeechOutputModality.languages` until
-speech-model discovery lands; Ollama **0.40.20** until GA; Astra/Sol for
-Law + Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
-SCIM / Web IQ — demand-triggered.
+Watch rows (do not file yet — backlog ≥20): **533–536** above; LiteLLM
+**1.113-rc.1** remainder (ITPM/OTPM, LDAP sync, Huawei MaaS, Lens SDK
+callback) until GA; control plane / priority queues / gpt-live WebRTC /
+Redis-shared cooldowns / Meta Muse / Live Avatar / FOCUS 1.5 dashboards /
+Rust forwarding-policy; full OpenRouter alignment plugin; SCIM org-role
+mappings; `SpeechOutputModality.languages` until speech-model discovery;
+Ollama **0.40.20** until GA; Astra/Sol for Law + Rosalind (row 8); Kong
+Cedar / Token Vault / semantic-router / A2A / SCIM / Web IQ —
+demand-triggered.
 
-Verified fine this run — don't re-audit: GPT-Live-1.1 catalog; USD-exhausted
+Verified fine this run — don't re-audit: Anthropic linked billing +
+`code_execution` refuse; Extractions BYOK; chat/Messages
+`previous_response_id` refuse; speech `input_references`; flex
+capability-gate; Ollama facade tool calls; Grafana tool-fee panel;
+tenant-BYOK breaker isolation; GPT-Live-1.1 catalog; USD-exhausted
 discovery doors; Messages catalog Anthropic-cred fence; deferred tool
 schema; Sol promo end-date (gpt-5.6 → baseline 2026-11-30); Ultrafast/Astra
 /Sol catalog; MCP SEP-3415 Events; store:false + chat-leg system→developer
@@ -93,24 +108,32 @@ scope/audience/resource (`extra_token_params` still open).
 
 ## Path to enterprise-grade — next 5 milestones
 
-1. **FinOps ledger honesty** — pre-auth spend silence (528); cancelled
-   Responses billing (526); Carbon/Argon Dec-1 cliff pin (531); Sol
-   baseline already Shipped.
-2. **BYOK triad complete** — `is_required` (523); `is_byok_only` (519);
-   `is_exclusive` (508); tenant-BYOK breaker (499); Extractions BYOK;
-   linked-billing refuses.
+1. **Drain FinOps + BYOK bands** — pre-auth spend silence (528); cancelled
+   Responses billing (526); Carbon/Argon cliff pin (531); BYOK triad
+   (`is_required` / `is_byok_only` / `is_exclusive`); linked billing already
+   Shipped.
+2. **Compare freshness (when cap allows)** — LTS 1.108.22 (533) after 1.108.21
+   (530); promote stable floor to 1.112.0; hold 1.113-rc.1.
 3. **Retention honesty** — Safety Retention openai (518) + google/other
    (524); data-policy floor (474); zero_retention (Shipped); EFS / image ZDR.
-4. **Frontier / batch wire-shape** — batch image results (529);
-   `tool_search_call` (525); `compaction_trigger` (512);
-   `context_management` (500); speech/batches / ChatAnnotation / Seed-TTS.
-5. **Compare freshness + fences** — LTS 1.108.21 (530); hold 1.113-dev.2;
-   Ollama 0.40.19 GA docs; fence 532 + prior waves; then demand-triggered
-   row 8.
+4. **Frontier / batch wire-shape** — batch image schemas (529) + `id` (534);
+   `provider.tee` (535); STT/rerank discovery (536); `tool_search_call`;
+   speech/batches / ChatAnnotation / Seed-TTS.
+5. **Hermetic fences + demand row 8** — fence 532 + prior waves; then DCR /
+   A2A / Realtime / FIPS / BAA only on buyer pull.
 
 ---
 
 ## Changelog
+
+- **2026-12-02 (LiteLLM 1.112.0 GA / LTS 1.108.22 / 1.113-rc.1; OR tee +
+  discovery; backlog cap)** — Outward: LiteLLM 1.112.0 GA (stable floor);
+  LTS 1.108.22; 1.113.0-rc.1 (ITPM/OTPM, LDAP); OpenRouter 12-01
+  BatchImageGenerationResponse.id, provider.tee, STT/rerank discovery, SCIM
+  org-role mappings; Portkey/Ollama/Kong otherwise flat. Inward: linked
+  billing, Extractions BYOK, previous_response_id refuse, input_references,
+  flex gate, facade tools, tool-fee Grafana, tenant-BYOK breaker Shipped.
+  Eligible backlog 106 → filed **zero**; watch 533–536 for next drain.
 
 - **2026-12-01 (LiteLLM 1.108.21 / 1.111.1; OR batch image; Carbon cliff)** —
   Outward: LiteLLM LTS 1.108.21 + GA patch 1.111.1 (pre-auth spend silence);
