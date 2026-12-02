@@ -442,8 +442,6 @@ def test_linked_billing_refusal_response_passes_upstream_body():
 
 @pytest.mark.asyncio
 async def test_customer_paid_refusal_surfaces_verbatim_via_messages(settings):
-    from daari.gateway.internal import InternalResponse
-
     settings.frontier.enabled = True
     settings.frontier.provider = "anthropic"
     application = create_app(settings)
