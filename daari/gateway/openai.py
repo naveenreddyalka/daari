@@ -341,6 +341,8 @@ class BatchCreateRequest(BaseModel):
     metadata: dict[str, Any] | None = None
     # Optional per-job override of alerts.batches_completion_webhook_url (#2069/#2077).
     callback_url: str | None = None
+    # Creating-request linked-billing snapshot; user_profile refused on drain (#2410).
+    billing_policy: Any | None = None
 
 
 async def _execute_batch_chat_body(
@@ -353,6 +355,10 @@ async def _execute_batch_chat_body(
     """Run one batch item through the same router path as /v1/chat/completions."""
     from daari.gateway.batches import BatchGovernance, BatchItemRejected
     from daari.gateway.client_errors import previous_response_id_error_body
+    from daari.router.anthropic_messages import (
+        batch_user_profile_billing_error,
+        normalize_billing_policy,
+    )
 
     body = ChatCompletionRequest.model_validate(body_dict)
     chain_error = previous_response_id_error_body(
@@ -361,6 +367,34 @@ async def _execute_batch_chat_body(
     if chain_error is not None:
         raise BatchItemRejected(chain_error["error"])
     gov = governance if isinstance(governance, BatchGovernance) else None
+
+    # Linked billing is Messages/chat only — batches stay platform-paid (#2410).
+    item_policy: dict[str, Any] | None = None
+    raw_item_policy = getattr(body, "billing_policy", None)
+    if raw_item_policy is not None:
+        try:
+            item_policy = normalize_billing_policy(raw_item_policy)
+        except ValueError as exc:
+            raise BatchItemRejected(
+                {
+                    "type": "invalid_request_error",
+                    "code": "invalid_request_error",
+                    "param": "billing_policy",
+                    "message": str(exc),
+                }
+            ) from exc
+    gov_policy = getattr(gov, "billing_policy", None) if gov else None
+    for policy in (item_policy, gov_policy if isinstance(gov_policy, dict) else None):
+        linked_deny = batch_user_profile_billing_error(policy)
+        if linked_deny is not None:
+            from daari.gateway.request_log import log_gateway_event
+
+            log_gateway_event(
+                "batch.linked_billing_user_profile_refused",
+                {"bill_to": "user_profile"},
+            )
+            raise BatchItemRejected(linked_deny)
+
     body_user = (body.user or "").strip() or None
     meta = RequestMeta(
         tier_cap=gov.tier_cap if gov else None,
@@ -689,6 +723,16 @@ def _governance_from_batch_request(request: Request, body: BatchCreateRequest) -
     kind = getattr(claims, "kind", None) or "master"
     if kind not in {"master", "virtual"}:
         kind = "master"
+    create_policy = None
+    if getattr(body, "billing_policy", None) is not None:
+        from daari.router.anthropic_messages import normalize_billing_policy
+
+        try:
+            create_policy = normalize_billing_policy(body.billing_policy)
+        except ValueError as exc:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return BatchGovernance(
         key_id=getattr(claims, "key_id", None) if claims else None,
         client_id=meta.client_id,
@@ -703,6 +747,7 @@ def _governance_from_batch_request(request: Request, body: BatchCreateRequest) -
         user_agent=meta.user_agent,
         team_id=getattr(meta, "team_id", None),
         cache_scope=getattr(meta, "cache_scope", None) or "global",
+        billing_policy=create_policy,
     )
 
 
