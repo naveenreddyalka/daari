@@ -59,7 +59,7 @@ Every billed row records which credential signed the request and which
 | --- | --- | --- |
 | `credential_source` | `global` \| `team` \| `key` | credential that signed L6 (key binding wins over team, same precedence as the binding itself); empty on non-frontier rows and rows written before the column existed |
 | `frontier_slot_id` | slot id (`openai`, `anthropic-eu`, …) | the `frontier.providers` entry that served; single-provider configs use the provider name |
-| `bill_to` | `platform` \| `user_profile` | who pays the Anthropic leg under linked billing (`billing_policy.bill_to`); customer-paid (`user_profile`) is excluded from org USD budgets and analytics reconcile expected-spend; empty on pre-column rows |
+| `bill_to` | `platform` \| `user_profile` | who pays the Anthropic leg under linked billing (`billing_policy.bill_to`) on Messages/chat only; customer-paid (`user_profile`) is excluded from org USD budgets and analytics reconcile expected-spend; empty on pre-column rows. `/v1/batches` items cannot use `user_profile` (platform-paid only; see [batches](../features/batches.md)). |
 
 The same values surface on `daari_meta.credential_source` /
 `daari_meta.frontier_slot_id` of frontier-served Chat, Responses, and Messages

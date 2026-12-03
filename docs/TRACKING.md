@@ -10288,6 +10288,16 @@ tool fee USD** (`sum by (tool)` of
 `increase(daari_server_tool_cost_usd_total[$__rate_interval])`); metrics guide
 cross-links the panel. Covered by `tests/unit/test_grafana_dashboard.py`.
 
+### Batch drain refuses linked billing user_profile ([#2410](https://github.com/naveenreddyalka/daari/issues/2410))
+
+<!-- tracking:#2410 -->
+**Status:** Done (2026-12-03). Anthropic linked billing does not cover Message
+Batches; daari fail-closes `billing_policy.bill_to=user_profile` on OpenAI
+batch create snapshots and per-item drain with `invalid_request_error` (sibling
+items still run). `bill_to=self` / omitted policies drain normally. Batches
+guide + chargeback note: linked billing is Messages/chat only; batches stay
+platform-paid. Covered by `tests/unit/test_batch_linked_billing.py`.
+
 ### Linked billing refuses customer-paid + billable code_execution ([#2409](https://github.com/naveenreddyalka/daari/issues/2409))
 
 <!-- tracking:#2409 -->

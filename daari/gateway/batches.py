@@ -79,6 +79,8 @@ class BatchGovernance:
     user_agent: str | None = None
     team_id: str | None = None
     cache_scope: str = "global"
+    # Creating-request linked-billing snapshot; user_profile refused on drain (#2410).
+    billing_policy: dict[str, Any] | None = None
 
 
 def batch_visible_to_caller(job: BatchJob, claims: Any | None) -> bool:

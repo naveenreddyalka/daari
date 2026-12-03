@@ -5,6 +5,14 @@ eval/drain jobs can run on idle local tiers. Pair with `/v1/files` for the stock
 SDK flow (`files.create` → `batches.create(input_file_id=…)` → download
 `output_file_id`).
 
+## Linked billing
+
+Anthropic linked billing (`billing_policy.bill_to=user_profile`) applies to
+`/v1/messages` and chat completions only. Message Batches / OpenAI-compatible
+batch drain items stay **platform-paid**: an item (or creating-request snapshot)
+with `bill_to=user_profile` fails closed as `invalid_request_error` (sibling
+items still run). Use `bill_to=self` or omit `billing_policy` on batch work.
+
 ## Durability
 
 Jobs, items, and results persist to SQLite at `batches.path` (default

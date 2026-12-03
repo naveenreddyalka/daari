@@ -81,6 +81,32 @@ def bill_to_for_policy(policy: dict[str, Any] | None) -> str:
     return "platform"
 
 
+BATCH_USER_PROFILE_BILLING_DETAIL = (
+    "Anthropic linked billing (billing_policy.bill_to=user_profile) is not "
+    "supported on Message Batches / OpenAI-compatible batch drain items; "
+    "batches stay platform-paid (bill_to=self or omit billing_policy). "
+    "Use /v1/messages or /v1/chat/completions for customer-paid linked billing."
+)
+
+
+def batch_user_profile_billing_error(
+    billing_policy: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Structured item error when a batch item asks for customer-paid billing (#2410).
+
+    Anthropic does not cover Message Batches under linked billing; daari
+    fail-closes the same shape so a drain never silently invoices the platform.
+    """
+    if bill_to_for_policy(billing_policy) != "user_profile":
+        return None
+    return {
+        "type": "invalid_request_error",
+        "code": "invalid_request_error",
+        "param": "billing_policy",
+        "message": BATCH_USER_PROFILE_BILLING_DETAIL,
+    }
+
+
 def _tool_looks_like_code_execution(tool: Any) -> bool:
     """True when a tool dict declares Anthropic/OpenAI code-execution shapes (#2409)."""
     if not isinstance(tool, dict):
