@@ -1196,6 +1196,7 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             body: ResponsesRequest,
             request: Request,
             x_daari_no_cache: str | None = Header(default=None, alias="X-Daari-No-Cache"),
+            cache_control: str | None = Header(default=None, alias="Cache-Control"),
             x_daari_tier_override: str | None = Header(default=None, alias="X-Daari-Tier-Override"),
             x_daari_tier_cap: str | None = Header(default=None, alias="X-Daari-Tier-Cap"),
             x_daari_no_frontier: str | None = Header(default=None, alias="X-Daari-No-Frontier"),
@@ -1378,10 +1379,12 @@ class ResponsesGatewayAdapter(GatewayAdapter):
                 messages = prior_messages + messages
             if not messages:
                 raise HTTPException(status_code=400, detail="input produced no messages")
+            from daari.gateway.cache_control import apply_cache_control_headers
+
             meta = _governed_responses_meta(
                 request,
                 ctx,
-                no_cache=x_daari_no_cache == "true",
+                no_cache=False,
                 tier_override=x_daari_tier_override,
                 tier_cap=x_daari_tier_cap,
                 latency_budget_ms=latency_budget_ms,
@@ -1389,6 +1392,9 @@ class ResponsesGatewayAdapter(GatewayAdapter):
                 client_id=x_daari_client_id,
                 no_frontier=x_daari_no_frontier == "true",
                 user=body.user,
+            )
+            apply_cache_control_headers(
+                meta, cache_control=cache_control, x_daari_no_cache=x_daari_no_cache
             )
             if getattr(meta, "zero_retention", False):
                 body = body.model_copy(update={"store": False})

@@ -78,6 +78,11 @@ class Message(BaseModel):
 
 class RequestMeta(BaseModel):
     no_cache: bool = False
+    # RFC 9111 Cache-Control on the request (#2419). no-cache skips reads but
+    # still allows puts; no-store skips both. X-Daari-No-Cache sets no_cache
+    # (full bypass) for back-compat.
+    cache_control_no_cache: bool = False
+    cache_control_no_store: bool = False
     tier_override: str | None = None
     tier_cap: str | None = None
     # Max acceptable local-model latency in ms (X-Daari-Latency-Budget).
@@ -167,6 +172,22 @@ class RequestMeta(BaseModel):
     # Background Responses ``completion_window`` (``2h`` / ``8h``) for ledger (#2377).
     completion_window: str | None = None
 
+    @property
+    def skip_cache_read(self) -> bool:
+        return bool(
+            self.no_cache or self.cache_control_no_cache or self.cache_control_no_store
+        )
+
+    @property
+    def skip_cache_put(self) -> bool:
+        return bool(self.no_cache or self.cache_control_no_store)
+
+    @property
+    def cache_bypass(self) -> str | None:
+        if self.skip_cache_read or self.skip_cache_put:
+            return "bypass"
+        return None
+
 
 class InternalRequest(BaseModel):
     messages: list[Message]
@@ -195,6 +216,9 @@ class DaariMeta(BaseModel):
     # An L1 near-miss was injected as a draft to steer generation (#21);
     # surfaced as `x-daari-cache: draft` (#278).
     draft: bool = False
+    # Request opted out of cache via Cache-Control / X-Daari-No-Cache (#2419).
+    # Surfaced as `x-daari-cache: bypass`.
+    cache_bypass: str | None = None
     executor: str
     provider_id: str | None = None
     # L6 slot region label when a frontier provider served the request (#466).
