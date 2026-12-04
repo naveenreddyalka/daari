@@ -10288,6 +10288,17 @@ tool fee USD** (`sum by (tool)` of
 `increase(daari_server_tool_cost_usd_total[$__rate_interval])`); metrics guide
 cross-links the panel. Covered by `tests/unit/test_grafana_dashboard.py`.
 
+### Operator data-policy floor for marketplace legs ([#2418](https://github.com/naveenreddyalka/daari/issues/2418))
+
+<!-- tracking:#2418 -->
+**Status:** Done (2026-12-04). `frontier.providers[].provider_floor` optionally
+sets `zdr`, `data_collection: deny`, `only`, and `ignore` on every OpenRouter
+leg for that slot. Client prefs may tighten but never weaken (intersect `only`,
+union `ignore`); floor `zdr: true` reuses fail-closed `ZdrUnavailable` when no
+slot declares zdr. Merged prefs land in the OpenRouter payload and
+`daari_meta.provider_prefs`. `daari doctor` tips when an OpenRouter slot has no
+floor. Covered by `tests/unit/test_provider_floor.py`.
+
 ### Batch drain refuses linked billing user_profile ([#2410](https://github.com/naveenreddyalka/daari/issues/2410))
 
 <!-- tracking:#2410 -->

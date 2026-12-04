@@ -183,6 +183,9 @@ def run_doctor(
     zdr_retention_tip = _check_zdr_retention_required(cfg)
     if zdr_retention_tip is not None:
         results.append(zdr_retention_tip)
+    provider_floor_tip = _check_provider_floor(cfg)
+    if provider_floor_tip is not None:
+        results.append(provider_floor_tip)
     results.append(_check_l1_diversity(cfg))
     results.append(_check_org(cfg))
     results.append(_check_org_cache(cfg, httpx_client))
@@ -3011,6 +3014,35 @@ def _check_zdr_retention_required(settings: Settings) -> CheckResult | None:
             f"L6 slot(s) declare zdr but model requires Anthropic 30-day retention "
             f"({named}); provider.zdr requests will 400 unless listed in "
             "models.retention_authorized"
+        ),
+    )
+
+
+def _check_provider_floor(settings: Settings) -> CheckResult | None:
+    """Tip when an OpenRouter marketplace slot has no operator data-policy floor (#2418)."""
+    from daari.gateway.provider_prefs import configured_frontier_slots, is_openrouter_base
+
+    missing: list[str] = []
+    for slot in configured_frontier_slots(settings):
+        base = str(getattr(slot, "base_url", "") or "")
+        sid = (getattr(slot, "id", "") or "").strip() or "frontier"
+        if not (sid.lower() == "openrouter" or is_openrouter_base(base)):
+            continue
+        floor = getattr(slot, "provider_floor", None)
+        if floor is not None and getattr(floor, "is_set", lambda: False)():
+            continue
+        missing.append(sid)
+    if not missing:
+        return None
+    named = ", ".join(missing)
+    return CheckResult(
+        name="provider_floor",
+        ok=False,
+        optional=True,
+        detail=(
+            f"OpenRouter slot(s) have no provider_floor ({named}) — marketplace "
+            "default data policy applies; set frontier.providers[].provider_floor "
+            "(zdr / data_collection / only / ignore) to enforce an operator floor"
         ),
     )
 

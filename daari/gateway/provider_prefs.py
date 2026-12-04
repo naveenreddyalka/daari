@@ -67,6 +67,69 @@ def as_openrouter_payload(prefs: ProviderPreferences) -> dict[str, Any]:
     )
 
 
+def merge_provider_floor(
+    client: ProviderPreferences | None,
+    floor: Any,
+) -> ProviderPreferences | None:
+    """Merge operator ``provider_floor`` under client prefs (#2418).
+
+    Floor is a baseline: client may tighten (``zdr: true``, narrower ``only``,
+    extra ``ignore``) but cannot weaken (``zdr: false`` / ``data_collection:
+    allow`` lose to the floor; ``only`` intersects).
+    """
+    if floor is None or not getattr(floor, "is_set", lambda: False)():
+        return client
+
+    floor_zdr = bool(getattr(floor, "zdr", None) is True)
+    floor_dc = getattr(floor, "data_collection", None)
+    floor_only = list(getattr(floor, "only", None) or []) or None
+    floor_ignore = list(getattr(floor, "ignore", None) or []) or None
+
+    if client is None:
+        return ProviderPreferences(
+            zdr=floor_zdr,
+            data_collection=floor_dc if floor_dc in ("allow", "deny") else None,
+            only=floor_only,
+            ignore=floor_ignore,
+        )
+
+    zdr = True if floor_zdr else bool(client.zdr)
+    if floor_dc == "deny":
+        data_collection: Literal["allow", "deny"] | None = "deny"
+    else:
+        data_collection = client.data_collection
+
+    only: list[str] | None
+    if floor_only is not None and client.only is not None:
+        floor_set = set(floor_only)
+        only = [item for item in client.only if item in floor_set]
+    elif floor_only is not None:
+        only = list(floor_only)
+    else:
+        only = list(client.only) if client.only is not None else None
+
+    ignore: list[str] | None
+    if floor_ignore is not None or client.ignore is not None:
+        seen: set[str] = set()
+        merged_ignore: list[str] = []
+        for item in list(floor_ignore or []) + list(client.ignore or []):
+            if item not in seen:
+                seen.add(item)
+                merged_ignore.append(item)
+        ignore = merged_ignore or None
+    else:
+        ignore = None
+
+    return client.model_copy(
+        update={
+            "zdr": zdr,
+            "data_collection": data_collection,
+            "only": only,
+            "ignore": ignore,
+        }
+    )
+
+
 def is_openrouter_base(url: str) -> bool:
     return "openrouter.ai" in (url or "").lower()
 

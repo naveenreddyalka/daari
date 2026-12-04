@@ -707,6 +707,30 @@ class CacheSettings(RuntimeSettings):
     )
 
 
+class ProviderFloorConfig(BaseModel):
+    """Operator data-policy floor for an OpenRouter marketplace slot (#2418).
+
+    Merged into every OpenRouter-bound leg for this slot. Client prefs may
+    tighten but never weaken (zdr false / data_collection allow lose to floor;
+    ``only`` intersects; ``ignore`` unions).
+    """
+
+    zdr: bool | None = None
+    data_collection: Literal["deny"] | None = None
+    only: list[str] | None = None
+    ignore: list[str] | None = None
+
+    def is_set(self) -> bool:
+        return any(
+            (
+                self.zdr is True,
+                self.data_collection is not None,
+                bool(self.only),
+                bool(self.ignore),
+            )
+        )
+
+
 class FrontierProviderConfig(BaseModel):
     """One L6 provider in the fallback chain (issue #109)."""
 
@@ -724,6 +748,8 @@ class FrontierProviderConfig(BaseModel):
     # Free-form residency label (e.g. us, eu). Matched against virtual-key /
     # team region_pin when selecting L6 slots (#466).
     region: str = ""
+    # Operator marketplace data-policy floor (#2418). Applies on OpenRouter legs.
+    provider_floor: ProviderFloorConfig | None = None
     # Per-provider upstream policy (#712). Unset fields inherit
     # `upstream.frontier_timeout_seconds` / `upstream.retry`.
     timeout_s: float | None = Field(
@@ -869,7 +895,10 @@ class FrontierSettings(RuntimeSettings):
         description=(
             "Ordered L6 failover chain. Optional per-entry `timeout_s`, "
             "`retry_attempts`, and `retry_backoff_s` fall back to "
-            "`upstream.frontier_timeout_seconds` / `upstream.retry` when unset."
+            "`upstream.frontier_timeout_seconds` / `upstream.retry` when unset. "
+            "Optional `provider_floor` (`zdr`, `data_collection: deny`, `only`, "
+            "`ignore`) enforces an operator data-policy floor on every "
+            "OpenRouter leg for that slot (#2418)."
         ),
     )
     # Operator overrides merged over the builtin gpt-6-astra table (#1173).
