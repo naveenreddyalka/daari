@@ -10297,6 +10297,19 @@ RFC 9111 `Cache-Control: no-cache` (skip reads, allow puts) and `no-store`
 `x-daari-cache: bypass` reports the opt-out. Covered by
 `tests/unit/test_cache_control.py`.
 
+### Bill frontier TTS from returned audio duration ([#2421](https://github.com/naveenreddyalka/daari/issues/2421))
+
+<!-- tracking:#2421 -->
+**Status:** Done (2026-12-04). `/v1/audio/speech` no longer books
+`output_tokens = audio_bytes // 4`. Frontier TTS (OpenAI / OpenRouter
+`tts.base_url`) derives duration from the returned payload — wav/pcm from
+header or fixed PCM rate; mp3/opus/aac/flac via bitrate/container estimates —
+and bills token-priced models (`gpt-4o-mini-tts`) at 20 audio tokens/s with
+catalog rates; `tts-1` / `tts-1-hd` keep per-character billing. Local TTS stays
+$0 while still recording duration-derived tokens. Streaming settles spend from
+collected bytes at end-of-stream. Covered by
+`tests/unit/test_speech_billing.py`.
+
 ### Operator data-policy floor for marketplace legs ([#2418](https://github.com/naveenreddyalka/daari/issues/2418))
 
 <!-- tracking:#2418 -->
