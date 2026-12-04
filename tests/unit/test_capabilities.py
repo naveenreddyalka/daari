@@ -108,6 +108,7 @@ def test_known_frontier_models_declare_provider_capabilities():
         "gemini-4-carbon",
         "gemini-4-argon",
         "gemini-4-hydrogen",
+        "gemini-4-neon",
     }
     for model in expected:
         caps = known_model_capabilities(model)
@@ -118,13 +119,15 @@ def test_known_frontier_models_declare_provider_capabilities():
     assert "long_context" in bedrock
     assert "tools" in known_model_capabilities("anthropic.claude-fable-5-2")
     assert "long_context" in known_model_capabilities("claude-mythos-5-2-20261109")
-    # Gemini 4 Carbon/Argon: native audio/video/PDF input on the model card.
+    # Gemini 4 Carbon/Argon/Hydrogen/Neon: native audio/video/PDF input.
     for gemini4 in (
         "gemini-4-carbon",
         "gemini-4-argon",
         "gemini-4-hydrogen",
+        "gemini-4-neon",
         "models/gemini-4-carbon",
         "models/gemini-4-hydrogen",
+        "models/gemini-4-neon",
     ):
         assert "audio" in known_model_capabilities(gemini4), gemini4
 

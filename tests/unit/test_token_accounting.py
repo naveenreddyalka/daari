@@ -273,6 +273,7 @@ def test_resolve_price_covers_september_2026_frontier_lineup():
         "gemini-4-carbon": (4.0, 20.0, 0.20),
         "gemini-4-argon": (4.0, 20.0, 0.20),
         "gemini-4-hydrogen": (1.50, 7.50, 0.075),
+        "gemini-4-neon": (3.00, 15.00, 0.15),
     }
     for model, (inp, out, cached) in expected.items():
         price = resolve_price(
@@ -356,9 +357,11 @@ def test_doctor_does_not_warn_for_priced_september_2026_models():
         "gemini-4-carbon",
         "gemini-4-argon",
         "gemini-4-hydrogen",
+        "gemini-4-neon",
         "models/gemini-4-carbon",
         "models/gemini-4-argon",
         "models/gemini-4-hydrogen",
+        "models/gemini-4-neon",
         "claude-fable-5-1-20260901",
         "anthropic.claude-fable-5-1",
         "anthropic.claude-fable-5-2",

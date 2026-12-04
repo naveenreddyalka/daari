@@ -1017,7 +1017,7 @@ class SignalOverrideRule(BaseModel):
         description=(
             "When set, pin reasoning_effort only if the client omitted it "
             "(#2162). Accepted: minimal|low|medium|high|xhigh. "
-            "xhigh is forwarded on Gemini 4 Hydrogen and omitted on local think."
+            "xhigh is forwarded on Gemini 4 Hydrogen/Neon and omitted on local think."
         ),
     )
 
@@ -2159,6 +2159,15 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "input_per_1m": 1.50,
         "output_per_1m": 7.50,
         "cached_input_per_1m": 0.075,
+    },
+    # Gemini 4 Neon: flat $3 / $15 across the 1M window, implicit cache read
+    # $0.15. Batch/Flex/Priority use shared service_tier multipliers.
+    # Thinking levels low/medium/high (default)/xhigh; xhigh forwarded (#2426).
+    # https://aistudio.google.com/docs/pricing
+    "gemini-4-neon": {
+        "input_per_1m": 3.00,
+        "output_per_1m": 15.00,
+        "cached_input_per_1m": 0.15,
     },
     # xAI Grok 4.7 (LiteLLM 1.105 RC day-one, 2026-10-04): lab $2/$6,
     # cache read $0.50. OpenRouter list is ~$1.6/$4.8 — we ship the lab bar.
