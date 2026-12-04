@@ -17,6 +17,7 @@ from typing import Any
 from daari.gateway.internal import InternalRequest, InternalResponse
 from daari.gateway.provider_prefs import (
     filter_slots_for_region,
+    merge_provider_floor,
     normalize_region,
     require_region_slot,
     require_zdr_retention_ok,
@@ -71,6 +72,30 @@ def _slots_for_request(request: InternalRequest, slots: list[ProviderSlot]) -> l
     return matched
 
 
+def _request_with_slot_floor(
+    request: InternalRequest, slot: ProviderSlot
+) -> InternalRequest:
+    """Apply this slot's operator provider_floor onto the request (#2418)."""
+    floor = getattr(slot, "provider_floor", None)
+    if floor is None or not getattr(floor, "is_set", lambda: False)():
+        return request
+    merged = merge_provider_floor(request.provider, floor)
+    if merged is request.provider:
+        return request
+    return request.model_copy(update={"provider": merged})
+
+
+def _prefs_with_floors(request: InternalRequest, slots: list[ProviderSlot]) -> Any:
+    """Merge floors from candidate slots for the ZDR gate (#2418)."""
+    prefs = request.provider
+    for slot in slots:
+        floor = getattr(slot, "provider_floor", None)
+        if floor is None or not getattr(floor, "is_set", lambda: False)():
+            continue
+        prefs = merge_provider_floor(prefs, floor)
+    return prefs
+
+
 def _key_for_slot(slot: ProviderSlot, request: InternalRequest) -> str | None:
     """Resolve per-attempt key; team/key BYOK overrides slot rotation (#2216)."""
     bound = getattr(request.meta, "frontier_api_key", None)
@@ -118,6 +143,7 @@ class ProviderSlot:
     weight: float = 1.0
     zdr: bool = False
     region: str = ""
+    provider_floor: Any = None
     breaker: CircuitBreaker = field(default_factory=CircuitBreaker)
     _key_cycle: Any = field(default=None, repr=False)
 
@@ -241,12 +267,18 @@ class FrontierPool:
         if not self.slots:
             raise RuntimeError("no frontier providers configured")
 
-        require_zdr_slot(request.provider, self.slots)
+        gated_prefs = _prefs_with_floors(request, self.slots)
+        require_zdr_slot(gated_prefs, self.slots)
         slots = list(self.slots)
-        if request.provider is not None and request.provider.zdr:
+        if gated_prefs is not None and gated_prefs.zdr:
             slots = [slot for slot in slots if slot.zdr]
+        gate_request = (
+            request.model_copy(update={"provider": gated_prefs})
+            if gated_prefs is not request.provider
+            else request
+        )
         slots = _slots_for_zdr_retention(
-            request, slots, authorized=self.retention_authorized
+            gate_request, slots, authorized=self.retention_authorized
         )
         region_pin = getattr(request.meta, "region_pin", None)
         require_region_slot(region_pin, slots)
@@ -311,6 +343,7 @@ class FrontierPool:
             regional_base = openrouter_base_for_region(region_pin, original_base)
             if regional_base != original_base:
                 slot.executor.base_url = regional_base
+            attempt = _request_with_slot_floor(request, slot)
             add_step(
                 "frontier_try",
                 provider=slot.id,
@@ -323,7 +356,7 @@ class FrontierPool:
 
                 guard_upstream("L6")
                 response = await slot.executor.execute(
-                    request,
+                    attempt,
                     escalated_from=escalated_from,
                     local_confidence=local_confidence,
                 )
@@ -422,12 +455,18 @@ class FrontierPool:
         if not self.slots:
             raise RuntimeError("no frontier providers configured")
 
-        require_zdr_slot(request.provider, self.slots)
+        gated_prefs = _prefs_with_floors(request, self.slots)
+        require_zdr_slot(gated_prefs, self.slots)
         slots = list(self.slots)
-        if request.provider is not None and request.provider.zdr:
+        if gated_prefs is not None and gated_prefs.zdr:
             slots = [slot for slot in slots if slot.zdr]
+        gate_request = (
+            request.model_copy(update={"provider": gated_prefs})
+            if gated_prefs is not request.provider
+            else request
+        )
         slots = _slots_for_zdr_retention(
-            request, slots, authorized=self.retention_authorized
+            gate_request, slots, authorized=self.retention_authorized
         )
         region_pin = getattr(request.meta, "region_pin", None)
         require_region_slot(region_pin, slots)
@@ -458,10 +497,11 @@ class FrontierPool:
             tenant_credential_sent = _tenant_credential_sent(request)
             slot.executor.api_key = key
             self._note_binding(slot, request)
+            attempt = _request_with_slot_floor(request, slot)
             try:
                 self._last_executor = slot.executor
                 async for event in slot.executor.stream(
-                    request,
+                    attempt,
                     escalated_from=escalated_from,
                     local_confidence=local_confidence,
                 ):
@@ -594,6 +634,7 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
                 weight=max(0.0, float(entry.weight)),
                 zdr=bool(getattr(entry, "zdr", False)),
                 region=str(getattr(entry, "region", "") or ""),
+                provider_floor=getattr(entry, "provider_floor", None),
                 breaker=CircuitBreaker(
                     failure_threshold=max(1, int(entry.failure_threshold)),
                     cooldown_seconds=max(1.0, float(entry.cooldown_seconds)),
