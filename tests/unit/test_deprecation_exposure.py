@@ -113,9 +113,13 @@ def test_exposure_from_seeded_spend_ledger_splits_key_and_team(tmp_path):
 
 
 def test_usage_ledger_client_counts_feed_exposure(tmp_path):
+    from datetime import datetime, timezone
+
+    # model_client_counts(days=7) cuts off relative to today — pin a day inside the window.
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     usage = UsageLedger(tmp_path / "usage.sqlite")
-    usage.record(tier="L6", model="gpt-4o-mini", client_id="alice", day="2026-11-27")
-    usage.record(tier="L6", model="gpt-4o-mini", client_id="alice", day="2026-11-27")
+    usage.record(tier="L6", model="gpt-4o-mini", client_id="alice", day=day)
+    usage.record(tier="L6", model="gpt-4o-mini", client_id="alice", day=day)
     rows = usage.model_client_counts(days=7)
     exposure = build_deprecation_exposure(rows, merged_model_lifecycle(Settings()))
     match = next(row for row in exposure if row["model"] == "gpt-4o-mini")
