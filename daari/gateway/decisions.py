@@ -823,8 +823,29 @@ def _prompt_chars(state: str, questions: list[DecisionQuestion]) -> int:
 
 
 def _no_cache_requested(request: Request) -> bool:
+    """True when decisions must skip the L0 read (#2419).
+
+    ``X-Daari-No-Cache`` and Cache-Control ``no-cache`` / ``no-store`` all skip
+    reads. Puts still respect ``no-store`` / legacy full bypass via
+    :func:`_no_store_requested`.
+    """
     raw = str(request.headers.get("x-daari-no-cache") or "").strip().lower()
-    return raw in {"true", "1", "yes"}
+    if raw in {"true", "1", "yes"}:
+        return True
+    from daari.gateway.cache_control import parse_cache_control
+
+    no_cache, no_store = parse_cache_control(request.headers.get("cache-control"))
+    return no_cache or no_store
+
+
+def _no_store_requested(request: Request) -> bool:
+    raw = str(request.headers.get("x-daari-no-cache") or "").strip().lower()
+    if raw in {"true", "1", "yes"}:
+        return True
+    from daari.gateway.cache_control import parse_cache_control
+
+    _, no_store = parse_cache_control(request.headers.get("cache-control"))
+    return no_store
 
 
 def _decisions_cache_enabled(settings: Any) -> bool:
@@ -903,7 +924,7 @@ def _store_decisions_cache(
     body: DecisionsRequest,
     payload: dict[str, Any],
 ) -> None:
-    if not _decisions_cache_enabled(getattr(ctx, "settings", None)) or _no_cache_requested(
+    if not _decisions_cache_enabled(getattr(ctx, "settings", None)) or _no_store_requested(
         request
     ):
         return

@@ -376,6 +376,7 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             body: AnthropicRequest,
             request: Request,
             x_daari_no_cache: str | None = Header(default=None, alias="X-Daari-No-Cache"),
+            cache_control: str | None = Header(default=None, alias="Cache-Control"),
             x_daari_tier_override: str | None = Header(default=None, alias="X-Daari-Tier-Override"),
             x_daari_tier_cap: str | None = Header(default=None, alias="X-Daari-Tier-Cap"),
             x_daari_no_frontier: str | None = Header(default=None, alias="X-Daari-No-Frontier"),
@@ -508,8 +509,9 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                     },
                 )
 
+            from daari.gateway.cache_control import apply_cache_control_headers
+
             meta = RequestMeta(
-                no_cache=x_daari_no_cache == "true",
                 tier_override=x_daari_tier_override,
                 tier_cap=x_daari_tier_cap,
                 deadline_ms=parse_deadline_ms(x_daari_deadline_ms),
@@ -534,6 +536,9 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                         getattr(ctx.settings.routing, "baggage_to_tags", False)
                     ),
                 ),
+            )
+            apply_cache_control_headers(
+                meta, cache_control=cache_control, x_daari_no_cache=x_daari_no_cache
             )
             # Customer-paid + billable code_execution is refused on-box (#2409).
             from daari.router.anthropic_messages import reject_customer_paid_code_execution

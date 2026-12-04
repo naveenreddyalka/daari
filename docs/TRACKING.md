@@ -10288,6 +10288,15 @@ tool fee USD** (`sum by (tool)` of
 `increase(daari_server_tool_cost_usd_total[$__rate_interval])`); metrics guide
 cross-links the panel. Covered by `tests/unit/test_grafana_dashboard.py`.
 
+### Honor Cache-Control no-cache / no-store ([#2419](https://github.com/naveenreddyalka/daari/issues/2419))
+
+<!-- tracking:#2419 -->
+**Status:** Done (2026-12-04). Chat, Responses, Messages, and decisions honor
+RFC 9111 `Cache-Control: no-cache` (skip reads, allow puts) and `no-store`
+(skip reads and puts); `X-Daari-No-Cache: true` remains a full bypass.
+`x-daari-cache: bypass` reports the opt-out. Covered by
+`tests/unit/test_cache_control.py`.
+
 ### Operator data-policy floor for marketplace legs ([#2418](https://github.com/naveenreddyalka/daari/issues/2418))
 
 <!-- tracking:#2418 -->

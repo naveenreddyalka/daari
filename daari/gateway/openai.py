@@ -1106,6 +1106,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             body: ChatCompletionRequest,
             request: Request,
             x_daari_no_cache: str | None = Header(default=None, alias="X-Daari-No-Cache"),
+            cache_control: str | None = Header(default=None, alias="Cache-Control"),
             x_daari_tier_override: str | None = Header(default=None, alias="X-Daari-Tier-Override"),
             x_daari_tier_cap: str | None = Header(default=None, alias="X-Daari-Tier-Cap"),
             x_daari_no_frontier: str | None = Header(default=None, alias="X-Daari-No-Frontier"),
@@ -1188,8 +1189,9 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             from daari.router.signals import parse_request_tags
 
             baggage_to_tags = bool(getattr(ctx.settings.routing, "baggage_to_tags", False))
+            from daari.gateway.cache_control import apply_cache_control_headers
+
             meta = RequestMeta(
-                no_cache=x_daari_no_cache == "true",
                 tier_override=x_daari_tier_override,
                 tier_cap=x_daari_tier_cap,
                 latency_budget_ms=latency_budget_ms,
@@ -1210,6 +1212,9 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     baggage=baggage,
                     baggage_to_tags=baggage_to_tags,
                 ),
+            )
+            apply_cache_control_headers(
+                meta, cache_control=cache_control, x_daari_no_cache=x_daari_no_cache
             )
             # Linked billing on Anthropic L6 chat escalations (#2403).
             if getattr(body, "billing_policy", None) is not None:

@@ -262,8 +262,20 @@ def _cacheable_turn(response: InternalResponse) -> bool:
 
 
 def _skip_prompt_cache_put(request: InternalRequest) -> bool:
-    """Zero-retention tenants must not write prompt bytes into on-box caches (#2347)."""
-    return bool(getattr(getattr(request, "meta", None), "zero_retention", False))
+    """Zero-retention / Cache-Control no-store / X-Daari-No-Cache skip puts (#2347, #2419)."""
+    meta = getattr(request, "meta", None)
+    if meta is None:
+        return False
+    if bool(getattr(meta, "zero_retention", False)):
+        return True
+    return bool(getattr(meta, "skip_cache_put", False))
+
+
+def _stamp_cache_bypass(request: InternalRequest, response: InternalResponse) -> InternalResponse:
+    bypass = getattr(getattr(request, "meta", None), "cache_bypass", None)
+    if bypass:
+        response.daari_meta.cache_bypass = bypass
+    return response
 
 
 class OllamaRequestError(RuntimeError):
@@ -2241,7 +2253,7 @@ class Router:
         agent_turn = bool(request.tools) or request.has_tool_calls_in_history
         dev_match = match_dev_command(last_user)
 
-        if not request.meta.no_cache and not cache_skip:
+        if not request.meta.skip_cache_read and not cache_skip:
             try:
                 cached = self.cache.get(request, max_age=cache_max_age)
             except Exception:
@@ -2274,7 +2286,7 @@ class Router:
         # are already in the cache key). Skip CCS / L1 / Lt — those are Ask
         # paths and must not serve a near-match over a different tool result.
         if agent_turn:
-            if not request.meta.no_cache and not cache_skip:
+            if not request.meta.skip_cache_read and not cache_skip:
                 prefix_hit = await self._agent_prefix_l1(request, profile, started, cache_max_age)
                 if prefix_hit is not None:
                     return prefix_hit
@@ -2292,7 +2304,7 @@ class Router:
 
         draft_response: InternalResponse | None = None
         draft_similarity = 0.0
-        if not request.meta.no_cache and not cache_skip:
+        if not request.meta.skip_cache_read and not cache_skip:
             try:
                 (
                     nearest_response,
@@ -2435,7 +2447,7 @@ class Router:
                 return ask
 
             shell = await self.shell_executor.run(dev_match.command, cwd=os.getcwd())
-            if self.command_context and not request.meta.no_cache:
+            if self.command_context and not request.meta.skip_cache_put:
                 try:
                     self.command_context.put(
                         repo_root=os.getcwd(),
@@ -2513,7 +2525,7 @@ class Router:
         keys are unaffected. Concurrent identical L0 keys share one fill (#499).
         Ask-path same L1 embed keys also coalesce when L1 is on (#517).
         """
-        if request.meta.no_cache or cache_skip:
+        if request.meta.skip_cache_put or cache_skip:
             return await self._route_generation_fill(
                 gen_request, request, profile, started, cache_skip
             )
@@ -2611,7 +2623,7 @@ class Router:
         # streamed repeat must miss rather than text-only-replay and drop tools.
         # #2330: truncated / paused / refused turns are served but never cached.
         if (
-            not request.meta.no_cache
+            not request.meta.skip_cache_put
             and not cache_skip
             and response.daari_meta.tier in {"L3", "L4", "L5"}
             and response.content.strip()
@@ -2620,7 +2632,7 @@ class Router:
         ):
             await self._write_prompt_caches(request, response)
         self._record(response, started)
-        return response
+        return _stamp_cache_bypass(request, response)
 
     async def _write_prompt_caches(self, request: InternalRequest, response: InternalResponse) -> None:
         """L0 / org / semantic / agent-prefix puts. Skipped for zero_retention (#2347)."""
@@ -2793,7 +2805,7 @@ class Router:
         agent_flow = bool(request.tools) or request.has_tool_calls_in_history
         # G1 / ADR-0004: exact L0 is on for agent turns. L1 stays off — a
         # semantic near-match must not overwrite a different tool result.
-        cacheable = not request.meta.no_cache and not self._category_cache_skip(profile)
+        cacheable = not request.meta.skip_cache_put and not self._category_cache_skip(profile)
         stream_request = request.model_copy(deep=True)
         if not agent_flow:
             stream_request.tools = None
@@ -4388,7 +4400,7 @@ class Router:
         agent_flow = bool(request.tools) or request.has_tool_calls_in_history
         # G1 / ADR-0004: exact L0 is on for agent turns. L1 stays off on this
         # path unless a later change specifies Anthropic stream L1 (#600).
-        cacheable = not request.meta.no_cache and not self._category_cache_skip(profile)
+        cacheable = not request.meta.skip_cache_put and not self._category_cache_skip(profile)
         stream_request = request.model_copy(deep=True)
         if not agent_flow:
             stream_request.tools = None
@@ -5369,7 +5381,7 @@ class Router:
     def _resolve_ccs_hit(
         self, dev_match: DevCommandMatch | None, request: InternalRequest
     ) -> InternalResponse | None:
-        if self.command_context is None or request.meta.no_cache:
+        if self.command_context is None or request.meta.skip_cache_read:
             return None
 
         if dev_match is None:

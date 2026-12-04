@@ -49,7 +49,9 @@ def _decimal(value: float) -> str:
 usd_string = _decimal
 
 
-def _cache_state(*, cache_hit: bool, draft: bool) -> str:
+def _cache_state(*, cache_hit: bool, draft: bool, bypass: bool = False) -> str:
+    if bypass:
+        return "bypass"
     if cache_hit:
         return "hit"
     return "draft" if draft else "miss"
@@ -282,7 +284,11 @@ def response_cost_headers(
         COST_OUTPUT_HEADER: _decimal(output_usd),
         COST_AVOIDED_HEADER: _decimal(avoided),
         TIER_HEADER: meta.tier,
-        CACHE_HEADER: _cache_state(cache_hit=meta.cache_hit, draft=meta.draft),
+        CACHE_HEADER: _cache_state(
+            cache_hit=meta.cache_hit,
+            draft=meta.draft,
+            bypass=bool(getattr(meta, "cache_bypass", None)),
+        ),
     }
     if meta.region:
         headers[REGION_HEADER] = str(meta.region)
