@@ -135,7 +135,7 @@ _REASONING_EFFORT_TO_THINK: dict[str, str | None] = {
 }
 
 # Values signal_overrides / config may set as a reasoning_effort lever (#2162).
-# ``xhigh`` is Gemini 4 Hydrogen's extra thinking level (#2359). It is accepted
+# ``xhigh`` is Gemini 4 Hydrogen/Neon's extra thinking level (#2359/#2426). It is accepted
 # and forwarded on that model; local Ollama think still omits it (not in
 # ``_REASONING_EFFORT_TO_THINK``). Unknown strings stay omitted the same way.
 ACCEPTED_REASONING_EFFORTS: frozenset[str] = frozenset(_REASONING_EFFORT_TO_THINK) | {

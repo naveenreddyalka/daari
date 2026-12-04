@@ -10297,6 +10297,16 @@ RFC 9111 `Cache-Control: no-cache` (skip reads, allow puts) and `no-store`
 `x-daari-cache: bypass` reports the opt-out. Covered by
 `tests/unit/test_cache_control.py`.
 
+### Gemini 4 Neon catalog rates and capabilities ([#2426](https://github.com/naveenreddyalka/daari/issues/2426))
+
+<!-- tracking:#2426 -->
+**Status:** Done (2026-12-04). `_DEFAULT_MODEL_PRICES` ships `gemini-4-neon` at
+$3 / $15 with cache read $0.15; longer key wins over a `gemini-4` prefix.
+Capabilities match Carbon/Argon/Hydrogen (tools, JSON, vision, audio, 1M).
+`reasoning_effort=xhigh` is accepted and forwarded. Budgets + compare docs
+list Neon beside Carbon/Argon/Hydrogen. Covered by
+`tests/unit/test_gemini_4_neon.py`.
+
 ### Bill frontier TTS from returned audio duration ([#2421](https://github.com/naveenreddyalka/daari/issues/2421))
 
 <!-- tracking:#2421 -->

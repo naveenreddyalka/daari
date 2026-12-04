@@ -501,11 +501,13 @@ RC-watch posture. Feature set mapped to daari parity / non-goals:
   `mcp_server:<id>`) and `Retry-After` — LiteLLM parity for the limiter
   name, with Redis or SQLite counters rather than a cluster-wide dynamic
   limiter ([#2361](https://github.com/naveenreddyalka/daari/issues/2361)).
-- **Gemini 4 Hydrogen** catalog and **Microsoft Web IQ `/v1/search`**.
+- **Gemini 4 Hydrogen / Neon** catalog and **Microsoft Web IQ `/v1/search`**.
   daari prices Gemini 4 ids from the on-box `pricing.models` ledger:
-  Carbon / Argon intro windows via `effective_to`, and Hydrogen at the
+  Carbon / Argon intro windows via `effective_to`, Hydrogen at the
   flat $1.50 / $7.50 list (cache read $0.075, Priority 1.8×, thinking
-  level `xhigh`) — no hosted `model_prices` fetch required.
+  level `xhigh`), and Neon at $3 / $15 (cache read $0.15, shared
+  Priority 2×, thinking level `xhigh`) — no hosted `model_prices` fetch
+  required.
   `/v1/search` as a provider-backed search
   door is **N/A / watch**: daari's web-search path is the on-box
   escalate-to-search tool, not a Bing-shaped endpoint.
