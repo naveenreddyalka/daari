@@ -64,6 +64,24 @@ _CONTENT_TYPES = {
     "pcm": "audio/pcm",
 }
 
+# OpenAI bills gpt-4o-mini-tts at 20 audio output tokens per second of returned
+# audio (measured against the usage API; same rule LiteLLM #53150 uses).
+_BILLED_AUDIO_TOKENS_PER_SECOND = 20
+# OpenAI speech PCM is 24 kHz mono 16-bit LE.
+_PCM_BYTES_PER_SECOND = 24_000 * 2
+_WAV_HEADER_BYTES = 44
+_MP3_SAMPLES_PER_FRAME = 576
+_MP3_ENCODER_DELAY_SAMPLES = 1105
+_MPEG2_LAYER3_KBPS = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
+_MPEG2_SAMPLE_RATES = (22050, 24000, 16000)
+# Bitrate estimates when the container cannot be parsed precisely (#2421).
+_ESTIMATE_BITRATE_BPS = {
+    "mp3": 128_000,
+    "opus": 64_000,
+    "aac": 128_000,
+    "flac": 700_000,
+}
+
 # Ollama Phonon accepts wav (default) and pcm only; other OpenAI formats → 400.
 _PHONON_RESPONSE_FORMATS = frozenset({"wav", "pcm"})
 
@@ -111,6 +129,17 @@ class SpeechRequestError(ValueError):
 
 
 @dataclass(frozen=True)
+class SpeechCharge:
+    """Token/cost charge for one speech response (#2421)."""
+
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    duration_seconds: float | None
+    estimated: bool
+
+
+@dataclass(frozen=True)
 class SpeechCloneCapabilities:
     """Resolved clone flags for the configured TTS backend."""
 
@@ -118,6 +147,203 @@ class SpeechCloneCapabilities:
     supports_multiple_audio_references: bool
     supports_image_reference: bool
     reference_forward: str
+
+
+def is_frontier_tts_base(base_url: str) -> bool:
+    """True when ``tts.base_url`` is OpenAI or OpenRouter (frontier twin)."""
+    from daari.gateway.provider_prefs import is_openrouter_base
+
+    blob = (base_url or "").strip().lower()
+    if not blob:
+        return False
+    if is_openrouter_base(blob):
+        return True
+    return "api.openai.com" in blob
+
+
+def audio_output_tokens_from_duration(
+    seconds: float, *, speed: float = 1.0
+) -> int:
+    """OpenAI audio-output tokens: 20 per second of played audio (#2421)."""
+    if seconds <= 0:
+        return 0
+    rate = float(speed) if speed and speed > 0 else 1.0
+    return max(0, int(seconds * rate * _BILLED_AUDIO_TOKENS_PER_SECOND))
+
+
+def _wav_duration_seconds(audio: bytes) -> float | None:
+    if len(audio) < _WAV_HEADER_BYTES or audio[:4] != b"RIFF":
+        return None
+    # Prefer fmt byte_rate (offset 28) when the classic 44-byte header is present.
+    if len(audio) >= 32:
+        byte_rate = int.from_bytes(audio[28:32], "little")
+        if byte_rate > 0:
+            data_bytes = max(0, len(audio) - _WAV_HEADER_BYTES)
+            return data_bytes / float(byte_rate)
+    return None
+
+
+def _mp3_frame_duration_seconds(audio: bytes) -> float | None:
+    """MPEG-2 Layer III CBR duration (OpenAI speech mp3 shape); else None."""
+    if len(audio) < 4:
+        return None
+    head = audio[:4]
+    if head[0] != 0xFF or head[1] & 0xFE != 0xF2:
+        return None
+    bitrate_index = head[2] >> 4
+    sample_rate_index = head[2] >> 2 & 3
+    if bitrate_index == 0 or bitrate_index == 15 or sample_rate_index == 3:
+        return None
+    sample_rate = _MPEG2_SAMPLE_RATES[sample_rate_index]
+    bitrate_kbps = _MPEG2_LAYER3_KBPS[bitrate_index]
+    frame_bytes, uneven = divmod(72000 * bitrate_kbps, sample_rate)
+    if frame_bytes == 0 or uneven or len(audio) % frame_bytes:
+        return None
+    frames = len(audio) // frame_bytes
+    samples = frames * _MP3_SAMPLES_PER_FRAME - _MP3_ENCODER_DELAY_SAMPLES
+    if samples <= 0:
+        return None
+    return samples / float(sample_rate)
+
+
+def _bitrate_estimate_seconds(audio: bytes, fmt: str) -> float | None:
+    bps = _ESTIMATE_BITRATE_BPS.get(fmt)
+    if bps is None or not audio:
+        return None
+    return (len(audio) * 8) / float(bps)
+
+
+def estimate_audio_duration_seconds(
+    audio: bytes, response_format: str
+) -> tuple[float, bool]:
+    """Return (seconds, estimated) from a returned speech payload (#2421).
+
+    ``wav`` / ``pcm`` use header or fixed PCM rates (exact). ``mp3`` prefers a
+    MPEG-2 Layer III frame parse; otherwise mp3/opus/aac/flac fall back to a
+    documented constant-bitrate estimate.
+    """
+    fmt = (response_format or "mp3").strip().lower() or "mp3"
+    if fmt == "pcm":
+        return len(audio) / float(_PCM_BYTES_PER_SECOND), False
+    if fmt == "wav":
+        exact = _wav_duration_seconds(audio)
+        if exact is not None and exact > 0:
+            return exact, False
+        # Truncated / non-canonical WAV: estimate from PCM byte rate.
+        return len(audio) / float(_PCM_BYTES_PER_SECOND), True
+    if fmt == "mp3":
+        parsed = _mp3_frame_duration_seconds(audio)
+        if parsed is not None and parsed > 0:
+            return parsed, True
+    estimated = _bitrate_estimate_seconds(audio, fmt)
+    if estimated is not None and estimated > 0:
+        return estimated, True
+    # Last resort: treat as PCM so metrics still see a positive duration.
+    return max(len(audio), 1) / float(_PCM_BYTES_PER_SECOND), True
+
+
+def _tts_catalog_entry(model: str, pricing: Any) -> Any | None:
+    from daari.pricing import matching_model_key
+
+    table = getattr(pricing, "models", None) or {}
+    key = matching_model_key(model, table)
+    if key is None:
+        return None
+    return table[key]
+
+
+def _catalog_billing_unit(entry: Any) -> str | None:
+    raw = entry.get("billing_unit") if isinstance(entry, dict) else getattr(
+        entry, "billing_unit", None
+    )
+    text = str(raw or "").strip().lower()
+    return text or None
+
+
+def _catalog_rate(entry: Any, field: str) -> float | None:
+    raw = entry.get(field) if isinstance(entry, dict) else getattr(entry, field, None)
+    if raw is None:
+        return None
+    return float(raw)
+
+
+def price_speech(
+    model: str,
+    input_text: str,
+    *,
+    audio: bytes,
+    response_format: str,
+    pricing: Any = None,
+    frontier: bool = False,
+    speed: float = 1.0,
+    fallback_per_1k: float = 0.002,
+) -> SpeechCharge:
+    """Bill frontier TTS from duration-derived tokens or per-character rates (#2421).
+
+    Local legs always return ``cost_usd=0`` while still recording duration-based
+    output tokens for metrics. Token-priced models (``gpt-4o-mini-tts``) use
+    20 audio tokens/s; ``billing_unit=per_character`` models (``tts-1`` /
+    ``tts-1-hd``) bill input characters at ``input_per_1m``.
+    """
+    from daari.pricing import cost_usd
+
+    duration, estimated = estimate_audio_duration_seconds(audio, response_format)
+    out_tokens = audio_output_tokens_from_duration(duration, speed=speed)
+    text = input_text or ""
+    entry = _tts_catalog_entry(model, pricing) if pricing is not None else None
+    billing_unit = _catalog_billing_unit(entry) if entry is not None else None
+
+    if billing_unit == "per_character":
+        chars = len(text)
+        rate = _catalog_rate(entry, "input_per_1m") if entry is not None else None
+        cost = 0.0 if rate is None else (chars / 1_000_000.0) * float(rate)
+        charge = SpeechCharge(
+            input_tokens=chars,
+            output_tokens=out_tokens,
+            cost_usd=round(max(0.0, cost), 8),
+            duration_seconds=duration,
+            estimated=estimated,
+        )
+    else:
+        in_tokens = max(0, len(text) // 4)
+        if frontier and pricing is not None:
+            cost = cost_usd(
+                model,
+                in_tokens,
+                out_tokens,
+                pricing,
+                fallback_per_1k=fallback_per_1k,
+            )
+        else:
+            cost = 0.0
+        charge = SpeechCharge(
+            input_tokens=in_tokens,
+            output_tokens=out_tokens,
+            cost_usd=round(max(0.0, cost), 8),
+            duration_seconds=duration,
+            estimated=estimated,
+        )
+    if not frontier:
+        return SpeechCharge(
+            input_tokens=charge.input_tokens,
+            output_tokens=charge.output_tokens,
+            cost_usd=0.0,
+            duration_seconds=charge.duration_seconds,
+            estimated=charge.estimated,
+        )
+    if estimated:
+        log_gateway_event(
+            "tts_cost_estimated",
+            {
+                "model": model,
+                "format": response_format,
+                "bytes": len(audio),
+                "duration_seconds": duration,
+                "output_tokens": charge.output_tokens,
+                "cost_usd": charge.cost_usd,
+            },
+        )
+    return charge
 
 
 def resolve_speech_clone_capabilities(settings: Any) -> SpeechCloneCapabilities:
@@ -703,6 +929,7 @@ def _bind_spend_context(
     model: str,
     client_id: str | None,
     user_id: str | None = None,
+    reported_cost: float | None = None,
 ) -> None:
     router = getattr(ctx, "router", None)
     ledger = getattr(router, "spend_ledger", None)
@@ -734,6 +961,7 @@ def _bind_spend_context(
             requested_model=model,
             pricing=pricing,
             fallback_per_1k=fallback,
+            reported_cost=reported_cost,
         )
     )
 
@@ -752,32 +980,40 @@ def _record_request(
     client_id: str | None,
     model: str,
     input_text: str,
-    audio_bytes: int,
     latency_ms: int,
+    frontier: bool,
+    input_tokens: int,
+    output_tokens: int,
+    reported_cost: float | None = None,
 ) -> None:
+    tier = "L6" if frontier else "tts"
+    provider = "frontier" if frontier else "tts"
+    tokens_in = max(0, int(input_tokens))
+    tokens_out = max(0, int(output_tokens))
     metrics = getattr(ctx, "metrics", None)
     if metrics is not None and hasattr(metrics, "record"):
         metrics.record(
-            "tts",
+            tier,
             cache_hit=False,
             latency_ms=latency_ms,
             modality="tts",
-            input_tokens=max(0, len(input_text) // 4),
-            output_tokens=max(0, audio_bytes // 4),
+            input_tokens=tokens_in,
+            output_tokens=tokens_out,
         )
     ledger = getattr(getattr(ctx, "router", None), "usage_ledger", None)
     if ledger is None:
         return
     ledger.record(
-        tier="tts",
+        tier=tier,
         cache_hit=False,
         prompt_chars=len(input_text),
         completion_chars=0,
         client_id=client_id,
         model=model,
-        provider="tts",
-        input_tokens=max(0, len(input_text) // 4),
-        output_tokens=max(0, audio_bytes // 4),
+        provider=provider,
+        input_tokens=tokens_in,
+        output_tokens=tokens_out,
+        reported_cost=reported_cost if frontier else 0.0,
     )
 
 
@@ -985,6 +1221,7 @@ async def handle_speech(
     url = f"{target.base_url}/audio/speech"
     started = time.perf_counter()
     timeout = nonstream_timeout(target.timeout, "tts")
+    frontier = is_frontier_tts_base(target.base_url)
     from daari.observability.otel import inject_trace_headers
 
     trace_headers = inject_trace_headers({})
@@ -1006,6 +1243,7 @@ async def handle_speech(
                 user=user,
                 idem_slot=idem_slot,
                 format_warning=format_warning,
+                frontier=frontier,
             ),
             metrics=ctx.metrics,
             phase="tts",
@@ -1036,20 +1274,24 @@ def _speech_response_headers(
     *,
     model_name: str,
     text: str,
-    audio_bytes: int,
+    charge: SpeechCharge,
+    frontier: bool,
     format_warning: str | None = None,
 ) -> dict[str, str]:
     request_id = str(getattr(request.state, "request_id", None) or "")
     from daari.gateway.cost_headers import modality_response_headers, session_id_from_request
 
+    tier = "L6" if frontier else "tts"
     headers = modality_response_headers(
         ctx.settings,
-        tier="tts",
+        tier=tier,
         model=model_name,
         prompt_chars=len(text),
         completion_chars=0,
-        input_tokens=max(0, len(text) // 4),
-        output_tokens=max(0, audio_bytes // 4),
+        input_tokens=charge.input_tokens,
+        output_tokens=charge.output_tokens,
+        cost_usd=charge.cost_usd if frontier else 0.0,
+        executor="frontier" if frontier else "tts",
         session_id=session_id_from_request(request),
         savings=getattr(getattr(ctx, "router", None), "session_savings", None),
     )
@@ -1058,6 +1300,32 @@ def _speech_response_headers(
     if format_warning:
         headers = {**headers, "X-Daari-Warning": format_warning}
     return headers
+
+
+def _price_for_speech(
+    ctx: Any,
+    *,
+    model_name: str,
+    text: str,
+    audio: bytes,
+    fmt: str,
+    frontier: bool,
+) -> SpeechCharge:
+    settings = getattr(ctx, "settings", None)
+    usage = getattr(settings, "usage", None) if settings is not None else None
+    fallback = float(getattr(usage, "frontier_price_per_1k_tokens", 0.002) or 0.002)
+    pricing = getattr(getattr(ctx, "router", None), "pricing", None)
+    if pricing is None and settings is not None:
+        pricing = getattr(settings, "pricing", None)
+    return price_speech(
+        model_name,
+        text,
+        audio=audio,
+        response_format=fmt,
+        pricing=pricing,
+        frontier=frontier,
+        fallback_per_1k=fallback,
+    )
 
 
 def _finalize_speech(
@@ -1073,9 +1341,19 @@ def _finalize_speech(
     user: str | None,
     idem_slot: Any | None,
     media_type: str,
-) -> None:
+    frontier: bool,
+    charge: SpeechCharge | None = None,
+) -> SpeechCharge:
     from daari.gateway.idempotency import complete_binary_slot
 
+    priced = charge or _price_for_speech(
+        ctx,
+        model_name=model_name,
+        text=text,
+        audio=audio,
+        fmt=fmt,
+        frontier=frontier,
+    )
     log_gateway_event(
         "audio_speech",
         {
@@ -1084,23 +1362,36 @@ def _finalize_speech(
             "format": fmt,
             "bytes": len(audio),
             "chars": len(text),
+            "duration_seconds": priced.duration_seconds,
+            "output_tokens": priced.output_tokens,
+            "frontier": frontier,
         },
     )
     caller = _caller_client_id(request)
+    reported = priced.cost_usd if frontier else 0.0
     _bind_spend_context(
-        request, ctx, model=model_name, client_id=caller, user_id=user
+        request,
+        ctx,
+        model=model_name,
+        client_id=caller,
+        user_id=user,
+        reported_cost=reported,
     )
     _record_request(
         ctx,
         client_id=caller,
         model=model_name,
         input_text=text,
-        audio_bytes=len(audio),
         latency_ms=_elapsed_ms(started),
+        frontier=frontier,
+        input_tokens=priced.input_tokens,
+        output_tokens=priced.output_tokens,
+        reported_cost=reported,
     )
     complete_binary_slot(
         idem_slot, status_code=200, data=audio, media_type=media_type
     )
+    return priced
 
 
 async def _relay_speech(
@@ -1119,6 +1410,7 @@ async def _relay_speech(
     user: str | None,
     idem_slot: Any | None,
     format_warning: str | None = None,
+    frontier: bool = False,
 ) -> Response | JSONResponse | StreamingResponse:
     from daari.gateway.idempotency import abandon_slot
 
@@ -1165,7 +1457,7 @@ async def _relay_speech(
                 return _error(
                     502, "tts_upstream_error", "TTS upstream returned an empty body"
                 )
-            _finalize_speech(
+            charge = _finalize_speech(
                 request,
                 ctx,
                 model_name=model_name,
@@ -1177,6 +1469,7 @@ async def _relay_speech(
                 user=user,
                 idem_slot=idem_slot,
                 media_type=media_type,
+                frontier=frontier,
             )
             return Response(
                 content=audio,
@@ -1186,7 +1479,8 @@ async def _relay_speech(
                     ctx,
                     model_name=model_name,
                     text=text,
-                    audio_bytes=len(audio),
+                    charge=charge,
+                    frontier=frontier,
                     format_warning=format_warning,
                 ),
             )
@@ -1239,13 +1533,22 @@ async def _relay_speech(
                         user=user,
                         idem_slot=idem_slot,
                         media_type=media_type,
+                        frontier=frontier,
                     )
                 else:
                     abandon_slot(idem_slot)
                 await stream_cm.__aexit__(None, None, None)
 
-        # Output token count unknown until the stream ends; spend/metrics use the
-        # collected size in finally. Headers use a prompt-based estimate.
+        # Spend settles from streamed bytes at end-of-stream. Headers go out
+        # before the body finishes, so stream responses report $0 / 0 tokens
+        # until the ledger row lands in finally (#2421).
+        pending = SpeechCharge(
+            input_tokens=max(0, len(text) // 4),
+            output_tokens=0,
+            cost_usd=0.0,
+            duration_seconds=None,
+            estimated=True,
+        )
         return StreamingResponse(
             _chunks(),
             media_type=media_type,
@@ -1254,7 +1557,8 @@ async def _relay_speech(
                 ctx,
                 model_name=model_name,
                 text=text,
-                audio_bytes=max(0, len(text) // 4),
+                charge=pending,
+                frontier=frontier,
                 format_warning=format_warning,
             ),
         )

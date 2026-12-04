@@ -2189,6 +2189,23 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "launched": "2026-11-04",
         "supports_flex": False,
     },
+    # OpenAI text-to-speech (#2421). tts-1 / tts-1-hd bill per input character;
+    # gpt-4o-mini-tts bills text input tokens + audio output tokens (20/s of
+    # returned audio). https://developers.openai.com/api/docs/pricing
+    "tts-1": {
+        "input_per_1m": 15.00,
+        "output_per_1m": 0.0,
+        "billing_unit": "per_character",
+    },
+    "tts-1-hd": {
+        "input_per_1m": 30.00,
+        "output_per_1m": 0.0,
+        "billing_unit": "per_character",
+    },
+    "gpt-4o-mini-tts": {
+        "input_per_1m": 0.60,
+        "output_per_1m": 12.00,
+    },
     # OpenAI speech-to-text (#2250). Minute rates for duration-billed models;
     # gpt-4o-* transcribe family also ships token rates when ``usage`` is present.
     # https://developers.openai.com/api/docs/pricing
