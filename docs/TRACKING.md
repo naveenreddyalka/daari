@@ -10387,6 +10387,17 @@ untouched. Opt-in `X-Daari-Meta` / `daari_meta` body field is unchanged. Doctor
 tip `include_daari_headers` when the dial is off. Covered by
 `tests/unit/test_include_daari_headers.py`.
 
+### Priority + cached image token billing ([#2428](https://github.com/naveenreddyalka/daari/issues/2428))
+
+<!-- tracking:#2428 -->
+**Status:** Done (2026-12-05). Image generation/edit billing applies
+`service_tier_factor` (Priority / Flex / Ultrafast / standard) to text, image,
+cached-text, cached-image, and output components. gpt-image family cached image
+tokens bill at $2/1M (via shared `pricing` helpers); missing cache details do
+not crash. `cost_breakdown` / `cost_usd` accept `image_tokens` /
+`cached_image_tokens` for multimodal chat/Responses. Covered by
+`tests/unit/test_priority_image_pricing.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

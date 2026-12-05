@@ -38,18 +38,8 @@ _UNAVAILABLE = (
     "not invent images locally."
 )
 
-# Image-input token rate ($/1M) when usage.input_tokens_details splits text vs
-# image. Catalog input_per_1m is the text rate (#2249 / OpenAI pricing page).
-_IMAGE_INPUT_PER_1M: dict[str, float] = {
-    "gpt-image-2.6-sunburst": 8.0,
-    "gpt-image-2.6-flare": 8.0,
-    "gpt-image-2.5-sunburst": 8.0,
-    "gpt-image-2.5-flare": 8.0,
-    "gpt-image-2": 8.0,
-    "gpt-image-1.5": 8.0,
-    "gpt-image-1": 8.0,
-    "gpt-image-1-mini": 2.5,
-}
+# Image / cached-image $/1M rates live in daari.pricing so chat/Responses
+# multimodal legs share Priority × cached-image math (#2249 / #2428).
 
 # Documented per-image USD when upstream omits usage (dall-e-2/3 era).
 # Sources: OpenAI Images pricing (standard 1024×1024).
@@ -93,13 +83,30 @@ def _per_image_estimate_usd(model: str, *, quality: str | None = None) -> float:
     return _PER_IMAGE_ESTIMATE_USD
 
 
-def _image_input_rate(model: str, text_input_per_1m: float) -> float:
-    from daari.pricing import matching_model_key
+def _nonneg_int(raw: Any) -> int | None:
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool) and raw >= 0:
+        return int(raw)
+    return None
 
-    key = matching_model_key(model, _IMAGE_INPUT_PER_1M)
-    if key is not None:
-        return float(_IMAGE_INPUT_PER_1M[key])
-    return float(text_input_per_1m)
+
+def _cached_token_split(details: dict[str, Any]) -> tuple[int, int]:
+    """Return (cached_text, cached_image) from usage.input_tokens_details (#2428)."""
+    nested = details.get("cached_tokens_details")
+    nested = nested if isinstance(nested, dict) else {}
+    cached_text = _nonneg_int(nested.get("text_tokens"))
+    cached_image = _nonneg_int(nested.get("image_tokens"))
+    if cached_text is None:
+        cached_text = _nonneg_int(details.get("cached_text_tokens"))
+    if cached_image is None:
+        cached_image = _nonneg_int(
+            details.get("cached_image_tokens") or details.get("image_cached_tokens")
+        )
+    # Flat cached_tokens with no modality split: treat as text cache only.
+    if cached_text is None and cached_image is None:
+        flat = _nonneg_int(details.get("cached_tokens"))
+        if flat is not None:
+            return flat, 0
+    return cached_text or 0, cached_image or 0
 
 
 def _tokens_from_usage(usage: dict[str, Any]) -> tuple[int, int]:
@@ -118,11 +125,17 @@ def price_image_request(
     quality: str | None = None,
     pricing: Any = None,
     fallback_per_1k: float = 0.002,
+    service_tier: str | None = None,
 ) -> ImageCharge:
-    """Bill from upstream ``usage`` or a documented per-image estimate (#2249)."""
-    from daari.pricing import cost_usd, resolve_price
+    """Bill from upstream ``usage`` or a documented per-image estimate (#2249).
+
+    Applies ``service_tier`` (Priority / Flex / Ultrafast / standard) to every
+    component, including image input and cached image tokens (#2428).
+    """
+    from daari.pricing import cost_usd, service_tier_factor
 
     count = max(1, int(n or 1))
+    factor = service_tier_factor(service_tier, model, pricing=pricing)
     usage = None
     if isinstance(upstream, dict) and isinstance(upstream.get("usage"), dict):
         usage = upstream["usage"]
@@ -138,15 +151,21 @@ def price_image_request(
             image_tok = (
                 int(image_raw) if isinstance(image_raw, (int, float)) and image_raw >= 0 else 0
             )
-            price = resolve_price(model, pricing, fallback_per_1k=fallback_per_1k)
-            image_rate = _image_input_rate(model, price.input_per_1m)
-            cost = (
-                text_tok / 1_000_000 * float(price.input_per_1m)
-                + image_tok / 1_000_000 * float(image_rate)
-                + max(0, out) / 1_000_000 * float(price.output_per_1m)
+            cached_text, cached_image = _cached_token_split(details)
+            total_in = max(inp, text_tok + image_tok)
+            cost = cost_usd(
+                model,
+                total_in,
+                out,
+                pricing,
+                fallback_per_1k=fallback_per_1k,
+                cached_input_tokens=cached_text,
+                service_tier=service_tier,
+                image_tokens=image_tok,
+                cached_image_tokens=cached_image,
             )
             return ImageCharge(
-                input_tokens=max(inp, text_tok + image_tok),
+                input_tokens=total_in,
                 output_tokens=out,
                 cost_usd=round(max(0.0, cost), 8),
                 estimated=False,
@@ -158,6 +177,7 @@ def price_image_request(
                 out,
                 pricing,
                 fallback_per_1k=fallback_per_1k,
+                service_tier=service_tier,
             )
             return ImageCharge(
                 input_tokens=inp,
@@ -166,7 +186,7 @@ def price_image_request(
                 estimated=False,
             )
     unit = _per_image_estimate_usd(model, quality=quality)
-    cost = round(unit * count, 8)
+    cost = round(unit * count * factor, 8)
     log_gateway_event(
         "images_cost_estimated",
         {
@@ -175,6 +195,7 @@ def price_image_request(
             "quality": (quality or "") or None,
             "per_image_usd": unit,
             "cost_usd": cost,
+            "service_tier": (service_tier or "") or None,
         },
     )
     return ImageCharge(
@@ -209,6 +230,8 @@ class ImagesGenerationsRequest(BaseModel):
     quality: str | None = Field(default=None)
     response_format: Literal["url", "b64_json"] | None = Field(default=None)
     user: str | None = Field(default=None)
+    # OpenAI Priority / Flex / Ultrafast / standard — meters image spend (#2428).
+    service_tier: str | None = Field(default=None)
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -400,6 +423,7 @@ def _charge_for(
     upstream: dict[str, Any],
     n: int,
     quality: str | None = None,
+    service_tier: str | None = None,
 ) -> ImageCharge:
     settings = getattr(ctx, "settings", None)
     usage = getattr(settings, "usage", None) if settings is not None else None
@@ -415,6 +439,7 @@ def _charge_for(
         quality=quality,
         pricing=pricing,
         fallback_per_1k=fallback,
+        service_tier=service_tier,
     )
 
 
@@ -515,6 +540,7 @@ async def handle_images_generations(
             quality=body.quality,
             response_format=body.response_format,
             user=body.user,
+            service_tier=body.service_tier,
         )
 
     n = int(body.n or 1)
@@ -527,6 +553,8 @@ async def handle_images_generations(
         payload["response_format"] = body.response_format
     if body.user:
         payload["user"] = body.user
+    if body.service_tier:
+        payload["service_tier"] = body.service_tier
 
     retry_settings = getattr(getattr(settings, "upstream", None), "retry", None)
     metrics = getattr(ctx, "metrics", None)
@@ -600,7 +628,12 @@ async def handle_images_generations(
         log_gateway_event("images_ok", {"model": model, "n": n, "slot": target.slot_id})
         caller = _caller_client_id(request)
         charge = _charge_for(
-            ctx, model=model, upstream=data, n=n, quality=body.quality
+            ctx,
+            model=model,
+            upstream=data,
+            n=n,
+            quality=body.quality,
+            service_tier=body.service_tier,
         )
         _bind_spend_context(
             request,

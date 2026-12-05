@@ -532,6 +532,48 @@ class ResolvedPrice:
     input_threshold_tokens: int | None = None
 
 
+# Image-token rates ($/1M) shared by images.py and multimodal chat/Responses
+# when usage reports input_tokens_details.image_tokens (#2249 / #2428).
+_IMAGE_INPUT_PER_1M: dict[str, float] = {
+    "gpt-image-2.6-sunburst": 8.0,
+    "gpt-image-2.6-flare": 8.0,
+    "gpt-image-2.5-sunburst": 8.0,
+    "gpt-image-2.5-flare": 8.0,
+    "gpt-image-2": 8.0,
+    "gpt-image-1.5": 8.0,
+    "gpt-image-1": 8.0,
+    "gpt-image-1-mini": 2.5,
+}
+_CACHED_IMAGE_INPUT_PER_1M: dict[str, float] = {
+    "gpt-image-2.6-sunburst": 2.0,
+    "gpt-image-2.6-flare": 2.0,
+    "gpt-image-2.5-sunburst": 2.0,
+    "gpt-image-2.5-flare": 2.0,
+    "gpt-image-2": 2.0,
+    "gpt-image-1.5": 2.0,
+    "gpt-image-1": 2.0,
+    "gpt-image-1-mini": 0.625,
+}
+
+
+def image_input_rate_per_1m(model: str | None, text_input_per_1m: float) -> float:
+    key = matching_model_key(model or "", _IMAGE_INPUT_PER_1M) if model else None
+    if key is not None:
+        return float(_IMAGE_INPUT_PER_1M[key])
+    return float(text_input_per_1m)
+
+
+def cached_image_input_rate_per_1m(
+    model: str | None, cached_text_per_1m: float | None
+) -> float:
+    key = matching_model_key(model or "", _CACHED_IMAGE_INPUT_PER_1M) if model else None
+    if key is not None:
+        return float(_CACHED_IMAGE_INPUT_PER_1M[key])
+    if cached_text_per_1m is not None:
+        return float(cached_text_per_1m)
+    return image_input_rate_per_1m(model, 0.0)
+
+
 # Decisions API reuses the chat model id but bills input-only (#1484 / #1886).
 # GA prompt-cache discounts: cached reads at $0.01/1M; output stays $0.
 # Chat/Responses stay on pricing.models; this overlay must not leak the other way.
@@ -693,8 +735,16 @@ def cost_breakdown(
     completion_window: str | None = None,
     now: date | datetime | None = None,
     confirmed_service_tier: str | None = None,
+    image_tokens: int = 0,
+    cached_image_tokens: int = 0,
 ) -> CostBreakdown:
-    """Input/output USD components; ``input + output == cost_usd(...)``."""
+    """Input/output USD components; ``input + output == cost_usd(...)``.
+
+    When ``image_tokens`` / ``cached_image_tokens`` are set (multimodal /
+    gpt-image usage details), those tokens leave the text bucket and bill at
+    published image rates; ``service_tier`` still multiplies every component
+    (#2428).
+    """
     price = resolve_price(
         model,
         pricing,
@@ -704,12 +754,35 @@ def cost_breakdown(
         now=now,
     )
     write_tokens = max(0, int(cache_write_tokens))
-    billable_input = max(0, input_tokens - cached_input_tokens)
-    input_raw = billable_input / 1_000_000 * price.input_per_1m
-    if cached_input_tokens and price.cached_input_per_1m is not None:
-        input_raw += cached_input_tokens / 1_000_000 * price.cached_input_per_1m
-    elif cached_input_tokens:
-        input_raw += cached_input_tokens / 1_000_000 * price.input_per_1m
+    image_tok = max(0, int(image_tokens))
+    cached_image = min(max(0, int(cached_image_tokens)), image_tok)
+    billable_image = max(0, image_tok - cached_image)
+    if image_tok or cached_image:
+        # Multimodal split: peel image tokens out of the text bucket (#2428).
+        text_tokens = max(0, int(input_tokens) - image_tok)
+        text_cached = max(0, int(cached_input_tokens))
+        billable_input = max(0, text_tokens - text_cached)
+        input_raw = billable_input / 1_000_000 * price.input_per_1m
+        if text_cached and price.cached_input_per_1m is not None:
+            input_raw += text_cached / 1_000_000 * price.cached_input_per_1m
+        elif text_cached:
+            input_raw += text_cached / 1_000_000 * price.input_per_1m
+        if billable_image:
+            input_raw += billable_image / 1_000_000 * image_input_rate_per_1m(
+                model, price.input_per_1m
+            )
+        if cached_image:
+            input_raw += cached_image / 1_000_000 * cached_image_input_rate_per_1m(
+                model, price.cached_input_per_1m
+            )
+    else:
+        # Text-only path: cached_input_tokens may exceed input_tokens (Anthropic).
+        billable_input = max(0, input_tokens - cached_input_tokens)
+        input_raw = billable_input / 1_000_000 * price.input_per_1m
+        if cached_input_tokens and price.cached_input_per_1m is not None:
+            input_raw += cached_input_tokens / 1_000_000 * price.cached_input_per_1m
+        elif cached_input_tokens:
+            input_raw += cached_input_tokens / 1_000_000 * price.input_per_1m
     if write_tokens:
         input_raw += write_tokens / 1_000_000 * _cache_write_rate(price, cache_ttl)
     output_raw = max(0, output_tokens) / 1_000_000 * price.output_per_1m
@@ -745,6 +818,8 @@ def cost_usd(
     completion_window: str | None = None,
     now: date | datetime | None = None,
     confirmed_service_tier: str | None = None,
+    image_tokens: int = 0,
+    cached_image_tokens: int = 0,
 ) -> float:
     return cost_breakdown(
         model,
@@ -762,6 +837,8 @@ def cost_usd(
         completion_window=completion_window,
         now=now,
         confirmed_service_tier=confirmed_service_tier,
+        image_tokens=image_tokens,
+        cached_image_tokens=cached_image_tokens,
     ).total
 
 
