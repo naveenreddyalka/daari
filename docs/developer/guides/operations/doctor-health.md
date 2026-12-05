@@ -86,6 +86,7 @@ package `version` for upgrade/rollback discovery.
 | doctor `structured_json_logs` | Optional: when `observability.structured_json_logs` is true — tip that gateway events are single-line JSON on stdout (containers/SIEM); `~/.daari/cursor-requests.log` is still written |
 | doctor `key_metrics` | Optional: when `observability.key_metrics` is true — tip that request/token/cost series gain a key_id label (cardinality tradeoff); cites `key_metrics_max_keys` and `-overflow`; latency stays key-less |
 | doctor `audit_omit_client_ip` | Optional: when `security.audit.omit_client_ip` is true — tip that new audit rows store `[omitted]` instead of requester IPs while throttle/lockout in-memory counters still use the real IP |
+| doctor `include_daari_headers` | Optional: when `server.include_daari_headers` is false — tip that clients will not see X-Daari-* cost/tier/budget/ratelimit headers while ledger and Prometheus stay unchanged (#2427) |
 | doctor `decision_classifier_model` | Optional: when the classifier is enabled but `routing.decision_classifier.model` (default `nimble`) is missing. Empty `systemone.base_url` reads Ollama `/api/tags` and suggests `ollama pull`. A set base reads `GET {base}/v1/models` and does not suggest `ollama pull`. Quiet if that upstream is unreachable |
 
 ## Next

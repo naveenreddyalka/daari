@@ -10376,6 +10376,17 @@ governance matches chat completions. `/api/show` still advertises `tools` only
 for capable tiers. Facade guides note 0.40.17 parity for deferred tool-loading
 clients. Covered by `tests/unit/test_ollama_chat_tools.py`.
 
+### Omit X-Daari-* response headers dial ([#2427](https://github.com/naveenreddyalka/daari/issues/2427))
+
+<!-- tracking:#2427 -->
+**Status:** Done (2026-12-05). `server.include_daari_headers` (default true;
+`DAARI_SERVER__INCLUDE_DAARI_HEADERS`) is LiteLLM `include_litellm_headers`
+parity. When false, ASGI middleware strips every `x-daari-*` header from
+success, stream, and error responses; status, body, and non-daari headers stay
+untouched. Opt-in `X-Daari-Meta` / `daari_meta` body field is unchanged. Doctor
+tip `include_daari_headers` when the dial is off. Covered by
+`tests/unit/test_include_daari_headers.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

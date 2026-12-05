@@ -280,6 +280,19 @@ class ServerSettings(BaseModel):
             "Referrer-Policy: no-referrer. Env: DAARI_SERVER__SECURITY_HEADERS."
         ),
     )
+    include_daari_headers: bool = Field(
+        default=True,
+        description=(
+            "When true (default), emit proprietary X-Daari-* response headers "
+            "(cost, tier, cache, budget, ratelimit soft-warning, …) on success, "
+            "stream, and error responses (#2427; LiteLLM include_litellm_headers "
+            "parity). When false, strip every x-daari-* header from the wire; "
+            "status, body, and non-daari headers stay unchanged. Opt-in "
+            "X-Daari-Meta / daari_meta body field is unaffected. Ledger, "
+            "Prometheus, and request log keep the telemetry. Env: "
+            "DAARI_SERVER__INCLUDE_DAARI_HEADERS."
+        ),
+    )
     sse_keepalive_seconds: float = Field(
         default=10.0,
         ge=0.0,
