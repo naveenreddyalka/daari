@@ -10421,6 +10421,16 @@ unchanged. The response store keeps the full reasoning item for
 `previous_response_id` chains; only client-facing create/stream emission
 strips. Covered by `tests/unit/test_responses_reasoning_exclude.py`.
 
+### Anthropic EFS honesty for retention_authorized ([#2440](https://github.com/naveenreddyalka/daari/issues/2440))
+
+<!-- tracking:#2440 -->
+**Status:** Done (2026-12-05). `models.retention_authorized` docs name Anthropic
+Enterprise Frontier Safeguards (customer-owned Sealed Safety Data) and the
+`external_storage.failed` / `external_storage.recovered` operator signals.
+`daari doctor` tips when the list is non-empty so ZDR overrides are not a
+silent lie without an EFS workspace. Covered by
+`tests/unit/test_zdr_retention_required.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

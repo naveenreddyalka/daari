@@ -14,7 +14,10 @@ from daari.router.capabilities import (
     anthropic_capabilities,
     is_retention_required_model,
 )
-from daari.setup.doctor import _check_zdr_retention_required
+from daari.setup.doctor import (
+    _check_retention_authorized_efs,
+    _check_zdr_retention_required,
+)
 
 
 @pytest.mark.parametrize(
@@ -135,3 +138,35 @@ def test_doctor_quiet_when_authorized_or_no_zdr():
     settings.models.retention_authorized = []
     settings.frontier.providers[0].zdr = False
     assert _check_zdr_retention_required(settings) is None
+
+
+def test_doctor_tips_when_retention_authorized_nonempty():
+    """Non-empty retention_authorized must tip operators about Anthropic EFS (#2440)."""
+    settings = Settings()
+    settings.models.retention_authorized = ["claude-fable-5-2"]
+    tip = _check_retention_authorized_efs(settings)
+    assert tip is not None
+    assert tip.ok is False
+    assert tip.optional is True
+    detail = tip.detail.lower()
+    assert "enterprise frontier safeguards" in detail or "efs" in detail
+    assert "customer-owned" in detail or "sealed safety" in detail
+    assert "external_storage.failed" in tip.detail
+    assert "external_storage.recovered" in tip.detail
+
+
+def test_doctor_quiet_when_retention_authorized_empty():
+    settings = Settings()
+    settings.models.retention_authorized = []
+    assert _check_retention_authorized_efs(settings) is None
+
+
+def test_config_docs_name_efs_for_retention_authorized():
+    from pathlib import Path
+
+    text = Path("docs/developer/reference/config.md").read_text(encoding="utf-8")
+    assert "models.retention_authorized" in text
+    assert "Enterprise Frontier Safeguards" in text
+    assert "enterprise-frontier-safeguards" in text
+    assert "external_storage.failed" in text
+    assert "external_storage.recovered" in text

@@ -186,6 +186,9 @@ def run_doctor(
     zdr_retention_tip = _check_zdr_retention_required(cfg)
     if zdr_retention_tip is not None:
         results.append(zdr_retention_tip)
+    retention_efs_tip = _check_retention_authorized_efs(cfg)
+    if retention_efs_tip is not None:
+        results.append(retention_efs_tip)
     provider_floor_tip = _check_provider_floor(cfg)
     if provider_floor_tip is not None:
         results.append(provider_floor_tip)
@@ -3038,6 +3041,30 @@ def _check_zdr_retention_required(settings: Settings) -> CheckResult | None:
             f"L6 slot(s) declare zdr but model requires Anthropic 30-day retention "
             f"({named}); provider.zdr requests will 400 unless listed in "
             "models.retention_authorized"
+        ),
+    )
+
+
+def _check_retention_authorized_efs(settings: Settings) -> CheckResult | None:
+    """Warn when retention_authorized is set without Anthropic EFS honesty (#2440)."""
+    authorized = [
+        str(item).strip()
+        for item in (getattr(settings.models, "retention_authorized", None) or [])
+        if str(item).strip()
+    ]
+    if not authorized:
+        return None
+    return CheckResult(
+        name="retention_authorized_efs",
+        ok=False,
+        optional=True,
+        detail=(
+            "models.retention_authorized is non-empty — claiming provider.zdr for "
+            "retention-required Fable/Mythos is honest only with Anthropic "
+            "Enterprise Frontier Safeguards (EFS) and customer-owned Sealed Safety "
+            "Data storage on the Anthropic workspace; watch "
+            "external_storage.failed / external_storage.recovered. Without EFS, "
+            "ZDR claims are dishonest"
         ),
     )
 
