@@ -2193,7 +2193,9 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
     # OpenAI GPT-Image-2.6 (2026-11-04): text input $5 / image input $8 /
     # image output $30 / cached text $1.25 / cached image $2 per 1M.
     # Catalog `input_per_1m` is the text rate; images.py bills
-    # `input_tokens_details.image_tokens` at $8 when present (#2249).
+    # `input_tokens_details.image_tokens` at $8 and cached image tokens at $2
+    # when present (#2249 / #2428). Text cache stays on cached_input_per_1m.
+    # Priority / Flex / Ultrafast multiply every component via service_tier_factor.
     # https://platform.openai.com/docs/pricing
     # https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
     # https://developers.openai.com/api/docs/models/gpt-image-2.6-flare
