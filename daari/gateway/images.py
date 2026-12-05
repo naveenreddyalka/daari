@@ -286,9 +286,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     )
 
 
-def resolve_images_target(
-    settings: Any, *, region_pin: str | None = None
-) -> ImagesTarget | None:
+def resolve_images_target(settings: Any, *, region_pin: str | None = None) -> ImagesTarget | None:
     """First eligible frontier slot (or None). Prefer resolve_l6_targets for failover."""
     try:
         targets = resolve_l6_targets(
@@ -488,9 +486,7 @@ def _charge_for(
     )
 
 
-async def handle_images_generations(
-    request: Request, body: ImagesGenerationsRequest
-) -> Any:
+async def handle_images_generations(request: Request, body: ImagesGenerationsRequest) -> Any:
     from daari.gateway.idempotency import (
         abandon_slot,
         complete_json_slot,
@@ -553,8 +549,7 @@ async def handle_images_generations(
         return _error(501, "not_implemented", _UNAVAILABLE)
 
     if provider_prefs is not None and any(
-        (t.slot_id or "").lower() == "openrouter" or is_openrouter_base(t.base_url)
-        for t in targets
+        (t.slot_id or "").lower() == "openrouter" or is_openrouter_base(t.base_url) for t in targets
     ):
         # Fail closed only when a marketplace leg would forward zdr (#2429).
         try:
@@ -637,9 +632,7 @@ async def handle_images_generations(
         if applied_prefs is not None:
             payload["provider"] = applied_prefs
         warning = (
-            "provider preferences not forwarded on non-marketplace image slot"
-            if dropped
-            else None
+            "provider preferences not forwarded on non-marketplace image slot" if dropped else None
         )
         headers = {
             "Authorization": f"Bearer {target.api_key}",
@@ -889,8 +882,7 @@ async def handle_images_edits(
         return _error(501, "not_implemented", _UNAVAILABLE)
 
     if provider_prefs is not None and any(
-        (t.slot_id or "").lower() == "openrouter" or is_openrouter_base(t.base_url)
-        for t in targets
+        (t.slot_id or "").lower() == "openrouter" or is_openrouter_base(t.base_url) for t in targets
     ):
         try:
             require_zdr_slot(provider_prefs, configured_frontier_slots(settings))
@@ -957,9 +949,7 @@ async def handle_images_edits(
         if applied_prefs is not None:
             form["provider"] = json.dumps(applied_prefs, separators=(",", ":"))
         warning = (
-            "provider preferences not forwarded on non-marketplace image slot"
-            if dropped
-            else None
+            "provider preferences not forwarded on non-marketplace image slot" if dropped else None
         )
         headers = {"Authorization": f"Bearer {target.api_key}"}
         url = f"{target.base_url}/images/edits"

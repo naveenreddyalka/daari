@@ -83,15 +83,11 @@ def _enable_openai(settings):
 def test_apply_modality_provider_reuses_helpers():
     prefs = parse_provider({"zdr": True, "data_collection": "deny"})
     assert prefs is not None
-    applied, dropped = apply_modality_provider(
-        prefs, base_url="https://openrouter.ai/api/v1"
-    )
+    applied, dropped = apply_modality_provider(prefs, base_url="https://openrouter.ai/api/v1")
     assert applied == as_openrouter_payload(prefs)
     assert dropped == []
 
-    applied2, dropped2 = apply_modality_provider(
-        prefs, base_url="https://api.openai.com/v1"
-    )
+    applied2, dropped2 = apply_modality_provider(prefs, base_url="https://api.openai.com/v1")
     assert applied2 is None
     assert "provider" in dropped2
 
@@ -127,9 +123,7 @@ async def test_images_generations_forwards_provider_on_openrouter(settings, monk
 
 
 @pytest.mark.asyncio
-async def test_images_generations_strips_provider_on_non_marketplace(
-    settings, monkeypatch
-):
+async def test_images_generations_strips_provider_on_non_marketplace(settings, monkeypatch):
     seen: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -207,7 +201,6 @@ async def test_images_edits_forwards_provider_on_openrouter(settings, monkeypatc
     seen_forms: list[dict[str, str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        form = dict(httpx.QueryParams(request.content.decode(errors="ignore")))
         # Multipart: parse provider field from raw body if present
         body = request.content
         if b'name="provider"' in body:

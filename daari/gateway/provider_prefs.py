@@ -24,9 +24,7 @@ class ZdrUnavailable(Exception):
     """`zdr: true` was requested but no L6 slot declares zero-data-retention."""
 
     def __init__(self) -> None:
-        super().__init__(
-            "no configured L6 provider declares zdr; refusing to drop the constraint"
-        )
+        super().__init__("no configured L6 provider declares zdr; refusing to drop the constraint")
 
 
 class ZdrRetentionConflict(Exception):
@@ -80,9 +78,7 @@ def apply_modality_provider(
     """
     if prefs is None:
         return None, []
-    if (slot_provider or "").strip().lower() == "openrouter" or is_openrouter_base(
-        base_url
-    ):
+    if (slot_provider or "").strip().lower() == "openrouter" or is_openrouter_base(base_url):
         return as_openrouter_payload(prefs), []
     return None, ["provider"]
 
@@ -358,9 +354,7 @@ def count_server_tool_usage(data: dict[str, Any]) -> dict[str, int]:
             request_counts[key] = n
 
     keys = set(item_counts) | set(request_counts)
-    return {
-        key: max(item_counts.get(key, 0), request_counts.get(key, 0)) for key in keys
-    }
+    return {key: max(item_counts.get(key, 0), request_counts.get(key, 0)) for key in keys}
 
 
 def resolve_server_tool_prices(pricing: Any = None) -> dict[str, float]:
