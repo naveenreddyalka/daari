@@ -397,12 +397,20 @@ class ModelsSettings(BaseModel):
         ),
     )
     # Models Anthropic documents as requiring 30-day retention may still serve
-    # provider.zdr when listed here (expressly authorized orgs) (#2284).
+    # provider.zdr when listed here for EFS-authorized orgs (#2284 / #2440).
     retention_authorized: list[str] = Field(
         default_factory=list,
         description=(
-            "Frontier model ids allowed under provider.zdr despite Anthropic "
-            "30-day retention (Fable/Mythos). Empty refuses those models."
+            "Frontier model ids allowed under `provider.zdr` despite Anthropic "
+            "30-day retention (Fable/Mythos). Empty refuses those models. Use "
+            "only for orgs with Anthropic [Enterprise Frontier Safeguards "
+            "(EFS)](https://platform.claude.com/docs/en/manage-claude/"
+            "enterprise-frontier-safeguards/overview) — customer-owned Sealed "
+            "Safety Data storage (not Anthropic-managed). Without EFS, listing "
+            "a model here claims ZDR while Anthropic still retains (or stores "
+            "sealed data on Anthropic-managed storage). Operator signals on "
+            "the Anthropic side: `external_storage.failed` / "
+            "`external_storage.recovered` (daari does not relay these webhooks)."
         ),
     )
     timeout_s: dict[str, float] = Field(
