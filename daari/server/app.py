@@ -1584,4 +1584,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from daari.server.body_limit import install_body_size_limit
 
     install_body_size_limit(app, resolved)
+    # Outside body limit so late stream headers are still stripped (#2427).
+    from daari.server.include_daari_headers import install_omit_daari_headers
+
+    install_omit_daari_headers(app, resolved)
     return app

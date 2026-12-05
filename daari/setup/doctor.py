@@ -60,6 +60,9 @@ def run_doctor(
     omit_ip_tip = _check_audit_omit_client_ip(cfg)
     if omit_ip_tip is not None:
         results.append(omit_ip_tip)
+    omit_headers_tip = _check_include_daari_headers(cfg)
+    if omit_headers_tip is not None:
+        results.append(omit_headers_tip)
     results.extend(_check_ollama(cfg, httpx_client, l4_required=cursor_configured))
     results.append(_check_embedding_endpoint(cfg, httpx_client))
     results.append(_check_mlx(cfg, httpx_client))
@@ -436,6 +439,27 @@ def _check_audit_omit_client_ip(settings: Settings) -> CheckResult | None:
             "security.audit.omit_client_ip is on — new audit rows store "
             f"{OMITTED_CLIENT_IP!r} instead of requester IPs; "
             "throttle/lockout in-memory behavior is unchanged"
+        ),
+        optional=True,
+    )
+
+
+def _check_include_daari_headers(settings: Settings) -> CheckResult | None:
+    """Informational tip when X-Daari-* response headers are omitted (#2427).
+
+    Absent when enabled (default). When off, remind operators that clients
+    will not see cost/tier/budget/ratelimit soft-warning headers on the wire.
+    """
+    include = getattr(getattr(settings, "server", None), "include_daari_headers", True)
+    if include:
+        return None
+    return CheckResult(
+        name="include_daari_headers",
+        ok=True,
+        detail=(
+            "server.include_daari_headers is off — clients will not see "
+            "X-Daari-* cost/tier/budget/ratelimit headers; ledger and "
+            "Prometheus scrape are unchanged"
         ),
         optional=True,
     )
