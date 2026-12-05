@@ -67,6 +67,26 @@ def as_openrouter_payload(prefs: ProviderPreferences) -> dict[str, Any]:
     )
 
 
+def apply_modality_provider(
+    prefs: ProviderPreferences | None,
+    *,
+    base_url: str,
+    slot_provider: str = "",
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Forward OpenRouter ``provider`` prefs on marketplace modality legs (#2429).
+
+    Returns ``(payload_fragment_or_None, dropped_param_names)``. Non-marketplace
+    slots strip honestly via ``dropped_params`` — never a silent drop.
+    """
+    if prefs is None:
+        return None, []
+    if (slot_provider or "").strip().lower() == "openrouter" or is_openrouter_base(
+        base_url
+    ):
+        return as_openrouter_payload(prefs), []
+    return None, ["provider"]
+
+
 def merge_provider_floor(
     client: ProviderPreferences | None,
     floor: Any,

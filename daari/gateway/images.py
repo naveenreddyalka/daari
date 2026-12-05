@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -21,6 +22,16 @@ from daari.gateway.l6_passthrough import (
     post_l6,
     region_pin_from_request,
     resolve_l6_targets,
+)
+from daari.gateway.provider_prefs import (
+    ProviderPreferences,
+    ZdrUnavailable,
+    apply_modality_provider,
+    as_openrouter_payload,
+    configured_frontier_slots,
+    is_openrouter_base,
+    parse_provider,
+    require_zdr_slot,
 )
 from daari.gateway.request_log import log_gateway_event
 from daari.router.deadline import (
@@ -232,6 +243,40 @@ class ImagesGenerationsRequest(BaseModel):
     user: str | None = Field(default=None)
     # OpenAI Priority / Flex / Ultrafast / standard — meters image spend (#2428).
     service_tier: str | None = Field(default=None)
+    # OpenRouter ImageGenerationProviderPreferences (zdr / data_collection) (#2429).
+    provider: Any | None = Field(default=None)
+
+
+def _parse_images_provider(raw: Any) -> ProviderPreferences | None | JSONResponse:
+    """Parse OpenRouter-shaped provider prefs; invalid shapes → 400 (#2429)."""
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return None
+        try:
+            raw = json.loads(text)
+        except Exception:
+            return _error(
+                400,
+                "invalid_request_error",
+                "provider must be a JSON object with OpenRouter preferences",
+            )
+    if not isinstance(raw, dict):
+        return _error(
+            400,
+            "invalid_request_error",
+            "provider must be a JSON object with OpenRouter preferences",
+        )
+    try:
+        return parse_provider(raw)
+    except Exception as exc:
+        return _error(
+            400,
+            "invalid_request_error",
+            f"invalid provider preferences: {exc}",
+        )
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -466,6 +511,11 @@ async def handle_images_generations(
     if not prompt:
         return _error(400, "invalid_request_error", "prompt is required")
 
+    prefs_or_err = _parse_images_provider(body.provider)
+    if isinstance(prefs_or_err, JSONResponse):
+        return prefs_or_err
+    provider_prefs = prefs_or_err
+
     ctx = request.app.state.ctx
     settings = ctx.settings
     seconds = _images_deadline_seconds(request, settings)
@@ -501,6 +551,21 @@ async def handle_images_generations(
         log_gateway_event("images_unavailable", {"reason": "frontier_disabled_or_no_key"})
         abandon_slot(idem_slot)
         return _error(501, "not_implemented", _UNAVAILABLE)
+
+    if provider_prefs is not None and any(
+        (t.slot_id or "").lower() == "openrouter" or is_openrouter_base(t.base_url)
+        for t in targets
+    ):
+        # Fail closed only when a marketplace leg would forward zdr (#2429).
+        try:
+            require_zdr_slot(provider_prefs, configured_frontier_slots(settings))
+        except ZdrUnavailable as exc:
+            log_gateway_event(
+                "images_zdr_unavailable",
+                {"provider_prefs": as_openrouter_payload(provider_prefs)},
+            )
+            abandon_slot(idem_slot)
+            return _error(400, "zdr_unavailable", str(exc))
 
     # Prefer explicit body.model, then images_default_model — not the chat
     # frontier provider model, which is often a text id (#2249).
@@ -541,20 +606,21 @@ async def handle_images_generations(
             response_format=body.response_format,
             user=body.user,
             service_tier=body.service_tier,
+            provider=body.provider,
         )
 
     n = int(body.n or 1)
-    payload: dict[str, Any] = {"prompt": prompt, "model": model, "n": n}
+    base_payload: dict[str, Any] = {"prompt": prompt, "model": model, "n": n}
     if body.size:
-        payload["size"] = body.size
+        base_payload["size"] = body.size
     if body.quality:
-        payload["quality"] = body.quality
+        base_payload["quality"] = body.quality
     if body.response_format:
-        payload["response_format"] = body.response_format
+        base_payload["response_format"] = body.response_format
     if body.user:
-        payload["user"] = body.user
+        base_payload["user"] = body.user
     if body.service_tier:
-        payload["service_tier"] = body.service_tier
+        base_payload["service_tier"] = body.service_tier
 
     retry_settings = getattr(getattr(settings, "upstream", None), "retry", None)
     metrics = getattr(ctx, "metrics", None)
@@ -562,6 +628,19 @@ async def handle_images_generations(
     last_upstream: httpx.Response | None = None
 
     for target in targets:
+        payload = dict(base_payload)
+        applied_prefs, dropped = apply_modality_provider(
+            provider_prefs,
+            base_url=target.base_url,
+            slot_provider=target.slot_id,
+        )
+        if applied_prefs is not None:
+            payload["provider"] = applied_prefs
+        warning = (
+            "provider preferences not forwarded on non-marketplace image slot"
+            if dropped
+            else None
+        )
         headers = {
             "Authorization": f"Bearer {target.api_key}",
             "Content-Type": "application/json",
@@ -625,7 +704,21 @@ async def handle_images_generations(
         except Exception:
             abandon_slot(idem_slot)
             return _error(502, "bad_gateway", "Images upstream returned non-JSON.")
-        log_gateway_event("images_ok", {"model": model, "n": n, "slot": target.slot_id})
+        prefs_for_meta = (
+            applied_prefs
+            if applied_prefs is not None
+            else (as_openrouter_payload(provider_prefs) if provider_prefs else None)
+        )
+        log_gateway_event(
+            "images_ok",
+            {
+                "model": model,
+                "n": n,
+                "slot": target.slot_id,
+                "provider_prefs": prefs_for_meta,
+                "dropped_params": dropped or None,
+            },
+        )
         caller = _caller_client_id(request)
         charge = _charge_for(
             ctx,
@@ -666,6 +759,8 @@ async def handle_images_generations(
             executor="frontier",
             session_id=session_id_from_request(request),
             savings=getattr(getattr(ctx, "router", None), "session_savings", None),
+            dropped_params=dropped or None,
+            warning=warning,
         )
         complete_json_slot(idem_slot, status_code=200, payload=data)
         return JSONResponse(data, headers=cost_headers)
@@ -706,6 +801,7 @@ async def handle_images_edits(
     size: str | None = None,
     response_format: str | None = None,
     user: str | None = None,
+    provider: Any | None = None,
 ) -> Any:
     """POST /v1/images/edits — multipart L6 passthrough (#1097)."""
     from daari.gateway.model_access import (
@@ -725,6 +821,11 @@ async def handle_images_edits(
     if image is None:
         return _error(400, "invalid_request_error", "image is required")
 
+    prefs_or_err = _parse_images_provider(provider)
+    if isinstance(prefs_or_err, JSONResponse):
+        return prefs_or_err
+    provider_prefs = prefs_or_err
+
     ctx = request.app.state.ctx
     settings = ctx.settings
     seconds = _images_deadline_seconds(request, settings)
@@ -741,6 +842,7 @@ async def handle_images_edits(
                     size=size,
                     response_format=response_format,
                     user=user,
+                    provider=provider,
                 )
         except RequestDeadlineExceeded as exc:
             return request_deadline_response(exc)
@@ -786,6 +888,19 @@ async def handle_images_edits(
         log_gateway_event("images_edits_unavailable", {"reason": "frontier_disabled_or_no_key"})
         return _error(501, "not_implemented", _UNAVAILABLE)
 
+    if provider_prefs is not None and any(
+        (t.slot_id or "").lower() == "openrouter" or is_openrouter_base(t.base_url)
+        for t in targets
+    ):
+        try:
+            require_zdr_slot(provider_prefs, configured_frontier_slots(settings))
+        except ZdrUnavailable as exc:
+            log_gateway_event(
+                "images_edits_zdr_unavailable",
+                {"provider_prefs": as_openrouter_payload(provider_prefs)},
+            )
+            return _error(400, "zdr_unavailable", str(exc))
+
     resolved_model = (model or "").strip() or default_model
     denied = reject_disallowed_model(request, resolved_model, settings)
     if denied is not None:
@@ -811,15 +926,15 @@ async def handle_images_edits(
     prompt_text = policy.text
 
     count = int(n or 1)
-    form: dict[str, str] = {
+    base_form: dict[str, str] = {
         "prompt": prompt_text,
         "model": resolved_model,
         "n": str(count),
     }
     if size:
-        form["size"] = size
+        base_form["size"] = size
     if response_format:
-        form["response_format"] = response_format
+        base_form["response_format"] = response_format
 
     files: dict[str, tuple[str, bytes, str]] = {
         "image": (image_name, image_bytes, image_type),
@@ -833,6 +948,19 @@ async def handle_images_edits(
     last_upstream: httpx.Response | None = None
 
     for target in targets:
+        form = dict(base_form)
+        applied_prefs, dropped = apply_modality_provider(
+            provider_prefs,
+            base_url=target.base_url,
+            slot_provider=target.slot_id,
+        )
+        if applied_prefs is not None:
+            form["provider"] = json.dumps(applied_prefs, separators=(",", ":"))
+        warning = (
+            "provider preferences not forwarded on non-marketplace image slot"
+            if dropped
+            else None
+        )
         headers = {"Authorization": f"Bearer {target.api_key}"}
         url = f"{target.base_url}/images/edits"
         try:
@@ -891,9 +1019,20 @@ async def handle_images_edits(
             data = upstream.json()
         except Exception:
             return _error(502, "bad_gateway", "Images edits upstream returned non-JSON.")
+        prefs_for_meta = (
+            applied_prefs
+            if applied_prefs is not None
+            else (as_openrouter_payload(provider_prefs) if provider_prefs else None)
+        )
         log_gateway_event(
             "images_edits_ok",
-            {"model": resolved_model, "n": count, "slot": target.slot_id},
+            {
+                "model": resolved_model,
+                "n": count,
+                "slot": target.slot_id,
+                "provider_prefs": prefs_for_meta,
+                "dropped_params": dropped or None,
+            },
         )
         caller = _caller_client_id(request)
         charge = _charge_for(ctx, model=resolved_model, upstream=data, n=count)
@@ -928,6 +1067,8 @@ async def handle_images_edits(
             executor="frontier",
             session_id=session_id_from_request(request),
             savings=getattr(getattr(ctx, "router", None), "session_savings", None),
+            dropped_params=dropped or None,
+            warning=warning,
         )
         return JSONResponse(data, headers=cost_headers)
 

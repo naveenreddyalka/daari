@@ -10387,6 +10387,19 @@ untouched. Opt-in `X-Daari-Meta` / `daari_meta` body field is unchanged. Doctor
 tip `include_daari_headers` when the dial is off. Covered by
 `tests/unit/test_include_daari_headers.py`.
 
+### Image modality provider.zdr / data_collection ([#2429](https://github.com/naveenreddyalka/daari/issues/2429))
+
+<!-- tracking:#2429 -->
+**Status:** Done (2026-12-05). `/v1/images/generations` and `/v1/images/edits`
+accept an optional OpenRouter-shaped `provider` object (`zdr`,
+`data_collection`, …) via shared `provider_prefs` helpers (not forked).
+Marketplace/OpenRouter slots forward the payload; non-marketplace slots strip
+honestly (`x-daari-dropped-params: provider` + warning). `zdr: true` fails
+closed when a marketplace leg would forward but no slot declares zdr.
+Request-log events record `provider_prefs`. No in-tree video modality route —
+video is a follow-up once that door exists; `apply_modality_provider` is
+reusable. Covered by `tests/unit/test_images_provider_prefs.py`.
+
 ### Priority + cached image token billing ([#2428](https://github.com/naveenreddyalka/daari/issues/2428))
 
 <!-- tracking:#2428 -->

@@ -324,6 +324,8 @@ def modality_response_headers(
     executor: str | None = None,
     session_id: str | None = None,
     savings: SessionAvoidedStore | None = None,
+    dropped_params: list[str] | None = None,
+    warning: str | None = None,
 ) -> dict[str, str]:
     """Cost-split headers for embeddings / audio / moderations / rerank (#1062)."""
     label = (tier or "").strip() or "local"
@@ -336,6 +338,8 @@ def modality_response_headers(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         cost_usd=cost_usd,
+        dropped_params=list(dropped_params) if dropped_params else None,
+        warning=warning,
     )
     return response_cost_headers(
         meta,
