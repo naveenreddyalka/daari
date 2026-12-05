@@ -10411,6 +10411,16 @@ not crash. `cost_breakdown` / `cost_usd` accept `image_tokens` /
 `cached_image_tokens` for multimodal chat/Responses. Covered by
 `tests/unit/test_priority_image_pricing.py`.
 
+### Responses honor reasoning.exclude ([#2434](https://github.com/naveenreddyalka/daari/issues/2434))
+
+<!-- tracking:#2434 -->
+**Status:** Done (2026-12-05). `POST /v1/responses` strips reasoning output
+items (summary and `encrypted_content`) when `reasoning.exclude` is true;
+`include: [reasoning.encrypted_content]` does not override exclude. Usage is
+unchanged. The response store keeps the full reasoning item for
+`previous_response_id` chains; only client-facing create/stream emission
+strips. Covered by `tests/unit/test_responses_reasoning_exclude.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
