@@ -508,6 +508,33 @@ def _public_body(stored: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in stored.items() if not key.startswith("_")}
 
 
+def _apply_reasoning_exclude_to_response(
+    body: dict[str, Any], *, exclude: bool
+) -> dict[str, Any]:
+    """Omit reasoning output items from a client-facing Responses body (#2434).
+
+    ``include: [\"reasoning.encrypted_content\"]`` does not override exclude —
+    both summary and encrypted_content variants are stripped. Usage is left
+    untouched (billing truth). Callers store the unstripped body so
+    ``previous_response_id`` chains keep reasoning.
+    """
+    if not exclude:
+        return body
+    output = body.get("output")
+    if not isinstance(output, list):
+        return body
+    stripped = [
+        item
+        for item in output
+        if not (isinstance(item, dict) and item.get("type") == "reasoning")
+    ]
+    if len(stripped) == len(output):
+        return body
+    out = dict(body)
+    out["output"] = stripped
+    return out
+
+
 _TERMINAL_STATUSES = frozenset({"completed", "incomplete", "failed", "cancelled"})
 _LEASE_ACTIVE_STATUSES = frozenset({"queued", "in_progress"})
 
@@ -1715,10 +1742,14 @@ class ResponsesGatewayAdapter(GatewayAdapter):
                 stored=body.store,
                 owner_key_id=owner_key_id,
             )
+            client_payload = _apply_reasoning_exclude_to_response(
+                payload,
+                exclude=bool(getattr(internal.sampling, "reasoning_exclude", False)),
+            )
             if idem_slot is not None:
                 idem_slot.complete(
                     status_code=200,
-                    response_body=json.dumps(payload, separators=(",", ":")),
+                    response_body=json.dumps(client_payload, separators=(",", ":")),
                     media_type="application/json",
                     stream=False,
                     assistant_text=result.content,
@@ -1726,7 +1757,7 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             from daari.gateway.cost_headers import response_cost_headers
 
             return JSONResponse(
-                payload,
+                client_payload,
                 headers=response_cost_headers(
                     result.daari_meta,
                     ctx.settings,
@@ -1875,7 +1906,9 @@ class ResponsesGatewayAdapter(GatewayAdapter):
     ) -> AsyncIterator[str]:
         """Re-emit the routed chat-completions stream as Responses events."""
         message_id = f"msg_{uuid.uuid4().hex[:12]}"
+        reasoning_id = f"rs_{uuid.uuid4().hex[:12]}"
         base = {"id": response_id, "object": "response", "model": internal.model}
+        reasoning_exclude = bool(getattr(internal.sampling, "reasoning_exclude", False))
         seq = 0
 
         def emit(event: str, payload: dict[str, Any]) -> str:
@@ -1904,6 +1937,8 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             },
         )
         collected: list[str] = []
+        reasoning_parts: list[str] = []
+        reasoning_item_emitted = False
         tool_acc: dict[int, dict[str, str]] = {}
         tool_item_ids: dict[int, str] = {}
         stream_finish: str | None = None
@@ -1926,6 +1961,23 @@ class ResponsesGatewayAdapter(GatewayAdapter):
                 raw_finish = delta.get("finish_reason")
                 if isinstance(raw_finish, str) and raw_finish.strip():
                     stream_finish = raw_finish.strip()
+                reasoning_piece = delta.get("reasoning") or delta.get("reasoning_content")
+                if isinstance(reasoning_piece, str) and reasoning_piece:
+                    reasoning_parts.append(reasoning_piece)
+                    if not reasoning_exclude and not reasoning_item_emitted:
+                        reasoning_item_emitted = True
+                        yield emit(
+                            "response.output_item.added",
+                            {
+                                "type": "response.output_item.added",
+                                "output_index": 0,
+                                "item": {
+                                    "type": "reasoning",
+                                    "id": reasoning_id,
+                                    "summary": [],
+                                },
+                            },
+                        )
                 text_delta = delta.get("content")
                 if text_delta:
                     collected.append(text_delta)
@@ -1994,7 +2046,37 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             )
             return
         text = "".join(collected)
+        reasoning_text = "".join(reasoning_parts).strip()
         output: list[dict[str, Any]] = []
+        if reasoning_text:
+            reasoning_item = {
+                "type": "reasoning",
+                "id": reasoning_id,
+                "summary": [{"type": "summary_text", "text": reasoning_text}],
+            }
+            output.append(reasoning_item)
+            if not reasoning_exclude:
+                if not reasoning_item_emitted:
+                    yield emit(
+                        "response.output_item.added",
+                        {
+                            "type": "response.output_item.added",
+                            "output_index": 0,
+                            "item": {
+                                "type": "reasoning",
+                                "id": reasoning_id,
+                                "summary": [],
+                            },
+                        },
+                    )
+                yield emit(
+                    "response.output_item.done",
+                    {
+                        "type": "response.output_item.done",
+                        "output_index": 0,
+                        "item": reasoning_item,
+                    },
+                )
         yield emit(
             "response.output_text.done",
             {
@@ -2057,10 +2139,13 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             completed["incomplete_details"] = incomplete_details
         if metadata is not None:
             completed["metadata"] = metadata
+        client_completed = _apply_reasoning_exclude_to_response(
+            completed, exclude=reasoning_exclude
+        )
         terminal_event = (
             "response.incomplete" if terminal_status == "incomplete" else "response.completed"
         )
-        yield emit(terminal_event, {"type": terminal_event, "response": completed})
+        yield emit(terminal_event, {"type": terminal_event, "response": client_completed})
         if store is not None:
             store.put(
                 response_id,
