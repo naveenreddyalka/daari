@@ -1675,6 +1675,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             size: str | None = Form(default=None),
             response_format: str | None = Form(default=None),
             user: str | None = Form(default=None),
+            provider: str | None = Form(default=None),
         ) -> Any:
             """OpenAI-shaped image edits via configured L6 (#1097)."""
             from daari.gateway.images import handle_images_edits
@@ -1689,6 +1690,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 size=size,
                 response_format=response_format,
                 user=user,
+                provider=provider,
             )
 
         @router.post("/v1/images/variations", response_model=None)

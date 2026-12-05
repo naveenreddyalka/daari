@@ -24,9 +24,7 @@ class ZdrUnavailable(Exception):
     """`zdr: true` was requested but no L6 slot declares zero-data-retention."""
 
     def __init__(self) -> None:
-        super().__init__(
-            "no configured L6 provider declares zdr; refusing to drop the constraint"
-        )
+        super().__init__("no configured L6 provider declares zdr; refusing to drop the constraint")
 
 
 class ZdrRetentionConflict(Exception):
@@ -65,6 +63,24 @@ def as_openrouter_payload(prefs: ProviderPreferences) -> dict[str, Any]:
     return prefs.model_dump(exclude_none=True, exclude_defaults=True) | (
         {"zdr": True} if prefs.zdr else {}
     )
+
+
+def apply_modality_provider(
+    prefs: ProviderPreferences | None,
+    *,
+    base_url: str,
+    slot_provider: str = "",
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Forward OpenRouter ``provider`` prefs on marketplace modality legs (#2429).
+
+    Returns ``(payload_fragment_or_None, dropped_param_names)``. Non-marketplace
+    slots strip honestly via ``dropped_params`` — never a silent drop.
+    """
+    if prefs is None:
+        return None, []
+    if (slot_provider or "").strip().lower() == "openrouter" or is_openrouter_base(base_url):
+        return as_openrouter_payload(prefs), []
+    return None, ["provider"]
 
 
 def merge_provider_floor(
@@ -338,9 +354,7 @@ def count_server_tool_usage(data: dict[str, Any]) -> dict[str, int]:
             request_counts[key] = n
 
     keys = set(item_counts) | set(request_counts)
-    return {
-        key: max(item_counts.get(key, 0), request_counts.get(key, 0)) for key in keys
-    }
+    return {key: max(item_counts.get(key, 0), request_counts.get(key, 0)) for key in keys}
 
 
 def resolve_server_tool_prices(pricing: Any = None) -> dict[str, float]:
