@@ -418,6 +418,10 @@ rates. Current flagship and workhorse models, USD per 1M tokens:
 | `gpt-6.1-sol` | 2.00 | 0.10 | 2.50 | 10.00 | OpenAI (2026-09-29); 5× cheaper than Astra; no published above-272K surcharge |
 | `gpt-6.2-astra` | 8.00 | 0.40 | 10.00 | 40.00 | OpenAI (2026-11-17); 30m/12h writes $10/$20; ≥272K → $16 / $0.80 / $60 (writes $20/$40) |
 | `gpt-6.2-sol` | 2.00 | 0.10 | 2.50 | 10.00 | OpenAI (2026-11-17); 30m/12h writes $2.50/$5; ≥272K → $4 / $0.20 / $15 (writes $5/$10) |
+| `gpt-6.2-astra-healthcare` | 8.00 | 0.40 | 10.00 | 40.00 | Healthcare config (promo ≥2026-12-31); same Standard short/long as Astra; Fast 2×; no Flex/Batch; ≥272K → $16 / $0.80 / $60 |
+| `gpt-6.2-sol-healthcare` | 2.00 | 0.10 | 2.50 | 10.00 | Healthcare config (promo ≥2026-12-31); same Standard short/long as Sol; Fast 2×; no Flex/Batch; ≥272K → $4 / $0.20 / $15 |
+| `gpt-6-astra-healthcare` | 10.00 | 1.00 | — | 50.00 | Healthcare config (promo ≥2026-12-31); published cache-write column is `-` (do not invent); ≥272K → $20 / $2 / $75; Fast 2×; no Flex/Batch |
+| `gpt-6.1-sol-healthcare` | 2.00 | 0.10 | — | 10.00 | Healthcare config (promo ≥2026-12-31); published cache-write column is `-`; ≥272K → $4 / $0.20 / $15; Fast 2×; no Flex/Batch |
 | `gpt-6.1-terra` | 1.00 | 0.05 | 1.25 | 5.00 | OpenAI (2026-10-26); ≥272K input → $2 / $7.50; tools via Responses; `reasoning.effort=none` allowed |
 | `chat-latest` | 5.00 | 0.50 | — | 30.00 | Rolling ChatGPT Instant alias (updated 2026-10-07); underlying snapshot moves — prefer `gpt-6-astra` for production pins |
 | `gpt-6-luna` | 0.10 | 0.01 | — | 0.50 | Chat/Responses. `POST /v1/decisions` is input-only: $0.10 in, $0.01 cached, $0 out |

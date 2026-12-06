@@ -10449,6 +10449,17 @@ and `/v1/decisions` honor `X-Daari-Deadline-Ms` (and config default) via
 returns 504 without an upstream call. Covered by
 `tests/unit/test_request_deadline.py`.
 
+### OpenAI healthcare model configuration catalog ([#2453](https://github.com/naveenreddyalka/daari/issues/2453))
+
+<!-- tracking:#2453 -->
+**Status:** Done (2026-12-06). Ships `gpt-6.2-astra-healthcare`,
+`gpt-6.2-sol-healthcare`, `gpt-6-astra-healthcare`, and
+`gpt-6.1-sol-healthcare` with published Standard short/long rates, honest
+absence of cache-write fields on older ids, `supports_flex: false`, Fast 2×
+via `service_tier`, `/v1/models` discovery cards, and parent param_compat
+inheritance. Promo window documented through at least 2026-12-31 (no invented
+baseline). Covered by `tests/unit/test_openai_healthcare_pricing.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

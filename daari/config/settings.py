@@ -2051,6 +2051,58 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "launched": "2026-11-17",
         "supports_flex": False,
     },
+    # OpenAI healthcare model configurations (Responses clinical harness;
+    # 2026-11-24 changelog). Standard short/long rates match the parent
+    # Astra/Sol counterparts. Absent from Batch/Flex tables. Promo rates
+    # published at least through 2026-12-31 — no post-promo baseline listed,
+    # so do not invent one. Older healthcare ids publish ``-`` for cache
+    # writes; omit those fields so longest-prefix does not invent parent rates.
+    # https://developers.openai.com/api/docs/pricing
+    # https://help.openai.com/en/articles/20001656-healthcare-model-configurations-in-the-openai-api
+    "gpt-6.2-astra-healthcare": {
+        "input_per_1m": 8.00,
+        "output_per_1m": 40.00,
+        "cached_input_per_1m": 0.40,
+        "cache_write_30m_per_1m": 10.00,
+        "cache_write_12h_per_1m": 20.00,
+        "input_threshold_tokens": 272_000,
+        "above_input_per_1m": 16.00,
+        "above_output_per_1m": 60.00,
+        "launched": "2026-11-24",
+        "supports_flex": False,
+    },
+    "gpt-6.2-sol-healthcare": {
+        "input_per_1m": 2.00,
+        "output_per_1m": 10.00,
+        "cached_input_per_1m": 0.10,
+        "cache_write_30m_per_1m": 2.50,
+        "cache_write_12h_per_1m": 5.00,
+        "input_threshold_tokens": 272_000,
+        "above_input_per_1m": 4.00,
+        "above_output_per_1m": 15.00,
+        "launched": "2026-11-24",
+        "supports_flex": False,
+    },
+    "gpt-6-astra-healthcare": {
+        "input_per_1m": 10.00,
+        "output_per_1m": 50.00,
+        "cached_input_per_1m": 1.00,
+        "input_threshold_tokens": 272_000,
+        "above_input_per_1m": 20.00,
+        "above_output_per_1m": 75.00,
+        "launched": "2026-11-24",
+        "supports_flex": False,
+    },
+    "gpt-6.1-sol-healthcare": {
+        "input_per_1m": 2.00,
+        "output_per_1m": 10.00,
+        "cached_input_per_1m": 0.10,
+        "input_threshold_tokens": 272_000,
+        "above_input_per_1m": 4.00,
+        "above_output_per_1m": 15.00,
+        "launched": "2026-11-24",
+        "supports_flex": False,
+    },
     # OpenAI gpt-6.1-terra (2026-10-26): $1 / $0.05 cached / $5 Standard.
     # ≥272K input → 2× input/cache and 1.5× output for the full request.
     # https://developers.openai.com/api/docs/models/gpt-6.1-terra
