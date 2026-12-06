@@ -11,37 +11,41 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-05)
+## Where daari stands (verified in-tree, 2026-12-06)
 
-**Loop velocity.** Main absorbed OpenRouter provider prefs on image modality
-doors, priority + cached-image token billing, omit-`X-Daari-*` operator dial,
-Gemini 4 Neon catalog, TTS duration billing, Cache-Control no-cache/no-store,
-and the operator data-policy floor. Prior wave: batch linked-billing refuse,
-Anthropic linked billing (+ `code_execution` refuse), tenant-BYOK breaker,
-Extractions BYOK, chat/Messages `previous_response_id` refuse, speech
-`input_references`, flex gate, Ollama facade tools, tool-fee Grafana.
-Eligible `auto-dev` backlog is **98** (≥20 cap) — this run files **zero**
-new issues so the drain can continue.
+**Loop velocity.** Since the 12-05 scan main absorbed six more:
+`reasoning.exclude` honored on `/v1/responses`, Anthropic EFS
+`retention_authorized` setup honesty, `zdr_retention_required` refusal
+metrics, `X-Daari-Deadline-Ms` on the remaining L6 modality doors, the
+OpenAI healthcare model catalog rates, and the PHI/BAA doctor tip. Prior
+wave (12-01→12-05): image provider prefs, priority + cached-image billing,
+omit-`X-Daari-*`, Gemini Neon, TTS duration, Cache-Control, data-policy
+floor, linked billing, BYOK breaker, facade tools. Eligible `auto-dev`
+backlog is **92** (≥20 cap) — this run files **zero** new issues so the
+drain can continue.
 
-**Outward (delta since 12-03).** LiteLLM stable **1.112.2** (2026-12-04):
-PgBouncer key-auth fix, read-only-pod startup, `/v1beta/agents` refuses
-per-request `api_base` (set `GEMINI_API_BASE`) — floor moves **1.112.1 →
-1.112.2**. LTS **1.108.26** (2026-12-05): Bedrock Invoke service tiers +
-lowercase Bearer; **1.108.25** streamed SDK cost + Copilot/GHE login;
-**1.108.24** Claude `reasoning_effort: none`, Zoom Scribe, ElevenLabs
-`scribe_v3_live` — **compare bump when backlog drains** (supersedes
-1.108.23 watch). **1.113.0-rc.2** still hold GA (Gemini agents config only
-on top of rc.1); **1.114.0-dev.2** appears — ignore until RC. Portkey
-Enterprise Gateway still **2.35.0**. OpenRouter flat after **12-03**
-SCIM-group guardrail assignments + capacity policies. Ollama **0.40.21**
-GA (2026-12-04); **0.40.22-rc0** hold. Kong AI GW still **2.3.3** CVE-only.
+**Outward (delta since 12-05).** Weekend-flat on gateways: LiteLLM stable
+**1.112.2** / LTS **1.108.26** unchanged; **1.113.0-rc.2** hold GA;
+**1.114.0-dev.2** ignore until RC. Portkey still **2.35.0**; Kong still
+**2.3.3** CVE-only; OpenRouter flat after 12-03; Ollama **0.40.21** GA with
+**0.40.22-rc0** hold. Frontier-plane news the gateways have not absorbed:
+**OpenAI 12-03/12-04** — Health alerts (threshold/event notifications) and
+an org Admin API (`service_tier_settings`, `api_key_settings`: per-project
+service-tier allowlists, user-owned key-creation controls) — console/admin
+plane, Watch (daari keys/tier caps already cover the gateway side).
+**Anthropic** — Sonnet 4.5 **retired 11-30** on the API (never in daari's
+catalog — N/A); Opus 4.8 fast-mode removed 11-30 (the seeded fence already
+covers it); Terraform provider beta (12-03) and Managed Agents on Bedrock
+(12-01) — org-resource plane, not gateway-shaped, Watch.
 
 **Inward theme: drain + compare freshness.** FinOps/BYOK/retention bands
 still open under the cap; next compare bumps (LTS 1.108.26, stable 1.112.2)
 and Ollama 0.40.21 GA docs wait behind backlog. Portkey 2.35 MCP auth-URL /
 Decisions Gemini and OR TEE / STT-rerank discovery / batch-image `id` stay
 Watch. Pre-auth spend silence and Carbon cliff pins remain open from the
-12-01 filing band.
+12-01 filing band. Healthcare band half-shipped: catalog rates + PHI/BAA
+doctor tip landed; `configuration_update`, chat-latest note, and the night
+fence remain open.
 
 ---
 
@@ -67,9 +71,9 @@ Watch. Pre-auth spend silence and Carbon cliff pins remain open from the
 | 508–512 | BYOK `is_exclusive`; per-key headers; OAuth `extra_token_params`; provisional; `compaction_trigger` | 3–4 | 1–2 | OR / LiteLLM / Portkey | Tenancy + IdP + Codex wire | Open [#2510](https://github.com/naveenreddyalka/daari/issues/2510)–[#2514](https://github.com/naveenreddyalka/daari/issues/2514) |
 | 505–507 | Speech `output_delivery`; batches `/results`; evening fence | 2–3 | 2 | OpenRouter TTS/Batches | Local FileStore + hermetic pins | Open [#2470](https://github.com/naveenreddyalka/daari/issues/2470)–[#2472](https://github.com/naveenreddyalka/daari/issues/2472) |
 | 499–502 | Tenant-BYOK breaker; `context_management`; compare 1.111.0; overnight fence | 2–4 | 1–2 | LiteLLM / OpenRouter | Credential blast radius + wire-shape | Open / **Shipped** breaker |
-| 494–498 | Healthcare; PHI/BAA; `configuration_update`; chat-latest; night fence | 2–4 | 1–2 | OpenAI | Clinical pins + Responses honesty | Open [#2453](https://github.com/naveenreddyalka/daari/issues/2453)–[#2457](https://github.com/naveenreddyalka/daari/issues/2457) |
-| 474–493 | Data-policy; TTS duration; deadlines; Opus/EFS; Neon; fences | 2–4 | 1–2 | OR / LiteLLM / Anthropic | Policy + FinOps | Open bands; data-policy + TTS duration **Shipped** |
-| — | OR image provider prefs; priority/cached image billing; omit `X-Daari-*`; Gemini Neon; Cache-Control; batch `bill_to=user_profile` refuse; Anthropic linked billing + `code_execution` refuse; Extractions BYOK; chat/Messages `previous_response_id` refuse; speech `input_references`; flex gate; facade tools; tool-fee Grafana | 3–4 | 1–2 | Anthropic / LiteLLM / OR | Local FinOps + wrong-door honesty | **Shipped** (12-01→12-05) |
+| 494–498 | Healthcare; PHI/BAA; `configuration_update`; chat-latest; night fence | 2–4 | 1–2 | OpenAI | Clinical pins + Responses honesty | Healthcare rates + PHI/BAA tip **Shipped**; rest open [#2455](https://github.com/naveenreddyalka/daari/issues/2455)–[#2457](https://github.com/naveenreddyalka/daari/issues/2457) |
+| 474–493 | Data-policy; TTS duration; deadlines; Opus/EFS; Neon; fences | 2–4 | 1–2 | OR / LiteLLM / Anthropic | Policy + FinOps | Open bands; data-policy, TTS duration, `reasoning.exclude`, deadline modality doors, EFS honesty, ZDR metrics **Shipped** |
+| — | OR image provider prefs; priority/cached image billing; omit `X-Daari-*`; Gemini Neon; Cache-Control; batch `bill_to=user_profile` refuse; Anthropic linked billing + `code_execution` refuse; Extractions BYOK; chat/Messages `previous_response_id` refuse; speech `input_references`; flex gate; facade tools; tool-fee Grafana; `reasoning.exclude`; deadline modality doors; EFS honesty; ZDR refusal metrics; healthcare catalog + PHI/BAA tip | 3–4 | 1–2 | Anthropic / LiteLLM / OR / OpenAI | Local FinOps + wrong-door honesty | **Shipped** (12-01→12-06) |
 | 62–67 | Inventory; guardrail profiles; web-ui pagination; nested usage | 4–5 | 2–3 | OR / LiteLLM / Portkey | Ledger meters; console | **Shipped** |
 | 6 | Hot-reload `config.yaml` | 3 | 2 | LiteLLM config ownership | **Shipped** | Shipped |
 | 19 | Config ownership for `routing.compact_to_fit.*` | 3 | 2 | LiteLLM config ownership | Shipped | Shipped |
@@ -91,12 +95,19 @@ queues / gpt-live WebRTC / Redis-shared cooldowns / Meta Muse / Live Avatar /
 FOCUS 1.5 dashboards / Rust forwarding-policy; full OpenRouter alignment
 plugin; SCIM org-role mappings; OR capacity / SCIM-group guardrails; TEE
 catalog rates until `provider.tee` ships; `SpeechOutputModality.languages`
-until speech-model discovery; Ollama **0.40.22-rc0** until GA; Astra/Sol for
-Law + Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
-SCIM / Web IQ — demand-triggered.
+until speech-model discovery; Ollama **0.40.22-rc0** until GA; OpenAI org
+Admin API (service-tier allowlists, key-creation controls) + Health alerts —
+console plane; Anthropic Terraform provider / Managed Agents on Bedrock —
+org-resource plane; Astra/Sol for Law + Rosalind (row 8); Kong Cedar /
+Token Vault / semantic-router / A2A / SCIM / Web IQ — demand-triggered.
 
-Verified fine this run — don't re-audit: OR image provider prefs; priority +
-cached image token billing; omit-`X-Daari-*` dial; Gemini Neon catalog; TTS
+Verified fine this run — don't re-audit: Sonnet 4.5 retirement (11-30) N/A —
+model never in daari's catalog; Opus 4.8 fast-mode removal fence seeded;
+`reasoning.exclude` on /v1/responses; deadline on all L6 modality doors;
+`zdr_retention_required` metrics; healthcare catalog rates + PHI/BAA doctor
+tip; EFS `retention_authorized` setup honesty. Prior: OR image provider
+prefs; priority + cached image token billing; omit-`X-Daari-*` dial; Gemini
+Neon catalog; TTS
 duration billing; Cache-Control no-cache/no-store; data-policy floor; batch
 `bill_to=user_profile` refuse; Anthropic linked billing + `code_execution`
 refuse; Extractions BYOK; chat/Messages `previous_response_id` refuse; speech
@@ -137,6 +148,17 @@ profiles; nested multi-agent usage; global `server.header_policy`
 ---
 
 ## Changelog
+
+- **2026-12-06 (weekend-flat gateways; OpenAI org Admin API; Sonnet 4.5
+  retirement N/A; backlog cap)** — Outward: no new LiteLLM/Portkey/Kong/
+  OpenRouter/Ollama releases since 12-05 (1.114.0-dev.2 ignore; 1.113-rc.2 +
+  0.40.22-rc0 hold). New console/org-plane watches: OpenAI Health alerts +
+  org Admin API (service-tier allowlists, key-creation controls); Anthropic
+  Terraform provider beta + Managed Agents on Bedrock. Sonnet 4.5 retired
+  11-30 — N/A (never in catalog); Opus 4.8 fast-mode fence already seeded.
+  Inward: reasoning.exclude, deadline modality doors, EFS honesty, ZDR
+  refusal metrics, healthcare catalog + PHI/BAA tip Shipped. Eligible
+  backlog 92 → filed **zero**.
 
 - **2026-12-05 (LiteLLM 1.112.2 / LTS 1.108.26; Ollama 0.40.21 GA; backlog
   cap)** — Outward: LiteLLM stable 1.112.2 + LTS 1.108.26 (via 1.108.24–
