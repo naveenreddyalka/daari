@@ -9,7 +9,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from daari.gateway.client_errors import summarize_upstream_failure
+from daari.gateway.client_errors import request_deadline_response, summarize_upstream_failure
 from daari.gateway.l6_passthrough import (
     FrontierBindingError,
     L6Target,
@@ -22,6 +22,13 @@ from daari.gateway.l6_passthrough import (
     resolve_l6_targets,
 )
 from daari.gateway.request_log import log_gateway_event
+from daari.router.deadline import (
+    RequestDeadlineExceeded,
+    bind_request_deadline,
+    deadline_active,
+    parse_deadline_ms,
+    resolve_deadline_seconds,
+)
 
 _UNAVAILABLE = (
     "Moderations require a configured frontier (L6) OpenAI-compatible endpoint. "
@@ -191,6 +198,13 @@ def _record_request(
     )
 
 
+def _moderations_deadline_seconds(request: Request, settings: Any) -> float | None:
+    header_ms = parse_deadline_ms(request.headers.get("x-daari-deadline-ms"))
+    upstream = getattr(settings, "upstream", None)
+    setting = getattr(upstream, "request_deadline_seconds", None) if upstream else None
+    return resolve_deadline_seconds(header_ms, setting)
+
+
 async def handle_moderations(request: Request, body: ModerationsRequest) -> Any:
     from daari.gateway.idempotency import (
         abandon_slot,
@@ -210,6 +224,13 @@ async def handle_moderations(request: Request, body: ModerationsRequest) -> Any:
 
     ctx = request.app.state.ctx
     settings = ctx.settings
+    seconds = _moderations_deadline_seconds(request, settings)
+    if seconds is not None and not deadline_active():
+        try:
+            with bind_request_deadline(seconds, metrics=ctx.metrics):
+                return await handle_moderations(request, body)
+        except RequestDeadlineExceeded as exc:
+            return request_deadline_response(exc)
 
     idem_kind, idem_response, idem_slot = await resolve_idempotency(request, ctx, body)
     if idem_kind in {"replay", "conflict"} and idem_response is not None:
@@ -290,6 +311,9 @@ async def handle_moderations(request: Request, body: ModerationsRequest) -> Any:
                 retry=target.retry if target.retry is not None else retry_settings,
                 metrics=metrics,
             )
+        except RequestDeadlineExceeded as exc:
+            abandon_slot(idem_slot)
+            return request_deadline_response(exc)
         except httpx.HTTPStatusError as exc:
             last_upstream = exc.response
             last_exc = exc

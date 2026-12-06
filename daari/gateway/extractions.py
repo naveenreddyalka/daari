@@ -10,7 +10,11 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from daari.gateway.client_errors import backend_unavailable_message, summarize_upstream_failure
+from daari.gateway.client_errors import (
+    backend_unavailable_message,
+    request_deadline_response,
+    summarize_upstream_failure,
+)
 from daari.gateway.decisions import (
     BUILTIN_LOCAL_MODELS,
     default_local_model,
@@ -29,6 +33,13 @@ from daari.gateway.l6_passthrough import (
 )
 from daari.gateway.request_log import log_gateway_event
 from daari.pricing import cost_usd
+from daari.router.deadline import (
+    RequestDeadlineExceeded,
+    bind_request_deadline,
+    deadline_active,
+    parse_deadline_ms,
+    resolve_deadline_seconds,
+)
 
 _FIELD_TYPES = frozenset(
     {
@@ -660,6 +671,8 @@ async def _handle_frontier(
                 retry=target.retry if target.retry is not None else retry_settings,
                 metrics=metrics,
             )
+        except RequestDeadlineExceeded:
+            raise
         except httpx.HTTPStatusError as exc:
             last_upstream = exc.response
             last_exc = exc
@@ -855,6 +868,21 @@ async def _dispatch_extractions(request: Request, body: ExtractionsRequest) -> A
     return await _handle_local(request, body, model=canonical)
 
 
+def _extractions_deadline_seconds(request: Request, settings: Any) -> float | None:
+    header_ms = parse_deadline_ms(request.headers.get("x-daari-deadline-ms"))
+    upstream = getattr(settings, "upstream", None)
+    setting = getattr(upstream, "request_deadline_seconds", None) if upstream else None
+    return resolve_deadline_seconds(header_ms, setting)
+
+
 async def handle_extractions(request: Request, body: ExtractionsRequest) -> Any:
     """POST /v1/extractions."""
+    ctx = request.app.state.ctx
+    seconds = _extractions_deadline_seconds(request, ctx.settings)
+    if seconds is not None and not deadline_active():
+        try:
+            with bind_request_deadline(seconds, metrics=ctx.metrics):
+                return await handle_extractions(request, body)
+        except RequestDeadlineExceeded as exc:
+            return request_deadline_response(exc)
     return await _dispatch_extractions(request, body)

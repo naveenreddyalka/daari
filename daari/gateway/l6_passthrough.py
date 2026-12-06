@@ -158,7 +158,14 @@ async def post_l6(
     retry: Any | None = None,
     metrics: Any | None = None,
 ) -> httpx.Response:
-    """POST via run_upstream so transient failures retry with metrics."""
+    """POST via run_upstream so transient failures retry with metrics.
+
+    Honors a bound request deadline (#2447): spent budgets raise
+    ``RequestDeadlineExceeded`` before the httpx call.
+    """
+    from daari.router.deadline import nonstream_timeout
+
+    effective = nonstream_timeout(timeout, upstream)
     policy = (
         retry
         if isinstance(retry, RetryPolicy)
@@ -166,7 +173,9 @@ async def post_l6(
     )
 
     async def attempt() -> httpx.Response:
-        response = await client.post(url, headers=headers, json=payload, timeout=timeout)
+        response = await client.post(
+            url, headers=headers, json=payload, timeout=effective
+        )
         if is_retryable_status(
             response.status_code, failover_on_http_5xx=policy.failover_on_http_5xx
         ):
@@ -177,7 +186,7 @@ async def post_l6(
         attempt,
         upstream=upstream,
         policy=policy,
-        timeout=timeout,
+        timeout=effective,
         metrics=metrics,
     )
 
