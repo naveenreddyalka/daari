@@ -197,6 +197,14 @@ def require_zdr_retention_ok(
     raise ZdrRetentionConflict(blob)
 
 
+def note_zdr_retention_conflict(metrics: Any | None, exc: BaseException) -> None:
+    """Bump ``rejects[zdr_retention_required]`` when converting a retention refuse (#2441)."""
+    if not isinstance(exc, ZdrRetentionConflict):
+        return
+    if metrics is not None and hasattr(metrics, "record_reject"):
+        metrics.record_reject("zdr_retention_required")
+
+
 def normalize_region(value: str | None) -> str:
     return (value or "").strip().lower()
 

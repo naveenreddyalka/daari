@@ -10431,6 +10431,15 @@ Enterprise Frontier Safeguards (customer-owned Sealed Safety Data) and the
 silent lie without an EFS workspace. Covered by
 `tests/unit/test_zdr_retention_required.py`.
 
+### ZDR retention-required refuse counters ([#2441](https://github.com/naveenreddyalka/daari/issues/2441))
+
+<!-- tracking:#2441 -->
+**Status:** Done (2026-12-06). Chat and Messages paths that raise
+`ZdrRetentionConflict` bump `daari_rejects_total{kind="zdr_retention_required"}`
+(and the matching `/v1/daari/stats` `rejects` map). Authorized overrides and
+non-retention models leave the counter flat. Covered by
+`tests/unit/test_zdr_retention_metrics.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

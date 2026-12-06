@@ -46,6 +46,7 @@ from daari.gateway.provider_prefs import (
     configured_frontier_slots,
     parse_provider,
     require_zdr_slot,
+    note_zdr_retention_conflict,
     require_zdr_retention_ok,
     ZdrRetentionConflict,
     ZdrUnavailable,
@@ -792,6 +793,7 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                         authorized=ctx.settings.models.retention_authorized,
                     )
                 except (ZdrUnavailable, ZdrRetentionConflict) as exc:
+                    note_zdr_retention_conflict(ctx.metrics, exc)
                     raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc
 
             if body.stream:
@@ -898,6 +900,7 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                     },
                 )
             except (ZdrUnavailable, ZdrRetentionConflict) as exc:
+                note_zdr_retention_conflict(ctx.metrics, exc)
                 raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc
             except LegacyComputerToolRejected as exc:
                 raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc

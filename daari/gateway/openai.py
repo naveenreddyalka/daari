@@ -45,6 +45,7 @@ from daari.gateway.provider_prefs import (
     RegionUnavailable,
     ZdrRetentionConflict,
     ZdrUnavailable,
+    note_zdr_retention_conflict,
     require_zdr_retention_ok,
 )
 from daari.gateway.sampling import SamplingParams
@@ -1331,6 +1332,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         authorized=ctx.settings.models.retention_authorized,
                     )
                 except (ZdrUnavailable, ZdrRetentionConflict) as exc:
+                    note_zdr_retention_conflict(ctx.metrics, exc)
                     raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc
 
             from daari.gateway.idempotency import resolve_idempotency
@@ -1438,6 +1440,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             except (ZdrUnavailable, ZdrRetentionConflict) as exc:
                 if idem_slot is not None:
                     idem_slot.abandon()
+                note_zdr_retention_conflict(ctx.metrics, exc)
                 raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc
             except RegionUnavailable as exc:
                 if idem_slot is not None:
