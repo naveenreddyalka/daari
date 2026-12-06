@@ -49,6 +49,14 @@ dropped: `presence_penalty`, `n > 1`, `logprobs`, `top_logprobs`, `logit_bias`,
 are part of the cache key, so a 16-token answer is never served to a request asking
 for 500.
 
+On `POST /v1/responses`, GPT-6.2 append-only items `configuration_update` and
+`additional_tools` (OpenAI's keep-the-prefix-unchanged pattern) are forwarded in
+order on the L6 Responses leg so frontier cache/reasoning behavior matches a
+direct OpenAI call. Local tiers cannot honor them: they are stripped from the
+local prompt and the reply carries
+`daari_meta.warning=responses_prefix_items_ignored:configuration_update` (and/or
+`additional_tools`) instead of a silent drop.
+
 Image parts (`image_url`, Anthropic `image` sources, Ollama `images`) ride on
 `Message.images`. A vision request is forwarded to a vision-capable tier, or the
 gateway returns **422** — it never strips the image and answers as if the question

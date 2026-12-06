@@ -188,6 +188,8 @@ _COMPACT_PROMPT = (
 _HANDLED_MEDIA_PART_TYPES = frozenset({"input_image", "image_url", "image", "input_audio"})
 # Readable Responses content types we still cannot map into Message.content.
 _READABLE_DROPPED_PART_TYPES = frozenset({"input_file"})
+# GPT-6.2 append-only prefix items forwarded as-is on L6 Responses (#2455).
+_RESPONSES_PASSTHROUGH_ITEM_TYPES = frozenset({"configuration_update", "additional_tools"})
 
 
 def _part_readable_text(part: dict[str, Any]) -> str | None:
@@ -284,7 +286,21 @@ def responses_input_to_messages(
                 )
             )
             continue
+        if item_type in _RESPONSES_PASSTHROUGH_ITEM_TYPES:
+            # Keep wire order: marker message becomes the raw item on L6 (#2455).
+            messages.append(
+                Message(
+                    role="user",
+                    content="",
+                    responses_passthrough_item=dict(item),
+                )
+            )
+            continue
         if item_type != "message":
+            log_gateway_event(
+                "responses_input_item_dropped",
+                {"type": item_type if isinstance(item_type, str) else type(item_type).__name__},
+            )
             continue
         role = item.get("role", "user")
         content = item.get("content")
@@ -309,6 +325,33 @@ def _apply_dropped_content_warning(result: InternalResponse, dropped_parts: list
     note = _dropped_content_parts_warning(dropped_parts)
     if not note:
         return
+    existing = result.daari_meta.warning
+    result.daari_meta.warning = f"{existing}; {note}" if existing else note
+
+
+def _passthrough_item_types(messages: list[Message]) -> list[str]:
+    seen: list[str] = []
+    for message in messages:
+        item = message.responses_passthrough_item
+        if not isinstance(item, dict):
+            continue
+        raw = item.get("type")
+        if not isinstance(raw, str) or not raw or raw in seen:
+            continue
+        seen.append(raw)
+    return seen
+
+
+def _apply_passthrough_ignored_warning(
+    result: InternalResponse, messages: list[Message]
+) -> None:
+    """Local tiers cannot honor GPT-6.2 prefix items — warn instead of silent drop."""
+    if (result.daari_meta.tier or "").upper() == "L6":
+        return
+    types = _passthrough_item_types(messages)
+    if not types:
+        return
+    note = f"responses_prefix_items_ignored:{','.join(types)}"
     existing = result.daari_meta.warning
     result.daari_meta.warning = f"{existing}; {note}" if existing else note
 
@@ -1724,6 +1767,7 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             elif getattr(request.state, "rate_limit_soft", False):
                 result.daari_meta.warning = "rate_limit_warning"
             _apply_dropped_content_warning(result, meta.dropped_content_parts)
+            _apply_passthrough_ignored_warning(result, messages)
             status, incomplete_details = _status_from_result(result)
             payload = _response_body(
                 response_id,
@@ -1835,6 +1879,7 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             ):
                 return
             _apply_dropped_content_warning(result, internal.meta.dropped_content_parts)
+            _apply_passthrough_ignored_warning(result, internal.messages)
             status, incomplete_details = _status_from_result(result)
             payload = _response_body(
                 response_id,

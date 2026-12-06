@@ -44,8 +44,8 @@ and Ollama 0.40.21 GA docs wait behind backlog. Portkey 2.35 MCP auth-URL /
 Decisions Gemini and OR TEE / STT-rerank discovery / batch-image `id` stay
 Watch. Pre-auth spend silence and Carbon cliff pins remain open from the
 12-01 filing band. Healthcare band half-shipped: catalog rates + PHI/BAA
-doctor tip landed; `configuration_update`, chat-latest note, and the night
-fence remain open.
+doctor tip + `configuration_update` / `additional_tools` forwarding landed;
+chat-latest note and the night fence remain open.
 
 ---
 
@@ -71,7 +71,7 @@ fence remain open.
 | 508–512 | BYOK `is_exclusive`; per-key headers; OAuth `extra_token_params`; provisional; `compaction_trigger` | 3–4 | 1–2 | OR / LiteLLM / Portkey | Tenancy + IdP + Codex wire | Open [#2510](https://github.com/naveenreddyalka/daari/issues/2510)–[#2514](https://github.com/naveenreddyalka/daari/issues/2514) |
 | 505–507 | Speech `output_delivery`; batches `/results`; evening fence | 2–3 | 2 | OpenRouter TTS/Batches | Local FileStore + hermetic pins | Open [#2470](https://github.com/naveenreddyalka/daari/issues/2470)–[#2472](https://github.com/naveenreddyalka/daari/issues/2472) |
 | 499–502 | Tenant-BYOK breaker; `context_management`; compare 1.111.0; overnight fence | 2–4 | 1–2 | LiteLLM / OpenRouter | Credential blast radius + wire-shape | Open / **Shipped** breaker |
-| 494–498 | Healthcare; PHI/BAA; `configuration_update`; chat-latest; night fence | 2–4 | 1–2 | OpenAI | Clinical pins + Responses honesty | Healthcare rates + PHI/BAA tip **Shipped**; rest open [#2455](https://github.com/naveenreddyalka/daari/issues/2455)–[#2457](https://github.com/naveenreddyalka/daari/issues/2457) |
+| 494–498 | Healthcare; PHI/BAA; `configuration_update`; chat-latest; night fence | 2–4 | 1–2 | OpenAI | Clinical pins + Responses honesty | Healthcare + PHI tip + `configuration_update` **Shipped**; rest open [#2456](https://github.com/naveenreddyalka/daari/issues/2456)–[#2457](https://github.com/naveenreddyalka/daari/issues/2457) |
 | 474–493 | Data-policy; TTS duration; deadlines; Opus/EFS; Neon; fences | 2–4 | 1–2 | OR / LiteLLM / Anthropic | Policy + FinOps | Open bands; data-policy, TTS duration, `reasoning.exclude`, deadline modality doors, EFS honesty, ZDR metrics **Shipped** |
 | — | OR image provider prefs; priority/cached image billing; omit `X-Daari-*`; Gemini Neon; Cache-Control; batch `bill_to=user_profile` refuse; Anthropic linked billing + `code_execution` refuse; Extractions BYOK; chat/Messages `previous_response_id` refuse; speech `input_references`; flex gate; facade tools; tool-fee Grafana; `reasoning.exclude`; deadline modality doors; EFS honesty; ZDR refusal metrics; healthcare catalog + PHI/BAA tip | 3–4 | 1–2 | Anthropic / LiteLLM / OR / OpenAI | Local FinOps + wrong-door honesty | **Shipped** (12-01→12-06) |
 | 62–67 | Inventory; guardrail profiles; web-ui pagination; nested usage | 4–5 | 2–3 | OR / LiteLLM / Portkey | Ledger meters; console | **Shipped** |

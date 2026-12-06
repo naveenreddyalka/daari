@@ -10469,6 +10469,16 @@ authorization is separate from the model id, and the medical search index
 requires Responses web search. Builtin pricing catalog alone stays quiet.
 Covered by `tests/unit/test_doctor_healthcare_phi.py`.
 
+### Responses configuration_update / additional_tools (#2455)
+
+<!-- tracking:#2455 -->
+**Status:** Done (2026-12-06). GPT-6.2 append-only `configuration_update` and
+`additional_tools` input items are kept as ordered passthrough markers and
+forwarded on the L6 Responses payload (not silently dropped). Local tiers
+ignore them with `daari_meta.warning=responses_prefix_items_ignored:…`. Unknown
+item types emit one `responses_input_item_dropped` gateway event. Covered by
+`tests/unit/test_responses_configuration_update.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
