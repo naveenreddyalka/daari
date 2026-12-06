@@ -2379,7 +2379,12 @@ class PricingSettings(BaseModel):
             "shipped or configured key (explicit fields still override). "
             "Models absent here fall back to `usage.frontier_price_per_1k_tokens`; "
             "run `daari doctor` to list models being billed at the fallback rate "
-            "or aliases pointing at unknown keys. Set in config.yaml (not "
+            "or aliases pointing at unknown keys. Builtin OpenAI healthcare ids "
+            "(`*-healthcare`) do not authorize PHI — an applicable BAA / "
+            "HIPAA-eligible setup is required before processing protected health "
+            "information, and the medical search index only applies when "
+            "Responses web_search is enabled; doctor tips when a frontier pin or "
+            "VK allowlist selects a healthcare id. Set in config.yaml (not "
             "live-editable via the config editor ownership subset)."
         ),
     )

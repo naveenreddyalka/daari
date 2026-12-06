@@ -10460,6 +10460,15 @@ via `service_tier`, `/v1/models` discovery cards, and parent param_compat
 inheritance. Promo window documented through at least 2026-12-31 (no invented
 baseline). Covered by `tests/unit/test_openai_healthcare_pricing.py`.
 
+### Healthcare PHI/BAA doctor honesty ([#2454](https://github.com/naveenreddyalka/daari/issues/2454))
+
+<!-- tracking:#2454 -->
+**Status:** Done (2026-12-06). Docs + optional `daari doctor` tip when a
+frontier pin or VK allowlist selects an OpenAI healthcare model id: BAA/PHI
+authorization is separate from the model id, and the medical search index
+requires Responses web search. Builtin pricing catalog alone stays quiet.
+Covered by `tests/unit/test_doctor_healthcare_phi.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

@@ -189,6 +189,9 @@ def run_doctor(
     retention_efs_tip = _check_retention_authorized_efs(cfg)
     if retention_efs_tip is not None:
         results.append(retention_efs_tip)
+    healthcare_phi_tip = _check_healthcare_phi_baa(cfg)
+    if healthcare_phi_tip is not None:
+        results.append(healthcare_phi_tip)
     provider_floor_tip = _check_provider_floor(cfg)
     if provider_floor_tip is not None:
         results.append(provider_floor_tip)
@@ -3065,6 +3068,65 @@ def _check_retention_authorized_efs(settings: Settings) -> CheckResult | None:
             "Data storage on the Anthropic workspace; watch "
             "external_storage.failed / external_storage.recovered. Without EFS, "
             "ZDR claims are dishonest"
+        ),
+    )
+
+
+def _healthcare_pin_hits(settings: Settings) -> list[str]:
+    """Operator-configured healthcare ids (frontier pins + VK allowlists)."""
+    from daari.gateway.provider_prefs import configured_frontier_slots
+    from daari.router.capabilities import is_healthcare_model
+
+    hits: list[str] = []
+    for slot in configured_frontier_slots(settings):
+        model = (getattr(slot, "model", "") or "").strip()
+        if model and is_healthcare_model(model):
+            sid = (getattr(slot, "id", "") or "").strip() or "frontier"
+            hits.append(f"{sid}:{model}")
+
+    vk = getattr(getattr(settings, "server", None), "virtual_keys", None)
+    if vk is not None and bool(getattr(vk, "enabled", False)):
+        try:
+            from daari.auth.virtual_keys import VirtualKeyStore
+
+            store = VirtualKeyStore(settings.virtual_keys_path)
+            for key in store.list():
+                if bool(getattr(key, "revoked", False)):
+                    continue
+                for pattern in list(getattr(key, "allowed_models", None) or []):
+                    text = str(pattern or "").strip()
+                    if not text:
+                        continue
+                    # Exact / prefix healthcare ids; strip a trailing glob.
+                    probe = text[:-1] if text.endswith("*") else text
+                    if is_healthcare_model(probe):
+                        kid = getattr(key, "key_id", "") or getattr(key, "name", "vk")
+                        hits.append(f"vk:{kid}:{text}")
+        except Exception:
+            pass
+    return hits
+
+
+def _check_healthcare_phi_baa(settings: Settings) -> CheckResult | None:
+    """Warn when a healthcare model pin is configured without BAA honesty (#2454).
+
+    Builtin pricing catalog rows alone do not tip — only operator-enabled
+    frontier pins / VK allowlists that select a healthcare id.
+    """
+    hits = _healthcare_pin_hits(settings)
+    if not hits:
+        return None
+    named = ", ".join(dict.fromkeys(hits))
+    return CheckResult(
+        name="healthcare_phi_baa",
+        ok=False,
+        optional=True,
+        detail=(
+            f"healthcare model pin(s) configured ({named}): OpenAI healthcare "
+            "model ids do not authorize PHI — an applicable BAA and account/tool "
+            "setup are required before processing protected health information; "
+            "the dedicated medical search index applies only when web search "
+            "(web_search) is enabled on Responses"
         ),
     )
 

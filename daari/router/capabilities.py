@@ -118,6 +118,13 @@ for _healthcare_model in _HEALTHCARE_CATALOG_MODELS:
     _FRONTIER_CAPABILITIES[_healthcare_model] = _HEALTHCARE_CAPABILITIES
 
 
+def is_healthcare_model(model_id: str) -> bool:
+    """True when ``model_id`` is an OpenAI healthcare configuration (#2453/#2454)."""
+    from daari.pricing import matching_model_key
+
+    return matching_model_key(model_id, _HEALTHCARE_CATALOG_MODELS) is not None
+
+
 class UnsupportedCapability(Exception):
     """The request needs a capability no configured local model declares."""
 
