@@ -39,6 +39,8 @@ class FrontierParamCompatResult:
 # (chat completions tools unsupported). Same GPT-6 restriction family.
 # gpt-6.2-astra / gpt-6.2-sol: same sampler strip + Responses tools;
 # reasoning_effort=none floors to low (OpenAI GPT-6.2 migration guide).
+# *-healthcare configs inherit the parent row via longest-prefix match
+# (unit-pinned in test_openai_healthcare_pricing.py / #2453).
 # gpt-6.1-terra: same sampler strip + Responses tools, but publishes
 # reasoning.effort=none — do not floor it.
 # claude-sonnet-5-5 / claude-opus-5-5 / claude-haiku-5-5: adaptive thinking

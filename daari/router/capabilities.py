@@ -103,6 +103,20 @@ _LIVE_CATALOG_MODELS: tuple[str, ...] = ("gpt-live-1.1", "gpt-live-1")
 for _live_model in _LIVE_CATALOG_MODELS:
     _FRONTIER_CAPABILITIES[_live_model] = _LIVE_CAPABILITIES
 
+# OpenAI healthcare model configurations — same multimodal set as parent
+# Astra/Sol; always listed on /v1/models for discovery honesty (#2453).
+_HEALTHCARE_CATALOG_MODELS: tuple[str, ...] = (
+    "gpt-6.2-astra-healthcare",
+    "gpt-6.2-sol-healthcare",
+    "gpt-6-astra-healthcare",
+    "gpt-6.1-sol-healthcare",
+)
+_HEALTHCARE_CAPABILITIES: frozenset[str] = frozenset(
+    {"tools", "json", "vision", "audio", "long_context"}
+)
+for _healthcare_model in _HEALTHCARE_CATALOG_MODELS:
+    _FRONTIER_CAPABILITIES[_healthcare_model] = _HEALTHCARE_CAPABILITIES
+
 
 class UnsupportedCapability(Exception):
     """The request needs a capability no configured local model declares."""
@@ -323,6 +337,10 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
     # OpenAI Live duration catalog — discovery honesty only (#2394).
     for model_id in _LIVE_CATALOG_MODELS:
         add(model_id, "openai", _LIVE_CAPABILITIES)
+
+    # OpenAI healthcare configs — discovery honesty (#2453).
+    for model_id in _HEALTHCARE_CATALOG_MODELS:
+        add(model_id, "openai", _HEALTHCARE_CAPABILITIES)
 
     def alias_of(source_id: str, alias_id: str) -> None:
         """Copy a tier card onto a :floor / :nitro id (#1733)."""
