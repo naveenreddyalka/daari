@@ -10440,6 +10440,15 @@ silent lie without an EFS workspace. Covered by
 non-retention models leave the counter flat. Covered by
 `tests/unit/test_zdr_retention_metrics.py`.
 
+### Deadline header on remaining L6 modality doors ([#2447](https://github.com/naveenreddyalka/daari/issues/2447))
+
+<!-- tracking:#2447 -->
+**Status:** Done (2026-12-06). `/v1/moderations`, `/v1/rerank`, `/v1/extractions`,
+and `/v1/decisions` honor `X-Daari-Deadline-Ms` (and config default) via
+`bind_request_deadline` + `post_l6` `nonstream_timeout` guard so a spent budget
+returns 504 without an upstream call. Covered by
+`tests/unit/test_request_deadline.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

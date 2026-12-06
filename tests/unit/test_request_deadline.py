@@ -511,7 +511,14 @@ def _patch_httpx_seen(monkeypatch) -> list:
             super().__init__(*args, **kwargs)
 
     monkeypatch.setattr(httpx, "AsyncClient", Patched)
-    for mod in ("daari.gateway.ocr", "daari.gateway.images"):
+    for mod in (
+        "daari.gateway.ocr",
+        "daari.gateway.images",
+        "daari.gateway.moderations",
+        "daari.gateway.rerank",
+        "daari.gateway.extractions",
+        "daari.gateway.decisions",
+    ):
         try:
             monkeypatch.setattr(f"{mod}.httpx.AsyncClient", Patched)
             import importlib
@@ -686,5 +693,115 @@ async def test_images_generations_config_deadline_is_504(tmp_path, monkeypatch):
     assert response.status_code == 504
     body = response.json()["error"]
     assert body["type"] == "request_deadline_exceeded"
+    assert seen == []
+    assert app.state.ctx.metrics.deadline_exhausted == 1
+
+
+@pytest.mark.asyncio
+async def test_moderations_deadline_header_is_504(tmp_path, monkeypatch):
+    """X-Daari-Deadline-Ms: 0 on moderations must not call upstream (#2447)."""
+    seen = _patch_httpx_seen(monkeypatch)
+    settings = _frontier_images_settings(tmp_path)
+    app = create_app(settings)
+    app.state.ctx = AppContext.from_settings(settings)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/moderations",
+            json={"input": "hello"},
+            headers={"X-Daari-Deadline-Ms": "0"},
+        )
+    assert response.status_code == 504
+    body = response.json()["error"]
+    assert body["type"] == "request_deadline_exceeded"
+    assert body["deadline_seconds"] == 0
+    assert seen == []
+    assert app.state.ctx.metrics.deadline_exhausted == 1
+
+
+@pytest.mark.asyncio
+async def test_rerank_deadline_header_is_504(tmp_path, monkeypatch):
+    """X-Daari-Deadline-Ms: 0 on rerank must not call upstream (#2447)."""
+    seen = _patch_httpx_seen(monkeypatch)
+    settings = _frontier_images_settings(tmp_path)
+    app = create_app(settings)
+    app.state.ctx = AppContext.from_settings(settings)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/rerank",
+            json={"query": "q", "documents": ["a", "b"], "model": "rerank-english-v3.0"},
+            headers={"X-Daari-Deadline-Ms": "0"},
+        )
+    assert response.status_code == 504
+    body = response.json()["error"]
+    assert body["type"] == "request_deadline_exceeded"
+    assert body["deadline_seconds"] == 0
+    assert seen == []
+    assert app.state.ctx.metrics.deadline_exhausted == 1
+
+
+@pytest.mark.asyncio
+async def test_extractions_deadline_header_is_504(tmp_path, monkeypatch):
+    """X-Daari-Deadline-Ms: 0 on extractions must not call upstream (#2447)."""
+    seen = _patch_httpx_seen(monkeypatch)
+    settings = _frontier_images_settings(tmp_path)
+    app = create_app(settings)
+    app.state.ctx = AppContext.from_settings(settings)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/extractions",
+            json={
+                "model": "cloudflare/clairic",
+                "state": "Invoice INV-1.",
+                "fields": {"invoice_number": {"type": "text"}},
+            },
+            headers={"X-Daari-Deadline-Ms": "0"},
+        )
+    assert response.status_code == 504
+    body = response.json()["error"]
+    assert body["type"] == "request_deadline_exceeded"
+    assert body["deadline_seconds"] == 0
+    assert seen == []
+    assert app.state.ctx.metrics.deadline_exhausted == 1
+
+
+@pytest.mark.asyncio
+async def test_decisions_deadline_header_is_504(tmp_path, monkeypatch):
+    """X-Daari-Deadline-Ms: 0 on decisions must not call upstream (#2447)."""
+    seen = _patch_httpx_seen(monkeypatch)
+    settings = _frontier_images_settings(tmp_path)
+    app = create_app(settings)
+    app.state.ctx = AppContext.from_settings(settings)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/decisions",
+            json={
+                "model": "gpt-6-luna",
+                "input": "I was charged twice.",
+                "questions": [
+                    {
+                        "type": "choice",
+                        "name": "department",
+                        "instructions": "Which department?",
+                        "choices": [
+                            {"value": "billing", "description": "Payments"},
+                            {"value": "other", "description": "Else"},
+                        ],
+                    }
+                ],
+            },
+            headers={"X-Daari-Deadline-Ms": "0"},
+        )
+    assert response.status_code == 504
+    body = response.json()["error"]
+    assert body["type"] == "request_deadline_exceeded"
+    assert body["deadline_seconds"] == 0
     assert seen == []
     assert app.state.ctx.metrics.deadline_exhausted == 1
