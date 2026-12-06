@@ -10,7 +10,6 @@ from daari.gateway.internal import (
     InternalRequest,
     InternalResponse,
     Message,
-    RequestMeta,
 )
 from daari.gateway.responses import ResponsesRequest, responses_input_to_messages
 from daari.gateway.sampling import SamplingParams
