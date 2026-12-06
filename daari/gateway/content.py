@@ -188,6 +188,11 @@ def sanitize_messages_for_ollama(messages: list[Message]) -> list[Message]:
                 )
             )
             continue
+        # Drop GPT-6.2 Responses prefix markers; local models cannot honor them (#2455).
+        if message.responses_passthrough_item and not (
+            (message.content or "").strip() or message.tool_calls or message.images or message.audio
+        ):
+            continue
         # Strip thinking_blocks: local models must not see signed Anthropic chain.
         # Keep audio for L6 replay; local executors ignore the field (#981).
         sanitized.append(

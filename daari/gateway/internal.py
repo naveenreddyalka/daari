@@ -74,6 +74,10 @@ class Message(BaseModel):
     # Anthropic prompt-cache marker (system / tool blocks). Preserved on L6
     # Messages egress so ttl 5m vs 1h reaches the provider (#434).
     cache_control: dict[str, Any] | None = None
+    # Opaque Responses input item (configuration_update / additional_tools)
+    # forwarded as-is on the L6 Responses path (#2455). None when absent so
+    # cache keys stay stable.
+    responses_passthrough_item: dict[str, Any] | None = None
 
 
 class RequestMeta(BaseModel):

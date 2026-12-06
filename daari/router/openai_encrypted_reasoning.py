@@ -104,6 +104,10 @@ def messages_to_responses_input(
     """
     items: list[dict[str, Any]] = []
     for message in messages:
+        passthrough = getattr(message, "responses_passthrough_item", None)
+        if isinstance(passthrough, dict) and passthrough.get("type"):
+            items.append(dict(passthrough))
+            continue
         encrypted_blocks = [
             block
             for block in (message.thinking_blocks or [])
