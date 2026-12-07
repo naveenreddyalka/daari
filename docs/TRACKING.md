@@ -10495,6 +10495,14 @@ entries engage on-box compact-to-fit locally with `daari_meta.compact_to_fit`;
 unknown shapes warn locally and forward verbatim on L6 Responses payloads.
 Covered by `tests/unit/test_responses_context_management.py`.
 
+### Honor output_delivery on /v1/audio/speech ([#2470](https://github.com/naveenreddyalka/daari/issues/2470))
+
+<!-- tracking:#2470 -->
+**Status:** Done (2026-12-07). OpenRouter-shaped `output_delivery`: omitted /
+`stream` keep raw audio; `url` parks bytes in FileStore (≤24h) and returns
+`{url, expires_at, media_type}`; ZDR / disabled FileStore fall back to stream;
+unknown values 400. Covered by `tests/unit/test_speech.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
