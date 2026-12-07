@@ -62,3 +62,35 @@ def test_budgets_frontier_docs_mention_chat_latest():
     text = BUDGETS.read_text(encoding="utf-8")
     assert "chat-latest" in text
     assert "rolling" in text.lower() or "Instant" in text
+
+
+def test_chat_latest_catalog_note_prefers_gpt_6_2_pins():
+    """2026-11-24 Instant snapshot; prefer gpt-6.2 over chat-latest (#2456)."""
+    from daari.config import settings as settings_mod
+
+    source = Path(settings_mod.__file__).read_text(encoding="utf-8")
+    marker = '"chat-latest":'
+    assert marker in source
+    before, _, _after = source.partition(marker)
+    note_lines: list[str] = []
+    for line in reversed(before.splitlines()):
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            note_lines.append(stripped)
+            continue
+        if not stripped:
+            continue
+        break
+    note = "\n".join(reversed(note_lines))
+    assert "2026-11-24" in note
+    assert "gpt-6.2-astra" in note
+    assert "gpt-6.2-sol" in note
+    assert "2026-10-07" not in note
+    assert "prefer gpt-6-astra" not in note
+
+    docs = BUDGETS.read_text(encoding="utf-8")
+    row = next(line for line in docs.splitlines() if "| `chat-latest`" in line)
+    assert "2026-11-24" in row
+    assert "gpt-6.2-astra" in row
+    assert "gpt-6.2-sol" in row
+    assert "2026-10-07" not in row

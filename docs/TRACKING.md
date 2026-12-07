@@ -10479,6 +10479,14 @@ ignore them with `daari_meta.warning=responses_prefix_items_ignored:…`. Unknow
 item types emit one `responses_input_item_dropped` gateway event. Covered by
 `tests/unit/test_responses_configuration_update.py`.
 
+### Refresh chat-latest catalog note for 2026-11-24 snapshot ([#2456](https://github.com/naveenreddyalka/daari/issues/2456))
+
+<!-- tracking:#2456 -->
+**Status:** Done (2026-12-07). Catalog comment + budgets-frontier row note the
+2026-11-24 ChatGPT Instant rolling refresh; rates stay $5/$0.50/$30; production
+guidance prefers `gpt-6.2-astra` / `gpt-6.2-sol` over `chat-latest`. Covered by
+`tests/unit/test_chat_latest_pricing.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
