@@ -100,6 +100,27 @@ def batch_visible_to_caller(job: BatchJob, claims: Any | None) -> bool:
     return owner == getattr(claims, "key_id", None)
 
 
+def resolve_batch_results_bytes(
+    job: BatchJob,
+    file_store: Any | None,
+) -> tuple[bytes | None, str]:
+    """Load completed batch output JSONL for ``GET …/results`` (#2471).
+
+    Returns ``(body, reason)`` where ``reason`` is ``ok``, ``incomplete``, or
+    ``gone``. Missing/expired FileStore entries are ``gone`` (HTTP 503) so
+    clients can distinguish "not ready" from "was ready, now drained".
+    """
+    output_id = (getattr(job, "output_file_id", None) or "").strip()
+    if not output_id or getattr(job, "status", None) != STATUS_COMPLETED:
+        return None, "incomplete"
+    if file_store is None or not hasattr(file_store, "read_bytes"):
+        return None, "gone"
+    raw = file_store.read_bytes(output_id)
+    if raw is None:
+        return None, "gone"
+    return raw, "ok"
+
+
 @dataclass
 class BatchItem:
     custom_id: str
