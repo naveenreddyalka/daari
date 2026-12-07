@@ -158,6 +158,8 @@ class RequestMeta(BaseModel):
     decision_classifier: dict | None = None
     # Compact-to-fit honesty when history was actually trimmed before L6 (#1351).
     compact_to_fit: dict | None = None
+    # Unsupported context_management shapes warned on local legs (#2464).
+    context_management_warning: str | None = None
     # Inbound Authorization bearer for MCP egress OBO token exchange (#1319).
     # Never logged; excluded from L0/L1 cache keys (explicit field lists).
     authorization_bearer: str | None = None

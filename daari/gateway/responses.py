@@ -161,6 +161,9 @@ class ResponsesRequest(BaseModel):
     multi_agent: dict[str, Any] | None = None
     # OpenRouter deferred tool protocol control (#2392).
     deferred_tools: dict[str, Any] | None = None
+    # OpenRouter ResponsesContextManagement (#2464). Compaction engages
+    # on-box compact-to-fit locally; forwarded verbatim on L6.
+    context_management: list[dict[str, Any]] | None = None
 
 
 class CompactRequest(BaseModel):
@@ -340,6 +343,18 @@ def _passthrough_item_types(messages: list[Message]) -> list[str]:
             continue
         seen.append(raw)
     return seen
+
+
+def _apply_context_management_warning(
+    result: InternalResponse, warning: str | None
+) -> None:
+    """Surface unsupported context_management shapes on local/cached legs (#2464)."""
+    if not warning:
+        return
+    if (result.daari_meta.tier or "").upper() == "L6":
+        return
+    existing = result.daari_meta.warning
+    result.daari_meta.warning = f"{existing}; {warning}" if existing else warning
 
 
 def _apply_passthrough_ignored_warning(
@@ -1558,6 +1573,15 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             )
             if truncation_error is not None:
                 return truncation_error
+            from daari.gateway.responses_context_management import (
+                apply_responses_context_management,
+            )
+
+            internal = apply_responses_context_management(
+                internal,
+                metrics=getattr(ctx, "metrics", None)
+                or getattr(ctx.router, "metrics", None),
+            )
             messages = list(internal.messages)
             input_chars = sum(len(message.content or "") for message in internal.messages)
             log_gateway_event(
@@ -1767,6 +1791,9 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             elif getattr(request.state, "rate_limit_soft", False):
                 result.daari_meta.warning = "rate_limit_warning"
             _apply_dropped_content_warning(result, meta.dropped_content_parts)
+            _apply_context_management_warning(
+                result, getattr(internal.meta, "context_management_warning", None)
+            )
             _apply_passthrough_ignored_warning(result, messages)
             status, incomplete_details = _status_from_result(result)
             payload = _response_body(
@@ -1879,6 +1906,9 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             ):
                 return
             _apply_dropped_content_warning(result, internal.meta.dropped_content_parts)
+            _apply_context_management_warning(
+                result, getattr(internal.meta, "context_management_warning", None)
+            )
             _apply_passthrough_ignored_warning(result, internal.messages)
             status, incomplete_details = _status_from_result(result)
             payload = _response_body(

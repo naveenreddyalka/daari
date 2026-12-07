@@ -483,6 +483,10 @@ class FrontierExecutor:
         truncation = getattr(request.sampling, "truncation", None)
         if truncation in {"auto", "disabled"}:
             payload["truncation"] = truncation
+        # OpenRouter ResponsesContextManagement — forward verbatim (#2464).
+        context_management = getattr(request.sampling, "context_management", None)
+        if isinstance(context_management, list) and context_management:
+            payload["context_management"] = context_management
         if request.temperature is not None:
             payload["temperature"] = request.temperature
         if request.tools:

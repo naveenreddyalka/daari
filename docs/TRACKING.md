@@ -10487,6 +10487,14 @@ item types emit one `responses_input_item_dropped` gateway event. Covered by
 guidance prefers `gpt-6.2-astra` / `gpt-6.2-sol` over `chat-latest`. Covered by
 `tests/unit/test_chat_latest_pricing.py`.
 
+### Honor context_management on /v1/responses ([#2464](https://github.com/naveenreddyalka/daari/issues/2464))
+
+<!-- tracking:#2464 -->
+**Status:** Done (2026-12-07). Typed `context_management` on Responses; compaction
+entries engage on-box compact-to-fit locally with `daari_meta.compact_to_fit`;
+unknown shapes warn locally and forward verbatim on L6 Responses payloads.
+Covered by `tests/unit/test_responses_context_management.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
