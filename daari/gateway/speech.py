@@ -85,6 +85,11 @@ _ESTIMATE_BITRATE_BPS = {
 # Ollama Phonon accepts wav (default) and pcm only; other OpenAI formats → 400.
 _PHONON_RESPONSE_FORMATS = frozenset({"wav", "pcm"})
 
+# OpenRouter 2026-11-24 speech schema (#2470).
+_OUTPUT_DELIVERIES = frozenset({"stream", "url"})
+_URL_DELIVERY_MAX_SECONDS = 24 * 60 * 60
+_SPEECH_FILE_PURPOSE = "tts"
+
 
 def coerce_phonon_response_format(response_format: str) -> str:
     """Map OpenAI TTS formats onto Phonon-supported ``wav`` / ``pcm`` (#1952)."""
@@ -1052,6 +1057,91 @@ async def handle_list_voices(request: Request) -> JSONResponse:
     return _voices_response(ctx.settings, list(_OPENAI_TO_PHONON.keys()))
 
 
+def parse_output_delivery(raw: Any) -> str:
+    """Normalize OpenRouter ``output_delivery`` (``stream`` default, ``url``)."""
+    if raw is None:
+        return "stream"
+    if not isinstance(raw, str):
+        raise SpeechRequestError(
+            400,
+            "output_delivery must be 'stream' or 'url'",
+        )
+    value = raw.strip().lower()
+    if not value:
+        return "stream"
+    if value not in _OUTPUT_DELIVERIES:
+        raise SpeechRequestError(
+            400,
+            "output_delivery must be 'stream' or 'url'",
+        )
+    return value
+
+
+def _speech_zero_retention(request: Request) -> bool:
+    claims = getattr(request.state, "auth_claims", None)
+    if claims is not None and bool(getattr(claims, "zero_retention", False)):
+        return True
+    meta = getattr(request.state, "meta", None)
+    return bool(getattr(meta, "zero_retention", False)) if meta is not None else False
+
+
+def _speech_url_delivery_available(request: Request, ctx: Any) -> bool:
+    """True when url delivery can park bytes in FileStore (not ZDR / disabled)."""
+    if _speech_zero_retention(request):
+        return False
+    settings = getattr(ctx, "settings", None)
+    files_cfg = getattr(settings, "files", None) if settings is not None else None
+    if files_cfg is not None and not bool(getattr(files_cfg, "enabled", True)):
+        return False
+    store = getattr(ctx, "file_store", None)
+    return store is not None and hasattr(store, "create")
+
+
+def _store_speech_url_payload(
+    request: Request,
+    ctx: Any,
+    *,
+    audio: bytes,
+    media_type: str,
+    fmt: str,
+) -> dict[str, Any] | None:
+    """Park speech bytes in FileStore; return OpenRouter url payload or None."""
+    if not _speech_url_delivery_available(request, ctx):
+        return None
+    store = getattr(ctx, "file_store", None)
+    if store is None:
+        return None
+    claims = getattr(request.state, "auth_claims", None)
+    owner_key_id = (
+        getattr(claims, "key_id", None)
+        if getattr(claims, "kind", None) == "virtual"
+        else None
+    )
+    extension = (fmt or "mp3").strip().lower() or "mp3"
+    try:
+        stored = store.create(
+            content=audio,
+            filename=f"speech.{extension}",
+            purpose=_SPEECH_FILE_PURPOSE,
+            owner_key_id=owner_key_id,
+            expires_after_seconds=_URL_DELIVERY_MAX_SECONDS,
+        )
+    except Exception as exc:
+        log_gateway_event(
+            "tts_url_delivery_store_error",
+            {"reason": type(exc).__name__},
+        )
+        return None
+    expires_at = getattr(stored, "expires_at", None)
+    if expires_at is None:
+        expires_at = int(time.time()) + _URL_DELIVERY_MAX_SECONDS
+    return {
+        "url": f"/v1/files/{stored.id}/content",
+        "expires_at": int(expires_at),
+        "media_type": media_type,
+    }
+
+
 async def handle_speech(
     request: Request,
     *,
@@ -1062,6 +1152,7 @@ async def handle_speech(
     user: str | None = None,
     idem_slot: Any | None = None,
     input_references: Any = None,
+    output_delivery: str | None = None,
 ) -> Response | JSONResponse:
     from daari.gateway.idempotency import abandon_slot
 
@@ -1073,6 +1164,11 @@ async def handle_speech(
             "invalid_request_error",
             f"response_format must be one of: {', '.join(sorted(_CONTENT_TYPES))}",
         )
+    try:
+        delivery = parse_output_delivery(output_delivery)
+    except SpeechRequestError as exc:
+        abandon_slot(idem_slot)
+        return _error(exc.status, "invalid_request_error", exc.message)
     ctx = request.app.state.ctx
     seconds = _audio_deadline_seconds(request, ctx.settings)
     if seconds is not None and not deadline_active():
@@ -1087,6 +1183,7 @@ async def handle_speech(
                     user=user,
                     idem_slot=idem_slot,
                     input_references=input_references,
+                    output_delivery=output_delivery,
                 )
         except RequestDeadlineExceeded as exc:
             abandon_slot(idem_slot)
@@ -1225,6 +1322,7 @@ async def handle_speech(
     from daari.observability.otel import inject_trace_headers
 
     trace_headers = inject_trace_headers({})
+    prefer_url = delivery == "url" and _speech_url_delivery_available(request, ctx)
     try:
         return await await_unless_disconnected(
             request,
@@ -1244,6 +1342,7 @@ async def handle_speech(
                 idem_slot=idem_slot,
                 format_warning=format_warning,
                 frontier=frontier,
+                prefer_url=prefer_url,
             ),
             metrics=ctx.metrics,
             phase="tts",
@@ -1343,6 +1442,7 @@ def _finalize_speech(
     media_type: str,
     frontier: bool,
     charge: SpeechCharge | None = None,
+    complete_idempotency: bool = True,
 ) -> SpeechCharge:
     from daari.gateway.idempotency import complete_binary_slot
 
@@ -1388,10 +1488,82 @@ def _finalize_speech(
         output_tokens=priced.output_tokens,
         reported_cost=reported,
     )
+    if complete_idempotency:
+        complete_binary_slot(
+            idem_slot, status_code=200, data=audio, media_type=media_type
+        )
+    return priced
+
+
+def _speech_bytes_response(
+    request: Request,
+    ctx: Any,
+    *,
+    audio: bytes,
+    media_type: str,
+    model_name: str,
+    voice_name: str,
+    fmt: str,
+    text: str,
+    started: float,
+    user: str | None,
+    idem_slot: Any | None,
+    frontier: bool,
+    format_warning: str | None,
+    prefer_url: bool,
+) -> Response | JSONResponse:
+    from daari.gateway.idempotency import complete_binary_slot, complete_json_slot
+
+    url_payload = (
+        _store_speech_url_payload(
+            request,
+            ctx,
+            audio=audio,
+            media_type=media_type,
+            fmt=fmt,
+        )
+        if prefer_url
+        else None
+    )
+    charge = _finalize_speech(
+        request,
+        ctx,
+        model_name=model_name,
+        voice_name=voice_name,
+        fmt=fmt,
+        text=text,
+        audio=audio,
+        started=started,
+        user=user,
+        idem_slot=idem_slot,
+        media_type=media_type,
+        frontier=frontier,
+        complete_idempotency=False,
+    )
+    headers = _speech_response_headers(
+        request,
+        ctx,
+        model_name=model_name,
+        text=text,
+        charge=charge,
+        frontier=frontier,
+        format_warning=format_warning,
+    )
+    if url_payload is not None:
+        log_gateway_event(
+            "tts_url_delivery",
+            {
+                "file_id": url_payload["url"].split("/")[3],
+                "bytes": len(audio),
+                "expires_at": url_payload["expires_at"],
+            },
+        )
+        complete_json_slot(idem_slot, status_code=200, payload=url_payload)
+        return JSONResponse(content=url_payload, headers=headers)
     complete_binary_slot(
         idem_slot, status_code=200, data=audio, media_type=media_type
     )
-    return priced
+    return Response(content=audio, media_type=media_type, headers=headers)
 
 
 async def _relay_speech(
@@ -1411,6 +1583,7 @@ async def _relay_speech(
     idem_slot: Any | None,
     format_warning: str | None = None,
     frontier: bool = False,
+    prefer_url: bool = False,
 ) -> Response | JSONResponse | StreamingResponse:
     from daari.gateway.idempotency import abandon_slot
 
@@ -1450,39 +1623,29 @@ async def _relay_speech(
         media = upstream.headers.get("content-type") or _CONTENT_TYPES[fmt]
         media_type = media.split(";")[0].strip()
 
-        if not tts_response_is_streaming(upstream.headers):
+        # url delivery must buffer the full body before responding (#2470).
+        if prefer_url or not tts_response_is_streaming(upstream.headers):
             audio = await upstream.aread() or b""
             if not audio:
                 abandon_slot(idem_slot)
                 return _error(
                     502, "tts_upstream_error", "TTS upstream returned an empty body"
                 )
-            charge = _finalize_speech(
+            return _speech_bytes_response(
                 request,
                 ctx,
+                audio=audio,
+                media_type=media_type,
                 model_name=model_name,
                 voice_name=voice_name,
                 fmt=fmt,
                 text=text,
-                audio=audio,
                 started=started,
                 user=user,
                 idem_slot=idem_slot,
-                media_type=media_type,
                 frontier=frontier,
-            )
-            return Response(
-                content=audio,
-                media_type=media_type,
-                headers=_speech_response_headers(
-                    request,
-                    ctx,
-                    model_name=model_name,
-                    text=text,
-                    charge=charge,
-                    frontier=frontier,
-                    format_warning=format_warning,
-                ),
+                format_warning=format_warning,
+                prefer_url=prefer_url,
             )
 
         # Streaming path: peek first byte so empty bodies stay 502 before headers.

@@ -1148,3 +1148,173 @@ async def test_voices_advertise_clone_capabilities(settings, monkeypatch):
     assert advertised["supports_multiple_audio_references"] is True
     assert advertised["supports_image_reference"] is True
     assert advertised["reference_forward"] == "inline"
+
+
+@pytest.mark.asyncio
+async def test_output_delivery_stream_default_unchanged(settings, tmp_path, monkeypatch):
+    """Omitted / stream output_delivery keeps raw audio bytes (#2470)."""
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.files.enabled = True
+    settings.files.path = str(tmp_path / "files")
+    app = _app(settings)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        omitted = await client.post(
+            "/v1/audio/speech",
+            json={"model": "tts-1", "input": "hello", "voice": "alloy"},
+        )
+        streamed = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "tts-1",
+                "input": "hello",
+                "voice": "alloy",
+                "output_delivery": "stream",
+            },
+        )
+    assert omitted.status_code == 200
+    assert omitted.content == AUDIO
+    assert omitted.headers["content-type"].startswith("audio/mpeg")
+    assert streamed.status_code == 200
+    assert streamed.content == AUDIO
+    assert streamed.headers["content-type"].startswith("audio/mpeg")
+
+
+@pytest.mark.asyncio
+async def test_output_delivery_url_stores_in_filestore(settings, tmp_path, monkeypatch):
+    """url delivery parks audio in FileStore and returns OpenRouter-shaped JSON (#2470)."""
+    import time
+
+    from daari.gateway.files import FileStore
+
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.files.enabled = True
+    settings.files.path = str(tmp_path / "files")
+    app = _app(settings)
+    before = int(time.time())
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "tts-1",
+                "input": "park me",
+                "voice": "alloy",
+                "output_delivery": "url",
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"].startswith("application/json")
+        payload = response.json()
+        assert set(payload) >= {"url", "expires_at", "media_type"}
+        assert payload["media_type"] == "audio/mpeg"
+        assert isinstance(payload["expires_at"], int)
+        assert before <= payload["expires_at"] <= before + 86400
+        assert payload["url"].startswith("/v1/files/")
+        assert payload["url"].endswith("/content")
+        downloaded = await client.get(payload["url"])
+    assert downloaded.status_code == 200
+    assert downloaded.content == AUDIO
+    store = FileStore(settings.files_store_path)
+    file_id = payload["url"].split("/")[3]
+    stored = store.get(file_id)
+    assert stored is not None
+    assert stored.expires_at is not None
+    assert stored.expires_at - stored.created_at <= 86400
+
+
+@pytest.mark.asyncio
+async def test_output_delivery_url_falls_back_when_files_disabled(
+    settings, tmp_path, monkeypatch
+):
+    """No FileStore → url falls back to stream without 500 (#2470)."""
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.files.enabled = False
+    settings.files.path = str(tmp_path / "files")
+    app = _app(settings)
+    app.state.ctx.file_store = None
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "tts-1",
+                "input": "fallback",
+                "voice": "alloy",
+                "output_delivery": "url",
+            },
+        )
+    assert response.status_code == 200
+    assert response.content == AUDIO
+    assert response.headers["content-type"].startswith("audio/mpeg")
+
+
+@pytest.mark.asyncio
+async def test_output_delivery_url_falls_back_under_zero_retention(
+    settings, tmp_path, monkeypatch
+):
+    """ZDR / zero_retention never writes speech bytes; falls back to stream (#2470)."""
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.server.api_key = "master"
+    settings.server.virtual_keys.path = str(tmp_path / "vk.sqlite3")
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.files.enabled = True
+    settings.files.path = str(tmp_path / "files")
+    store = VirtualKeyStore(settings.virtual_keys_path)
+    key = store.create("zdr", client_id="zdr", metadata={"zero_retention": True})
+    app = _app(settings)
+    app.state.virtual_key_store = store
+    app.state.ctx.virtual_key_store = store
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "tts-1",
+                "input": "secret voice",
+                "voice": "alloy",
+                "output_delivery": "url",
+            },
+            headers={"Authorization": f"Bearer {key.plaintext}"},
+        )
+    assert response.status_code == 200
+    assert response.content == AUDIO
+    assert response.headers["content-type"].startswith("audio/mpeg")
+    from daari.gateway.files import FileStore
+
+    files = FileStore(settings.files_store_path)
+    assert files.list_files() == []
+
+
+@pytest.mark.asyncio
+async def test_output_delivery_unknown_is_400(settings, monkeypatch):
+    """Unknown output_delivery values reject with a clear 400 (#2470)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("must not call upstream")
+
+    _patch_upstream(monkeypatch, handler)
+    settings.tts.base_url = "http://tts.local/v1"
+    app = _app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "tts-1",
+                "input": "nope",
+                "voice": "alloy",
+                "output_delivery": "b64",
+            },
+        )
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["type"] == "invalid_request_error"
+    assert "output_delivery" in error["message"]
+    assert "stream" in error["message"] and "url" in error["message"]

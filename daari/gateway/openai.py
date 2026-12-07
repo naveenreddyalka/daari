@@ -1637,6 +1637,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 return idem_response
             try:
                 raw_user = body.get("user")
+                raw_delivery = body.get("output_delivery")
                 return await handle_speech(
                     request,
                     model=str(body.get("model") or ""),
@@ -1646,6 +1647,9 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     user=(str(raw_user).strip() if raw_user is not None else None) or None,
                     idem_slot=idem_slot,
                     input_references=body.get("input_references"),
+                    output_delivery=(
+                        str(raw_delivery).strip() if raw_delivery is not None else None
+                    ),
                 )
             except Exception:
                 abandon_slot(idem_slot)
