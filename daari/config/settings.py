@@ -2116,10 +2116,11 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "above_input_per_1m": 2.00,
         "above_output_per_1m": 7.50,
     },
-    # OpenAI chat-latest — rolling alias for ChatGPT Instant (updated 2026-10-07).
-    # Published rates $5 / $0.50 cached / $30; underlying snapshot moves — do not
-    # treat as a production pin (prefer gpt-6-astra). See OpenAI model page.
+    # OpenAI chat-latest — rolling alias for ChatGPT Instant (updated 2026-11-24).
+    # Published rates $5 / $0.50 cached / $30 unchanged; underlying snapshot moves
+    # — do not treat as a production pin (prefer gpt-6.2-astra / gpt-6.2-sol).
     # https://developers.openai.com/api/docs/models/chat-latest
+    # https://developers.openai.com/api/docs/changelog
     "chat-latest": {
         "input_per_1m": 5.00,
         "output_per_1m": 30.00,
