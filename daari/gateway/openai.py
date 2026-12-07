@@ -4327,6 +4327,48 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 raise HTTPException(status_code=404, detail="batch not found")
             return store.as_public(job)
 
+        @router.get("/v1/batches/{batch_id}/results", response_model=None)
+        async def batch_results(batch_id: str, request: Request) -> Response:
+            """OpenRouter-shaped completed-batch JSONL without a Files hop (#2471)."""
+            from daari.enterprise.audit import maybe_audit_tenancy_denied
+            from daari.gateway.batches import (
+                batch_visible_to_caller,
+                resolve_batch_results_bytes,
+            )
+
+            ctx: AppContext = request.app.state.ctx
+            store = ctx.batch_store
+            job = store.get(batch_id) if store is not None else None
+            claims = getattr(request.state, "auth_claims", None)
+            visible = job is not None and batch_visible_to_caller(job, claims)
+            maybe_audit_tenancy_denied(
+                ctx.settings,
+                claims=claims,
+                kind="batch",
+                artifact_id=batch_id,
+                stored=job,
+                visible=visible,
+            )
+            if job is None or not visible:
+                raise HTTPException(status_code=404, detail="batch not found")
+            body, reason = resolve_batch_results_bytes(job, getattr(ctx, "file_store", None))
+            if reason == "incomplete":
+                raise HTTPException(
+                    status_code=404,
+                    detail="batch output not ready (incomplete or missing output_file_id)",
+                )
+            if reason == "gone" or body is None:
+                raise HTTPException(
+                    status_code=503,
+                    detail="batch output file is gone or not available",
+                )
+            filename = f"{batch_id}-results.jsonl"
+            return Response(
+                content=body,
+                media_type="application/jsonl",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
+
         @router.post("/v1/batches/{batch_id}/cancel")
         async def cancel_batch(batch_id: str, request: Request) -> dict[str, Any]:
             from daari.enterprise.audit import maybe_audit_tenancy_denied

@@ -10503,6 +10503,14 @@ Covered by `tests/unit/test_responses_context_management.py`.
 `{url, expires_at, media_type}`; ZDR / disabled FileStore fall back to stream;
 unknown values 400. Covered by `tests/unit/test_speech.py`.
 
+### GET /v1/batches/{id}/results JSONL convenience ([#2471](https://github.com/naveenreddyalka/daari/issues/2471))
+
+<!-- tracking:#2471 -->
+**Status:** Done (2026-12-07). OpenRouter-shaped `GET /v1/batches/{id}/results`
+returns completed output JSONL with the same tenancy checks as retrieve;
+incomplete → 404; drained/missing FileStore entry → 503. Covered by
+`tests/unit/test_batch_results.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
