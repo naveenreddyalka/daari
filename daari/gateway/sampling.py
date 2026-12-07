@@ -492,6 +492,9 @@ class SamplingParams(BaseModel):
     # Responses truncation auto|disabled (#2215). Enforced locally; forwarded on
     # OpenAI Responses upstream hops only (not chat completions).
     truncation: str | None = None
+    # OpenRouter context_management (compaction) (#2464). Forwarded on Responses
+    # L6; engages compact-to-fit locally when type=compaction is present.
+    context_management: list[dict[str, Any]] | None = None
     # Responses-only max_tool_calls (#2256). Never forwarded on chat bridges;
     # always listed in dropped_params when set (honesty until round enforcement).
     max_tool_calls: int | None = None
@@ -731,6 +734,8 @@ class SamplingParams(BaseModel):
 
         # max_tool_calls is Responses-only; from_openai_body ignores unknown keys.
         mapped.pop("max_tool_calls", None)
+        # context_management is Responses/OpenRouter-native (#2464).
+        mapped.pop("context_management", None)
 
         params = cls.from_openai_body(mapped)
         if truncation in {"auto", "disabled"}:
@@ -738,6 +743,9 @@ class SamplingParams(BaseModel):
         raw_cap = body.get("max_tool_calls")
         if isinstance(raw_cap, int) and not isinstance(raw_cap, bool) and raw_cap >= 1:
             params.max_tool_calls = raw_cap
+        raw_cm = body.get("context_management")
+        if isinstance(raw_cm, list):
+            params.context_management = [row for row in raw_cm if isinstance(row, dict)]
         return params
 
     @classmethod
