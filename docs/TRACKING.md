@@ -10520,6 +10520,15 @@ incomplete → 404; drained/missing FileStore entry → 503. Covered by
 `GET /v1/batches/{id}/results` happy path. Covered by
 `tests/integration/test_promo_speech_batches_wave.py`.
 
+### BYOK frontier_is_exclusive fail-closed ([#2510](https://github.com/naveenreddyalka/daari/issues/2510))
+
+<!-- tracking:#2510 -->
+**Status:** Done (2026-12-08). Teams/keys accept `frontier_is_exclusive` (default
+false). Exclusive BYOK misses fail closed with 404 naming the exclusivity miss
+and `exclusive_miss` binding metrics — no shared-pool fallthrough. Non-exclusive
+bindings keep multi-slot fallthrough. Covered by
+`tests/unit/test_frontier_is_exclusive.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

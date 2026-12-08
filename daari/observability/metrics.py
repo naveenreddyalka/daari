@@ -421,7 +421,7 @@ class Metrics:
     regional_processing_applied: dict[str, int] = field(default_factory=dict)
     regional_processing_uplift_usd: dict[str, float] = field(default_factory=dict)
     # source:outcome → count for team/key BYOK frontier bindings (#2316).
-    # Fixed enums (key|team|- × signed|pin_unmatched|unresolvable) — no tenant ids.
+    # Fixed enums (key|team|- × signed|pin_unmatched|unresolvable|exclusive_miss).
     frontier_binding: dict[str, int] = field(default_factory=dict)
     # HTTP status → retries taken only because failover_on_http_5xx widened
     # the allowlist (501/522/…, not the default RETRYABLE_STATUS set) (#2337).
@@ -985,13 +985,19 @@ class Metrics:
             )
 
     def record_frontier_binding(self, *, outcome: str, source: str | None) -> None:
-        """Team/key BYOK binding consumed at L6: signed, pin_unmatched, unresolvable (#2316).
+        """Team/key BYOK binding consumed at L6 (#2316 / #2510).
 
+        Outcomes: ``signed``, ``pin_unmatched``, ``unresolvable``, ``exclusive_miss``.
         ``source`` is the layer that supplied the binding side (``key`` | ``team``);
         anything else buckets as ``-``. Unknown outcomes bucket as ``unresolvable``.
         """
         outcome_label = (outcome or "").strip().lower()
-        if outcome_label not in {"signed", "pin_unmatched", "unresolvable"}:
+        if outcome_label not in {
+            "signed",
+            "pin_unmatched",
+            "unresolvable",
+            "exclusive_miss",
+        }:
             outcome_label = "unresolvable"
         source_label = (source or "").strip().lower()
         if source_label not in {"key", "team"}:

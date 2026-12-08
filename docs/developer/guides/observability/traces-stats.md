@@ -83,10 +83,11 @@ counters. Prometheus counterparts are
 frontier bindings consumed at L6: `source` is `key` or `team` (whichever
 layer supplied that binding side; key wins), `outcome` is `signed` (an L6
 attempt signed with the bound credential), `pin_unmatched` (`frontier_pool`
-names no configured slot → 502), or `unresolvable` (`secret://` ref failed
-or resolved empty → 502). Global-key traffic never increments; the map is
-empty until the first bound request. The Prometheus counterpart is
-`daari_frontier_binding_total{source,outcome}`.
+names no configured slot → 502), `unresolvable` (`secret://` ref failed
+or resolved empty → 502), or `exclusive_miss` (`frontier_is_exclusive` and
+the bound credential cannot serve → 404). Global-key traffic never
+increments; the map is empty until the first bound request. The Prometheus
+counterpart is `daari_frontier_binding_total{source,outcome}`.
 `http_5xx_failover` maps HTTP status → count of retries taken only because
 `upstream.retry.failover_on_http_5xx` made a 5xx outside the default
 RETRYABLE_STATUS set retryable (501, 522, and the rest). Statuses already in

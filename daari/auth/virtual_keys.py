@@ -349,6 +349,8 @@ class Team:
     # Opt-in team BYOK frontier credential (#2216). Mirrored in metadata.
     frontier_api_key: str | None = None
     frontier_pool: str | None = None
+    # OpenRouter-shaped exclusive BYOK dial (#2510). Mirrored in metadata.
+    frontier_is_exclusive: bool = False
     # Temporary budget boosts and other team-scoped extras (#936).
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -418,6 +420,8 @@ class VirtualKey:
     # Opt-in key BYOK frontier credential (#2216). Mirrored in metadata; wins over team.
     frontier_api_key: str | None = None
     frontier_pool: str | None = None
+    # OpenRouter-shaped exclusive BYOK dial (#2510). Mirrored in metadata.
+    frontier_is_exclusive: bool = False
 
     @property
     def signal_overrides(self) -> tuple[Any, ...]:
@@ -741,6 +745,7 @@ class VirtualKeyStore:
         allowed_ips: list[str] | tuple[str, ...] | None = None,
         frontier_api_key: str | None = None,
         frontier_pool: str | None = None,
+        frontier_is_exclusive: bool = False,
     ) -> Team:
         if not self.enabled:
             raise RuntimeError("virtual key store is disabled")
@@ -750,7 +755,11 @@ class VirtualKeyStore:
             encode_model_max_budget,
             windows_from_flat,
         )
-        from daari.auth.frontier_binding import binding_from_meta, write_binding_to_meta
+        from daari.auth.frontier_binding import (
+            binding_from_meta,
+            exclusive_from_meta,
+            write_binding_to_meta,
+        )
         from daari.auth.ip_access import ips_from_meta, write_ips_to_meta
         from daari.auth.service_tier_access import (
             coerce_tiers,
@@ -797,13 +806,19 @@ class VirtualKeyStore:
 
         ips = coerce_ips(allowed_ips)
         meta = write_ips_to_meta(meta, allowed_ips=ips)
-        if frontier_api_key is not None or frontier_pool is not None:
+        if (
+            frontier_api_key is not None
+            or frontier_pool is not None
+            or frontier_is_exclusive
+        ):
             meta = write_binding_to_meta(
                 meta,
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
+                frontier_is_exclusive=frontier_is_exclusive,
             )
         bound_key, bound_pool = binding_from_meta(meta)
+        bound_exclusive = exclusive_from_meta(meta)
         team_id = secrets.token_hex(8)
         created = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as conn:
@@ -835,6 +850,7 @@ class VirtualKeyStore:
                     allowed_ips=ips_from_meta(existing_meta),
                     frontier_api_key=existing_key,
                     frontier_pool=existing_pool,
+                    frontier_is_exclusive=exclusive_from_meta(existing_meta),
                     metadata=existing_meta,
                     tpd=int(existing[11] or 0) if len(existing) > 11 else 0,
                 )
@@ -879,6 +895,7 @@ class VirtualKeyStore:
             allowed_ips=ips,
             frontier_api_key=bound_key,
             frontier_pool=bound_pool,
+            frontier_is_exclusive=bound_exclusive,
             metadata=meta,
         )
 
@@ -1000,7 +1017,7 @@ class VirtualKeyStore:
                 ).fetchone()
         if row is None:
             return None
-        from daari.auth.frontier_binding import binding_from_meta
+        from daari.auth.frontier_binding import binding_from_meta, exclusive_from_meta
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
 
@@ -1024,6 +1041,7 @@ class VirtualKeyStore:
             allowed_ips=ips_from_meta(team_meta),
             frontier_api_key=bound_key,
             frontier_pool=bound_pool,
+            frontier_is_exclusive=exclusive_from_meta(team_meta),
             metadata=team_meta,
             tpd=int(row[12] or 0) if len(row) > 12 else 0,
         )
@@ -1032,7 +1050,7 @@ class VirtualKeyStore:
         """All teams with budget/rate metadata (#616)."""
         if not self.enabled:
             return []
-        from daari.auth.frontier_binding import binding_from_meta
+        from daari.auth.frontier_binding import binding_from_meta, exclusive_from_meta
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
 
@@ -1066,6 +1084,7 @@ class VirtualKeyStore:
                     allowed_ips=ips_from_meta(team_meta),
                     frontier_api_key=bound_key,
                     frontier_pool=bound_pool,
+                    frontier_is_exclusive=exclusive_from_meta(team_meta),
                     metadata=team_meta,
                     tpd=int(row[12] or 0) if len(row) > 12 else 0,
                 )
@@ -1172,6 +1191,7 @@ class VirtualKeyStore:
         allowed_ips: list[str] | tuple[str, ...] | None = None,
         frontier_api_key: str | None = None,
         frontier_pool: str | None = None,
+        frontier_is_exclusive: bool = False,
     ) -> CreatedKey:
         if not self.enabled:
             raise RuntimeError("virtual key store is disabled")
@@ -1180,7 +1200,11 @@ class VirtualKeyStore:
             encode_model_max_budget,
             windows_from_flat,
         )
-        from daari.auth.frontier_binding import binding_from_meta, write_binding_to_meta
+        from daari.auth.frontier_binding import (
+            binding_from_meta,
+            exclusive_from_meta,
+            write_binding_to_meta,
+        )
         from daari.auth.ip_access import coerce_ips, write_ips_to_meta
         from daari.auth.service_tier_access import coerce_tiers, write_tiers_to_meta
         from daari.router.signals import encode_signal_overrides
@@ -1226,13 +1250,19 @@ class VirtualKeyStore:
         )
         ips = coerce_ips(allowed_ips)
         meta = write_ips_to_meta(meta, allowed_ips=ips)
-        if frontier_api_key is not None or frontier_pool is not None:
+        if (
+            frontier_api_key is not None
+            or frontier_pool is not None
+            or frontier_is_exclusive
+        ):
             meta = write_binding_to_meta(
                 meta,
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
+                frontier_is_exclusive=frontier_is_exclusive,
             )
         bound_key, bound_pool = binding_from_meta(meta)
+        bound_exclusive = exclusive_from_meta(meta)
         models = coerce_names(allowed_models)
         groups = coerce_names(model_groups)
         scope = normalize_cache_scope(cache_scope)
@@ -1304,6 +1334,7 @@ class VirtualKeyStore:
                 allowed_ips=ips,
                 frontier_api_key=bound_key,
                 frontier_pool=bound_pool,
+                frontier_is_exclusive=bound_exclusive,
             ),
             plaintext=plaintext,
         )
@@ -1633,8 +1664,9 @@ class VirtualKeyStore:
         *,
         frontier_api_key: str | None | object = _UNSET,
         frontier_pool: str | None | object = _UNSET,
+        frontier_is_exclusive: bool | object = _UNSET,
     ) -> bool:
-        """Replace a key's frontier BYOK binding. Omitted sides stay unchanged (#2216)."""
+        """Replace a key's frontier BYOK binding. Omitted sides stay unchanged (#2216/#2510)."""
         if not self.enabled:
             return False
         from daari.auth.frontier_binding import write_binding_to_meta
@@ -1650,6 +1682,7 @@ class VirtualKeyStore:
                 _parse_metadata(row[0]),
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
+                frontier_is_exclusive=frontier_is_exclusive,
                 unset_sentinel=_UNSET,
             )
             cur = conn.execute(
@@ -1664,8 +1697,9 @@ class VirtualKeyStore:
         *,
         frontier_api_key: str | None | object = _UNSET,
         frontier_pool: str | None | object = _UNSET,
+        frontier_is_exclusive: bool | object = _UNSET,
     ) -> bool:
-        """Replace a team's frontier BYOK binding. Omitted sides stay unchanged (#2216)."""
+        """Replace a team's frontier BYOK binding. Omitted sides stay unchanged (#2216/#2510)."""
         if not self.enabled:
             return False
         from daari.auth.frontier_binding import write_binding_to_meta
@@ -1681,6 +1715,7 @@ class VirtualKeyStore:
                 _parse_metadata(row[0] if len(row) else None),
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
+                frontier_is_exclusive=frontier_is_exclusive,
                 unset_sentinel=_UNSET,
             )
             cur = conn.execute(
@@ -1922,7 +1957,7 @@ class VirtualKeyStore:
         prio = priority
         if prio is None and isinstance(parsed, dict):
             prio = parsed.get("priority")
-        from daari.auth.frontier_binding import binding_from_meta
+        from daari.auth.frontier_binding import binding_from_meta, exclusive_from_meta
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
 
@@ -1931,7 +1966,8 @@ class VirtualKeyStore:
             if max_in_flight is not None
             else _max_in_flight_from_meta(parsed)
         )
-        bound_key, bound_pool = binding_from_meta(parsed if isinstance(parsed, dict) else {})
+        meta_dict = parsed if isinstance(parsed, dict) else {}
+        bound_key, bound_pool = binding_from_meta(meta_dict)
         return VirtualKey(
             key_id=row[0],
             name=row[1],
@@ -1966,6 +2002,7 @@ class VirtualKeyStore:
             allowed_ips=ips_from_meta(parsed),
             frontier_api_key=bound_key,
             frontier_pool=bound_pool,
+            frontier_is_exclusive=exclusive_from_meta(meta_dict),
         )
 
     def list(self) -> list[VirtualKey]:

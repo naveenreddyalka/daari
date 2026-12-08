@@ -36,8 +36,9 @@ from daari.router.frontier import FrontierExecutor
 from daari.router.http_pool import pool_limits_from_settings
 from daari.auth.frontier_binding import (
     FrontierBindingError,
-    record_frontier_binding,
     credential_source_for_meta,
+    raise_exclusive_miss,
+    record_frontier_binding,
     resolve_bound_key,
 )
 from daari.security.secret_refs import SecretRefError, current_secret
@@ -60,10 +61,17 @@ def _slots_for_request(request: InternalRequest, slots: list[ProviderSlot]) -> l
     wanted = str(pin).strip()
     matched = [slot for slot in slots if slot.id == wanted]
     if not matched:
+        source = getattr(request.meta, "frontier_pool_source", None)
+        if getattr(request.meta, "frontier_is_exclusive", False):
+            raise_exclusive_miss(
+                reason=f"frontier_pool {wanted!r} is not a configured provider slot",
+                source=source,
+                metrics=_pool_metrics(slots),
+            )
         record_frontier_binding(
             _pool_metrics(slots),
             outcome="pin_unmatched",
-            source=getattr(request.meta, "frontier_pool_source", None),
+            source=source,
         )
         raise FrontierBindingError(
             f"frontier_pool {wanted!r} is not a configured provider slot",
@@ -435,11 +443,35 @@ class FrontierPool:
                 failed_model = getattr(slot.executor, "default_model", "") or ""
                 if is_fable_mythos_52_model(failed_model):
                     request.meta.anthropic_prior_model = failed_model
+                # Exclusive BYOK: no other providers / shared capacity (#2510).
+                if getattr(request.meta, "frontier_is_exclusive", False) and (
+                    tenant_credential_sent or getattr(request.meta, "frontier_pool", None)
+                ):
+                    raise_exclusive_miss(
+                        reason=", ".join(errors) or f"{slot.id} failed",
+                        source=(
+                            getattr(request.meta, "frontier_api_key_source", None)
+                            or getattr(request.meta, "frontier_pool_source", None)
+                        ),
+                        metrics=getattr(slot.executor, "metrics", None),
+                    )
                 continue
             finally:
                 if regional_base != original_base and hasattr(slot.executor, "base_url"):
                     slot.executor.base_url = original_base
 
+        if getattr(request.meta, "frontier_is_exclusive", False) and (
+            getattr(request.meta, "frontier_api_key", None)
+            or getattr(request.meta, "frontier_pool", None)
+        ):
+            raise_exclusive_miss(
+                reason=", ".join(errors) or "none tried",
+                source=(
+                    getattr(request.meta, "frontier_api_key_source", None)
+                    or getattr(request.meta, "frontier_pool_source", None)
+                ),
+                metrics=_pool_metrics(self.slots),
+            )
         raise RuntimeError(
             "all frontier providers failed or open: " + (", ".join(errors) or "none tried")
         )
@@ -526,8 +558,31 @@ class FrontierPool:
                 failed_model = getattr(slot.executor, "default_model", "") or ""
                 if is_fable_mythos_52_model(failed_model):
                     request.meta.anthropic_prior_model = failed_model
+                if getattr(request.meta, "frontier_is_exclusive", False) and (
+                    tenant_credential_sent or getattr(request.meta, "frontier_pool", None)
+                ):
+                    raise_exclusive_miss(
+                        reason=", ".join(errors) or f"{slot.id} failed",
+                        source=(
+                            getattr(request.meta, "frontier_api_key_source", None)
+                            or getattr(request.meta, "frontier_pool_source", None)
+                        ),
+                        metrics=getattr(slot.executor, "metrics", None),
+                    )
                 continue
 
+        if getattr(request.meta, "frontier_is_exclusive", False) and (
+            getattr(request.meta, "frontier_api_key", None)
+            or getattr(request.meta, "frontier_pool", None)
+        ):
+            raise_exclusive_miss(
+                reason=", ".join(errors) or "none tried",
+                source=(
+                    getattr(request.meta, "frontier_api_key_source", None)
+                    or getattr(request.meta, "frontier_pool_source", None)
+                ),
+                metrics=_pool_metrics(self.slots),
+            )
         raise RuntimeError(
             "all frontier providers failed or open: " + (", ".join(errors) or "none tried")
         )

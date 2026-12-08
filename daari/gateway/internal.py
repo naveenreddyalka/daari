@@ -173,6 +173,8 @@ class RequestMeta(BaseModel):
     frontier_pool_source: str | None = None
     # Origin of frontier_api_key for ledger attribution: team | key (#2314).
     frontier_credential_source: str | None = None
+    # OpenRouter-shaped exclusive BYOK: no shared-pool fallthrough (#2510).
+    frontier_is_exclusive: bool = False
     # Per-turn Responses ``instructions`` kept off the cacheable input prefix (#2376).
     responses_instructions: str | None = None
     # Background Responses ``completion_window`` (``2h`` / ``8h``) for ledger (#2377).
