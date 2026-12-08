@@ -87,7 +87,14 @@ def test_metrics_prometheus_series_table_is_contiguous() -> None:
     assert "1.10" in regional_row
     assert "regional_processing_uplift_usd" in regional_row
     binding_row = next(row for row in body if "daari_frontier_binding_total" in row)
-    for token in ("signed", "pin_unmatched", "unresolvable", "`key`", "`team`"):
+    for token in (
+        "signed",
+        "pin_unmatched",
+        "unresolvable",
+        "exclusive_miss",
+        "`key`",
+        "`team`",
+    ):
         assert token in binding_row
     assert "frontier_binding" in binding_row
     finish_row = next(row for row in body if "daari_finish_reason_total" in row)

@@ -261,6 +261,7 @@ class PostgresVirtualKeyStore:
         allowed_ips: list[str] | tuple[str, ...] | None = None,
         frontier_api_key: str | None = None,
         frontier_pool: str | None = None,
+        frontier_is_exclusive: bool = False,
     ) -> Team:
         if self._inner is not None:
             return self._inner.create_team(
@@ -287,6 +288,7 @@ class PostgresVirtualKeyStore:
                 allowed_ips=allowed_ips,
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
+                frontier_is_exclusive=frontier_is_exclusive,
             )
         if not self.enabled:
             raise RuntimeError("virtual key store is disabled")
@@ -339,15 +341,25 @@ class PostgresVirtualKeyStore:
         )
         ips = coerce_ips(allowed_ips)
         meta = write_ips_to_meta(meta, allowed_ips=ips)
-        from daari.auth.frontier_binding import binding_from_meta, write_binding_to_meta
+        from daari.auth.frontier_binding import (
+            binding_from_meta,
+            exclusive_from_meta,
+            write_binding_to_meta,
+        )
 
-        if frontier_api_key is not None or frontier_pool is not None:
+        if (
+            frontier_api_key is not None
+            or frontier_pool is not None
+            or frontier_is_exclusive
+        ):
             meta = write_binding_to_meta(
                 meta,
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
+                frontier_is_exclusive=frontier_is_exclusive,
             )
         bound_key, bound_pool = binding_from_meta(meta)
+        bound_exclusive = exclusive_from_meta(meta)
         team_id = secrets.token_hex(8)
         created = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as conn:
@@ -385,6 +397,7 @@ class PostgresVirtualKeyStore:
                         allowed_ips=ips_from_meta(existing_meta),
                         frontier_api_key=existing_key,
                         frontier_pool=existing_pool,
+                        frontier_is_exclusive=exclusive_from_meta(existing_meta),
                         metadata=existing_meta,
                     )
                 cur.execute(
@@ -427,6 +440,7 @@ class PostgresVirtualKeyStore:
             allowed_ips=ips,
             frontier_api_key=bound_key,
             frontier_pool=bound_pool,
+            frontier_is_exclusive=bound_exclusive,
             metadata=meta,
         )
 
@@ -559,7 +573,7 @@ class PostgresVirtualKeyStore:
                 row = cur.fetchone()
         if row is None:
             return None
-        from daari.auth.frontier_binding import binding_from_meta
+        from daari.auth.frontier_binding import binding_from_meta, exclusive_from_meta
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
 
@@ -583,6 +597,7 @@ class PostgresVirtualKeyStore:
             allowed_ips=ips_from_meta(team_meta),
             frontier_api_key=bound_key,
             frontier_pool=bound_pool,
+            frontier_is_exclusive=exclusive_from_meta(team_meta),
             metadata=team_meta,
         )
 
@@ -591,7 +606,7 @@ class PostgresVirtualKeyStore:
             return self._inner.list_teams()
         if not self.enabled:
             return []
-        from daari.auth.frontier_binding import binding_from_meta
+        from daari.auth.frontier_binding import binding_from_meta, exclusive_from_meta
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
 
@@ -626,6 +641,7 @@ class PostgresVirtualKeyStore:
                     allowed_ips=ips_from_meta(team_meta),
                     frontier_api_key=bound_key,
                     frontier_pool=bound_pool,
+                    frontier_is_exclusive=exclusive_from_meta(team_meta),
                     metadata=team_meta,
                 )
             )
@@ -1407,10 +1423,14 @@ class PostgresVirtualKeyStore:
         *,
         frontier_api_key: str | None | object = _UNSET,
         frontier_pool: str | None | object = _UNSET,
+        frontier_is_exclusive: bool | object = _UNSET,
     ) -> bool:
         if self._inner is not None:
             return self._inner.update_frontier_binding(
-                key_id, frontier_api_key=frontier_api_key, frontier_pool=frontier_pool
+                key_id,
+                frontier_api_key=frontier_api_key,
+                frontier_pool=frontier_pool,
+                frontier_is_exclusive=frontier_is_exclusive,
             )
         if not self.enabled:
             return False
@@ -1430,6 +1450,7 @@ class PostgresVirtualKeyStore:
                     _parse_metadata(row[0]),
                     frontier_api_key=frontier_api_key,
                     frontier_pool=frontier_pool,
+                    frontier_is_exclusive=frontier_is_exclusive,
                     unset_sentinel=_UNSET,
                 )
                 cur.execute(
@@ -1447,10 +1468,14 @@ class PostgresVirtualKeyStore:
         *,
         frontier_api_key: str | None | object = _UNSET,
         frontier_pool: str | None | object = _UNSET,
+        frontier_is_exclusive: bool | object = _UNSET,
     ) -> bool:
         if self._inner is not None:
             return self._inner.update_team_frontier_binding(
-                team_id, frontier_api_key=frontier_api_key, frontier_pool=frontier_pool
+                team_id,
+                frontier_api_key=frontier_api_key,
+                frontier_pool=frontier_pool,
+                frontier_is_exclusive=frontier_is_exclusive,
             )
         if not self.enabled:
             return False
@@ -1469,6 +1494,7 @@ class PostgresVirtualKeyStore:
                     _parse_metadata(row[0] if len(row) else None),
                     frontier_api_key=frontier_api_key,
                     frontier_pool=frontier_pool,
+                    frontier_is_exclusive=frontier_is_exclusive,
                     unset_sentinel=_UNSET,
                 )
                 cur.execute(

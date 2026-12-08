@@ -23,7 +23,7 @@ def test_traces_stats_docs_mention_cliff_maps() -> None:
 def test_traces_stats_docs_mention_frontier_binding_counters() -> None:
     text = DOC.read_text(encoding="utf-8")
     assert "`frontier_binding`" in text
-    for token in ("signed", "pin_unmatched", "unresolvable"):
+    for token in ("signed", "pin_unmatched", "unresolvable", "exclusive_miss"):
         assert token in text
     assert "daari_frontier_binding_total" in text
     assert "`http_5xx_failover`" in text

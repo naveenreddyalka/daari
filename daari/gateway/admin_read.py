@@ -179,6 +179,7 @@ def redact_key(key: Any, *, spend: list[dict[str, Any]] | None = None) -> dict[s
         else None,
         "frontier_api_key": _redact_frontier_binding(getattr(key, "frontier_api_key", None)),
         "frontier_pool": getattr(key, "frontier_pool", None) or None,
+        "frontier_is_exclusive": bool(getattr(key, "frontier_is_exclusive", False)),
         "signal_overrides": [
             rule.model_dump() if hasattr(rule, "model_dump") else dict(rule)
             for rule in (getattr(key, "signal_overrides", None) or ())
@@ -223,6 +224,7 @@ def redact_team(
         else None,
         "frontier_api_key": _redact_frontier_binding(getattr(team, "frontier_api_key", None)),
         "frontier_pool": getattr(team, "frontier_pool", None) or None,
+        "frontier_is_exclusive": bool(getattr(team, "frontier_is_exclusive", False)),
         "signal_overrides": [
             rule.model_dump() if hasattr(rule, "model_dump") else dict(rule)
             for rule in (getattr(team, "signal_overrides", None) or ())

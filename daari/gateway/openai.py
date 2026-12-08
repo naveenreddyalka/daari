@@ -3725,11 +3725,19 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 body = await request.json()
             except Exception as exc:
                 raise HTTPException(status_code=400, detail="JSON body required") from exc
-            patchable = {"allowed_ips", "frontier_api_key", "frontier_pool"}
+            patchable = {
+                "allowed_ips",
+                "frontier_api_key",
+                "frontier_pool",
+                "frontier_is_exclusive",
+            }
             if not isinstance(body, dict) or not patchable.intersection(body):
                 raise HTTPException(
                     status_code=400,
-                    detail="allowed_ips, frontier_api_key, or frontier_pool is required",
+                    detail=(
+                        "allowed_ips, frontier_api_key, frontier_pool, "
+                        "or frontier_is_exclusive is required"
+                    ),
                 )
             store = getattr(request.app.state, "virtual_key_store", None) or getattr(
                 ctx, "virtual_key_store", None
@@ -3754,12 +3762,18 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         raise HTTPException(status_code=404, detail=f"key {key_id} not found")
                     updated = True
                     actions.append("admin.keys.patch_ips")
-                if "frontier_api_key" in body or "frontier_pool" in body:
+                if (
+                    "frontier_api_key" in body
+                    or "frontier_pool" in body
+                    or "frontier_is_exclusive" in body
+                ):
                     bind_kwargs: dict[str, Any] = {}
                     if "frontier_api_key" in body:
                         bind_kwargs["frontier_api_key"] = body.get("frontier_api_key")
                     if "frontier_pool" in body:
                         bind_kwargs["frontier_pool"] = body.get("frontier_pool")
+                    if "frontier_is_exclusive" in body:
+                        bind_kwargs["frontier_is_exclusive"] = body.get("frontier_is_exclusive")
                     if not store.update_frontier_binding(key_id, **bind_kwargs):
                         raise HTTPException(status_code=404, detail=f"key {key_id} not found")
                     updated = True
@@ -3793,6 +3807,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         "key_id": key_id,
                         "frontier_api_key": row.get("frontier_api_key"),
                         "frontier_pool": row.get("frontier_pool"),
+                        "frontier_is_exclusive": row.get("frontier_is_exclusive"),
                     },
                 )
             return row
@@ -3848,11 +3863,19 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 body = await request.json()
             except Exception as exc:
                 raise HTTPException(status_code=400, detail="JSON body required") from exc
-            patchable = {"allowed_ips", "frontier_api_key", "frontier_pool"}
+            patchable = {
+                "allowed_ips",
+                "frontier_api_key",
+                "frontier_pool",
+                "frontier_is_exclusive",
+            }
             if not isinstance(body, dict) or not patchable.intersection(body):
                 raise HTTPException(
                     status_code=400,
-                    detail="allowed_ips, frontier_api_key, or frontier_pool is required",
+                    detail=(
+                        "allowed_ips, frontier_api_key, frontier_pool, "
+                        "or frontier_is_exclusive is required"
+                    ),
                 )
             store = getattr(request.app.state, "virtual_key_store", None) or getattr(
                 ctx, "virtual_key_store", None
@@ -3877,12 +3900,18 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         raise HTTPException(status_code=404, detail=f"team {team_id} not found")
                     updated = True
                     actions.append("admin.teams.patch_ips")
-                if "frontier_api_key" in body or "frontier_pool" in body:
+                if (
+                    "frontier_api_key" in body
+                    or "frontier_pool" in body
+                    or "frontier_is_exclusive" in body
+                ):
                     bind_kwargs: dict[str, Any] = {}
                     if "frontier_api_key" in body:
                         bind_kwargs["frontier_api_key"] = body.get("frontier_api_key")
                     if "frontier_pool" in body:
                         bind_kwargs["frontier_pool"] = body.get("frontier_pool")
+                    if "frontier_is_exclusive" in body:
+                        bind_kwargs["frontier_is_exclusive"] = body.get("frontier_is_exclusive")
                     if not store.update_team_frontier_binding(team_id, **bind_kwargs):
                         raise HTTPException(status_code=404, detail=f"team {team_id} not found")
                     updated = True
@@ -3916,6 +3945,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         "team_id": team_id,
                         "frontier_api_key": row.get("frontier_api_key"),
                         "frontier_pool": row.get("frontier_pool"),
+                        "frontier_is_exclusive": row.get("frontier_is_exclusive"),
                     },
                 )
             return row
