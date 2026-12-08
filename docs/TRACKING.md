@@ -10511,6 +10511,15 @@ returns completed output JSONL with the same tenancy checks as retrieve;
 incomplete → 404; drained/missing FileStore entry → 503. Covered by
 `tests/unit/test_batch_results.py`.
 
+### 11-25 evening promo-window + speech/batches wire-shape fence ([#2472](https://github.com/naveenreddyalka/daari/issues/2472))
+
+<!-- tracking:#2472 -->
+**Status:** Done (2026-12-08). Hermetic cross-door pins for Sol/gpt-5.6 promo on
+2026-11-29 → baseline on 2026-11-30, Carbon/Argon intro on 2026-11-25 → list on
+2026-12-01, speech `output_delivery=url` JSON (+ ZDR stream fallback), and
+`GET /v1/batches/{id}/results` happy path. Covered by
+`tests/integration/test_promo_speech_batches_wave.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
