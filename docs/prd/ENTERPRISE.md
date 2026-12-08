@@ -11,41 +11,39 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-07)
+## Where daari stands (verified in-tree, 2026-12-08)
 
-**Loop velocity.** Since the 12-06 scan main absorbed three more:
-`configuration_update` + `additional_tools` forwarding on `/v1/responses`
-(the 494-band row, now merged), the chat-latest pricing note refresh for
-the 2026-11-24 Instant snapshot, and `context_management` honored on
-`/v1/responses` via local compact-to-fit (row 500). Prior wave
-(12-01→12-06): reasoning.exclude, EFS honesty, ZDR refusal metrics,
-deadline modality doors, healthcare catalog + PHI/BAA tip, image provider
-prefs, TTS duration, Cache-Control, data-policy floor, linked billing,
-BYOK breaker, facade tools. Eligible `auto-dev` backlog is **89** (≥20
-cap) — this run files **zero** new issues so the drain can continue.
+**Loop velocity.** Since the 12-07 scan main absorbed two more from the
+505 band: speech `output_delivery` url mode via FileStore, and
+`GET /v1/batches/{id}/results` JSONL convenience. Prior 12-07 wave:
+`configuration_update` + `additional_tools`, chat-latest pricing note,
+`context_management` via compact-to-fit. Eligible `auto-dev` backlog is
+**87** (≥20 cap) — this run files **zero** new issues so the drain can
+continue.
 
-**Outward (delta since 12-06).** Sunday-flat everywhere: LiteLLM stable
-**1.112.2** / LTS **1.108.26** unchanged; **1.113.0-rc.2** hold GA;
-**1.114.0-dev.2** ignore until RC. Portkey still **2.35.0**; Kong AI
-Gateway still **2.3.3**; Ollama **0.40.21** GA with **0.40.22-rc0** hold;
-vLLM 0.34.0; llama.cpp daily builds only. OpenRouter API changelog shows
-nothing past the already-covered 12-03 SCIM-group assignments + capacity
-policies block (batch `/cancel`, `langchain`/`celeris` provider slugs, and
-`move_existing_assignments` on policy creates are schema noise — batch
-cancel already verified in-tree). Frontier planes: OpenAI flat (12-03/12-04
-Health alerts + org Admin API already Watch). **Anthropic 12-04** — file
-checks for Inference hooks beta (claude.ai enterprise upload screening via
-an org AI-security server) — console plane, not gateway-shaped, Watch.
+**Outward (delta since 12-07).** LiteLLM stable **1.112.3** (sslmode
+`verify-ca` + Postgres spend-pool fixes) and LTS **1.108.27** (streamed
+JSON Infinity, clear_thinking drop, scheduled pricing, Codex
+`tool_search` on Claude/Gemini routes) — bump watch 533. **1.113.0-rc.2**
+still hold GA; **1.114.0-dev.2** ignore until RC. Portkey still **2.35.0**;
+Kong AI Gateway still **2.3.3**; Ollama **0.40.21** GA with **0.40.22-rc0**
+hold; vLLM **0.34.0** GA (0.35.0 tag exists, no GitHub Release yet);
+llama.cpp daily builds only. OpenRouter API changelog still quiet past
+the already-covered 12-03 SCIM/capacity block. Frontier: OpenAI SDK
+surface (image-edit moderation options, subagent token usage) — Watch
+until gateway-shaped; Anthropic 12-07 policy attestations + eligibility
+lists on user profiles — org/console plane, Watch (alongside 12-04
+Inference hooks file checks).
 
 **Inward theme: drain + compare freshness.** FinOps/BYOK/retention bands
-still open under the cap; next compare bumps (LTS 1.108.26, stable 1.112.2)
-and Ollama 0.40.21 GA docs wait behind backlog. Portkey 2.35 MCP auth-URL /
-Decisions Gemini and OR TEE / STT-rerank discovery / batch-image `id` stay
-Watch. Pre-auth spend silence and Carbon cliff pins remain open from the
-12-01 filing band. Healthcare band nearly drained: only the night fence
-remains open; chat-latest note Shipped this run. The 499 band is down to
-the compare bump + overnight fence — breaker and `context_management` both
-Shipped.
+still open under the cap; next compare bumps now target LTS **1.108.27** /
+stable **1.112.3** (and Ollama 0.40.21 GA docs) behind backlog. Portkey
+2.35 MCP auth-URL / Decisions Gemini and OR TEE / STT-rerank discovery /
+batch-image `id` stay Watch. Pre-auth spend silence and Carbon cliff pins
+remain open from the 12-01 filing band. The 505 band is down to the
+evening fence only — `output_delivery` and batches `/results` both
+Shipped. Healthcare night fence and 499 compare + overnight fence still
+open; breaker + `context_management` already Shipped.
 
 ---
 
@@ -53,7 +51,7 @@ Shipped.
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
-| 533 | Compare LTS floor → 1.108.26; stable → 1.112.2; note 1.113-rc.2 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
+| 533 | Compare LTS floor → 1.108.27; stable → 1.112.3; note 1.113-rc.2 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
 | 539 | Docs/setup: Ollama floor → 0.40.21 GA; hold 0.40.22-rc0 | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
 | 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | Watch (cap) |
 | 535 | Honor `provider.tee` on marketplace / OpenRouter legs | 3 | 2 | OpenRouter ProviderPreferences | Local TEE preference without cloud OR console | Watch (cap) |
@@ -69,7 +67,7 @@ Shipped.
 | 518–522 | Safety Retention openai; `is_byok_only`; ChatAnnotation batches; Seed-TTS 3.0; 11-26→11-28 fence | 2–4 | 1–2 | OR / — | Retention + FinOps + hermetic | Open [#2540](https://github.com/naveenreddyalka/daari/issues/2540)–[#2544](https://github.com/naveenreddyalka/daari/issues/2544) |
 | 513–517 | TRUSTED_CUSTOM_HOSTS; app groups; `creator_user_id`; LTS 1.108.20; Ollama 0.40.19 GA | 2–4 | 1–2 | Portkey / LiteLLM / OR / Ollama | SSRF + CM + compare floors | Open [#2529](https://github.com/naveenreddyalka/daari/issues/2529)–[#2533](https://github.com/naveenreddyalka/daari/issues/2533) |
 | 508–512 | BYOK `is_exclusive`; per-key headers; OAuth `extra_token_params`; provisional; `compaction_trigger` | 3–4 | 1–2 | OR / LiteLLM / Portkey | Tenancy + IdP + Codex wire | Open [#2510](https://github.com/naveenreddyalka/daari/issues/2510)–[#2514](https://github.com/naveenreddyalka/daari/issues/2514) |
-| 505–507 | Speech `output_delivery`; batches `/results`; evening fence | 2–3 | 2 | OpenRouter TTS/Batches | Local FileStore + hermetic pins | Open [#2470](https://github.com/naveenreddyalka/daari/issues/2470)–[#2472](https://github.com/naveenreddyalka/daari/issues/2472) |
+| 505–507 | Speech `output_delivery`; batches `/results`; evening fence | 2–3 | 2 | OpenRouter TTS/Batches | Local FileStore + hermetic pins | `output_delivery` + `/results` **Shipped**; evening fence open [#2472](https://github.com/naveenreddyalka/daari/issues/2472) |
 | 499–502 | Tenant-BYOK breaker; `context_management`; compare 1.111.0; overnight fence | 2–4 | 1–2 | LiteLLM / OpenRouter | Credential blast radius + wire-shape | Breaker + `context_management` **Shipped**; compare + fence open [#2465](https://github.com/naveenreddyalka/daari/issues/2465)–[#2466](https://github.com/naveenreddyalka/daari/issues/2466) |
 | 494–498 | Healthcare; PHI/BAA; `configuration_update`; chat-latest; night fence | 2–4 | 1–2 | OpenAI | Clinical pins + Responses honesty | All **Shipped** except night fence [#2457](https://github.com/naveenreddyalka/daari/issues/2457) |
 | 474–493 | Data-policy; TTS duration; deadlines; Opus/EFS; Neon; fences | 2–4 | 1–2 | OR / LiteLLM / Anthropic | Policy + FinOps | Open bands; data-policy, TTS duration, `reasoning.exclude`, deadline modality doors, EFS honesty, ZDR metrics **Shipped** |
@@ -95,15 +93,17 @@ queues / gpt-live WebRTC / Redis-shared cooldowns / Meta Muse / Live Avatar /
 FOCUS 1.5 dashboards / Rust forwarding-policy; full OpenRouter alignment
 plugin; SCIM org-role mappings; OR capacity / SCIM-group guardrails; TEE
 catalog rates until `provider.tee` ships; `SpeechOutputModality.languages`
-until speech-model discovery; Ollama **0.40.22-rc0** until GA; OpenAI org
-Admin API (service-tier allowlists, key-creation controls) + Health alerts —
-console plane; Anthropic Terraform provider / Managed Agents on Bedrock /
-file checks for Inference hooks (12-04 claude.ai upload screening) —
+until speech-model discovery; Ollama **0.40.22-rc0** until GA; vLLM 0.35
+until a GitHub Release; OpenAI org Admin API + Health alerts + image-edit
+moderation / subagent token-usage SDK surface — console/SDK plane until
+gateway-shaped; Anthropic Terraform / Managed Agents on Bedrock / Inference
+hooks file checks / policy attestations + eligibility lists (12-07) —
 org-resource/console plane; Astra/Sol for Law + Rosalind (row 8); Kong
 Cedar / Token Vault / semantic-router / A2A / SCIM / Web IQ —
 demand-triggered.
 
-Verified fine this run — don't re-audit: `context_management` on
+Verified fine this run — don't re-audit: speech `output_delivery` url mode
++ batches `/results` JSONL (505/506 Shipped); `context_management` on
 /v1/responses rides compact-to-fit (row 500 Shipped); chat-latest pricing
 note current for the 11-24 Instant snapshot; OR batch `/cancel` +
 `move_existing_assignments` + `langchain`/`celeris` slugs are schema noise.
@@ -138,22 +138,33 @@ profiles; nested multi-agent usage; global `server.header_policy`
    Responses billing (526); Carbon/Argon cliff pin (531); BYOK triad
    (`is_required` / `is_byok_only` / `is_exclusive`); linked billing
    (incl. batch `user_profile` refuse) already Shipped.
-2. **Compare freshness (when cap allows)** — LTS 1.108.26 (533) after
-   1.108.21 (530); promote stable floor to 1.112.2; hold 1.113-rc.2;
+2. **Compare freshness (when cap allows)** — LTS 1.108.27 (533) after
+   1.108.21 (530); promote stable floor to 1.112.3; hold 1.113-rc.2;
    Ollama 0.40.21 GA docs (539).
 3. **Retention honesty** — Safety Retention openai (518) + google/other
    (524); data-policy floor (Shipped); zero_retention (Shipped); EFS /
    image ZDR; `provider.tee` (535) when TEE catalog matters.
 4. **Frontier / batch wire-shape** — batch image schemas (529) + `id` (534);
    STT/rerank discovery (536); Portkey Decisions Gemini / MCP auth-URL
-   (537); `tool_search_call`; speech/batches / ChatAnnotation / Seed-TTS.
-5. **Hermetic fences + demand row 8** — fence 532 + prior waves; OR
-   SCIM/capacity (538) and DCR / A2A / Realtime / FIPS / BAA only on buyer
-   pull.
+   (537); `tool_search_call`; ChatAnnotation / Seed-TTS (speech
+   `output_delivery` + batches `/results` Shipped).
+5. **Hermetic fences + demand row 8** — fence 532 + 505 evening fence +
+   prior waves; OR SCIM/capacity (538) and DCR / A2A / Realtime / FIPS /
+   BAA only on buyer pull.
 
 ---
 
 ## Changelog
+
+- **2026-12-08 (LiteLLM 1.112.3 / LTS 1.108.27; 505 speech/batches
+  Shipped; backlog cap)** — Outward: LiteLLM stable 1.112.3 + LTS
+  1.108.27; 1.113-rc.2 + 0.40.22-rc0 hold; Portkey/Kong/OR flat; vLLM
+  0.34.0 GA (0.35.0 tag, no Release). New watches: OpenAI image-edit
+  moderation / subagent token-usage SDK surface; Anthropic policy
+  attestations + eligibility lists. Inward: speech `output_delivery` +
+  batches `/results` Shipped — 505 band open only on the evening fence.
+  Eligible backlog 87 → filed **zero**; watch 533 retargeted to
+  1.108.27 / 1.112.3.
 
 - **2026-12-07 (Sunday-flat; healthcare band drained to the fence;
   context_management Shipped; backlog cap)** — Outward: no new LiteLLM/
