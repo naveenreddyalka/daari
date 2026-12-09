@@ -10538,6 +10538,15 @@ bindings keep multi-slot fallthrough. Covered by
 `header_required`; open probes stay exempt. Covered by
 `tests/unit/test_required_headers_per_key.py`.
 
+### OAuth secret://oauth extra_token_params ([#2512](https://github.com/naveenreddyalka/daari/issues/2512))
+
+<!-- tracking:#2512 -->
+**Status:** Done (2026-12-09). Client-credentials mint accepts
+`extra_token_params` (JSON query) or `extra.<name>` multi-key form; values merge
+into the token POST body. Reserved keys (`grant_type`, `client_id`,
+`client_secret`) cannot be overridden; non-strings rejected. Covered by
+`tests/unit/test_oauth_extra_token_params.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
