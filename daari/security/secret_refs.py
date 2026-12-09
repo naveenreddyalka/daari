@@ -31,6 +31,7 @@ across requests pass it through `current_secret()` right before use.
 from __future__ import annotations
 
 import base64
+import json
 import os
 import shlex
 import subprocess
@@ -40,7 +41,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlsplit, unquote
 
 import httpx
 from pydantic import BaseModel
@@ -210,6 +211,10 @@ def _resolve_keychain(remainder: str, ref: str, runner: Runner, platform: str) -
 # --- secret://oauth (#321) ---------------------------------------------------
 
 
+# First-class / credential fields that extra_token_params must not override (#2512).
+_OAUTH_RESERVED_FORM_KEYS = frozenset({"grant_type", "client_id", "client_secret"})
+
+
 @dataclass(frozen=True)
 class OAuthGrant:
     """Parsed `secret://oauth/<token-url>?…` ref. Never holds the secret value."""
@@ -222,6 +227,8 @@ class OAuthGrant:
     resource: str | None
     auth: str  # "basic" (RFC 6749 §2.3.1 default) or "post" (credentials in body)
     refresh_margin: float
+    # Extra string form fields merged into the token POST body (#2512).
+    extra_token_params: tuple[tuple[str, str], ...] = ()
 
     @property
     def endpoint(self) -> str:
@@ -252,13 +259,65 @@ def _query_value(query: dict[str, list[str]], name: str) -> str | None:
     return value or None
 
 
+def _validate_extra_token_pair(
+    key: str, value: Any, *, host: str
+) -> tuple[str, str]:
+    name = str(key).strip()
+    if not name:
+        raise SecretRefError(
+            f"oauth ref for {host}: extra_token_params keys must be non-empty strings"
+        )
+    if name.lower() in _OAUTH_RESERVED_FORM_KEYS:
+        raise SecretRefError(
+            f"oauth ref for {host}: extra_token_params cannot override {name!r}"
+        )
+    if not isinstance(value, str):
+        raise SecretRefError(
+            f"oauth ref for {host}: extra_token_params[{name!r}] must be a string"
+        )
+    return name, value
+
+
+def _parse_extra_token_params(
+    query: dict[str, list[str]], *, host: str
+) -> tuple[tuple[str, str], ...]:
+    """Collect extras from JSON ``extra_token_params`` and ``extra.<name>`` keys."""
+    out: dict[str, str] = {}
+    raw_json = _query_value(query, "extra_token_params")
+    if raw_json is not None:
+        try:
+            decoded = json.loads(unquote(raw_json))
+        except json.JSONDecodeError as exc:
+            raise SecretRefError(
+                f"oauth ref for {host}: extra_token_params must be a JSON object"
+            ) from exc
+        if not isinstance(decoded, dict):
+            raise SecretRefError(
+                f"oauth ref for {host}: extra_token_params must be a JSON object"
+            )
+        for key, value in decoded.items():
+            name, text = _validate_extra_token_pair(key, value, host=host)
+            out[name] = text
+    for key, values in query.items():
+        if not key.startswith("extra."):
+            continue
+        name = key[len("extra.") :].strip()
+        value = (values[-1] if values else "").strip()
+        pair = _validate_extra_token_pair(name, value, host=host)
+        out[pair[0]] = pair[1]
+    return tuple(out.items())
+
+
 def parse_oauth_ref(remainder: str, ref: str) -> OAuthGrant:
     """Parse `<token-url>?client_id=…&client_secret=<secret-ref>[&scope=…]
-    [&audience=…][&resource=…][&auth=basic|post][&refresh_margin=<s>]`.
+    [&audience=…][&resource=…][&auth=basic|post][&refresh_margin=<s>]
+    [&extra_token_params=<json>][&extra.<name>=…]`.
 
     The client secret must itself be a secret:// ref (env-file / exec /
     keychain) so plaintext credentials never sit in config. Percent-encode a
-    nested ref that contains `&`, `+` or spaces.
+    nested ref that contains `&`, `+` or spaces. ``extra_token_params`` is a
+    JSON object of string→string fields merged into the token POST body
+    (#2512); ``extra.<name>`` is the multi-key form of the same map.
     """
     token_url, _, query_string = remainder.partition("?")
     parts = urlsplit(token_url)
@@ -291,6 +350,7 @@ def parse_oauth_ref(remainder: str, ref: str) -> OAuthGrant:
         raise SecretRefError(
             f"oauth ref for {parts.netloc!r}: refresh_margin must be a number of seconds"
         ) from None
+    extras = _parse_extra_token_params(query, host=parts.netloc)
     return OAuthGrant(
         token_url=token_url,
         client_id=client_id,
@@ -300,6 +360,7 @@ def parse_oauth_ref(remainder: str, ref: str) -> OAuthGrant:
         resource=_query_value(query, "resource"),
         auth=auth,
         refresh_margin=max(0.0, refresh_margin),
+        extra_token_params=extras,
     )
 
 
@@ -318,6 +379,11 @@ def _mint_oauth_token(
         grant.client_secret_ref, runner=runner, platform=platform, register=True
     )
     form: dict[str, str] = {"grant_type": "client_credentials"}
+    for key, value in grant.extra_token_params:
+        # Reserved keys already rejected at parse; skip defensively.
+        if key.lower() in _OAUTH_RESERVED_FORM_KEYS:
+            continue
+        form[key] = value
     if grant.scope:
         form["scope"] = grant.scope
     if grant.audience:
