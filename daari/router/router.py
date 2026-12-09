@@ -6572,11 +6572,15 @@ class Router:
             raise
         except ZdrRetentionConflict:
             raise
-        except RegionUnavailable:
-            # Soft-local: keep the best on-box answer rather than leaving the region (#466).
-            response.daari_meta.warning = "region_pin_unavailable"
-            return response
-        except Exception:
+        except Exception as exc:
+            from daari.security.egress_url import EgressUrlBlocked
+
+            if isinstance(exc, EgressUrlBlocked):
+                raise
+            if isinstance(exc, RegionUnavailable):
+                # Soft-local: keep the best on-box answer rather than leaving the region (#466).
+                response.daari_meta.warning = "region_pin_unavailable"
+                return response
             response.daari_meta.warning = "below_confidence_threshold"
             return response
 

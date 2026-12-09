@@ -290,6 +290,9 @@ class FrontierExecutor:
     thinking_binding_drop_block: bool = True
     # Codex PAT (`at-…`) override host; empty string disables rewrite (#2112).
     codex_base_url: str | None = None
+    # Exact allowlisted custom hostnames for private/VPC frontier URLs (#2529).
+    trusted_custom_hosts: tuple[str, ...] = ()
+    egress_resolver: Any | None = None
     transport: httpx.AsyncBaseTransport | None = None
     retry: RetryPolicy | None = None
     metrics: Any = None
@@ -320,8 +323,33 @@ class FrontierExecutor:
             return
         self.last_fast_rate_headers = anthropic_fast_rate_headers(headers)
 
+    def _ensure_egress_url_allowed(self, target: str) -> None:
+        from daari.gateway.request_log import log_gateway_event
+        from daari.security.egress_url import EgressUrlBlocked, validate_egress_url
+
+        try:
+            validate_egress_url(
+                target,
+                trusted_custom_hosts=self.trusted_custom_hosts,
+                resolver=self.egress_resolver,
+                skip_dns_for_non_ip=(
+                    self.transport is not None and self.egress_resolver is None
+                ),
+            )
+        except EgressUrlBlocked as exc:
+            log_gateway_event(
+                "frontier_egress_url_blocked",
+                {
+                    "provider": self.provider,
+                    "base_url": target,
+                    "error": str(exc),
+                },
+            )
+            raise
+
     def _client(self) -> httpx.AsyncClient:
         target = self.effective_base_url()
+        self._ensure_egress_url_allowed(target)
         if (
             self._http is None
             or getattr(self._http, "is_closed", False)

@@ -6185,3 +6185,42 @@ async def test_gateway_messages_accepts_compaction_trigger(app, monkeypatch):
             headers=META_HEADERS,
         )
     assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_gateway_private_frontier_host_blocked_returns_403(settings, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("TRUSTED_CUSTOM_HOSTS", raising=False)
+    settings.frontier.enabled = True
+    settings.frontier.base_url = "http://169.254.169.254/v1"
+    settings.frontier.confidence_threshold = 0.99
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+
+    async def low_conf_local(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, low_conf_local)
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "daari",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "Compare Raft and Paxos consensus failure modes in detail.",
+                    }
+                ],
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 403, response.text
+    assert "blocked" in response.text.lower()

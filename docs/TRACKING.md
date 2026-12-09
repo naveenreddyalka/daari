@@ -10561,6 +10561,19 @@ local legs declare `"compaction_trigger"` in `dropped_params`. Covered by
 `tests/unit/test_compaction_trigger.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Security: `TRUSTED_CUSTOM_HOSTS` allowlist for frontier custom base URLs ([#2529](https://github.com/naveenreddyalka/daari/issues/2529))
+
+<!-- tracking:#2529 -->
+**Status:** Done (2026-12-09). Frontier L6 base URL resolution now runs through
+`validate_egress_url` before connect, blocking loopback/RFC1918/link-local/metadata
+hosts by default with `log_gateway_event("frontier_egress_url_blocked", ...)` and
+HTTP 403 on gateway escalation. Added `frontier.trusted_custom_hosts` (merged with
+`TRUSTED_CUSTOM_HOSTS` env var) for exact-hostname VPC/PrivateLink allowlisting,
+plus a `daari doctor` check (`_check_frontier_egress_hosts`). Public cloud defaults
+continue working without allowlist entries. Covered by
+`tests/unit/test_frontier_trusted_custom_hosts.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

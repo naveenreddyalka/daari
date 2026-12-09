@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import ipaddress
+import os
 import socket
 from collections.abc import Callable, Sequence
 from urllib.parse import urlparse
 
 ALLOWED_SCHEMES = frozenset({"http", "https"})
+TRUSTED_CUSTOM_HOSTS_ENV = "TRUSTED_CUSTOM_HOSTS"
 
 # Extra cloud metadata / link-local ranges not always covered by is_link_local alone.
 _BLOCKED_NETWORKS = (
@@ -54,17 +56,50 @@ def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     return False
 
 
+def resolve_trusted_custom_hosts(
+    configured: Sequence[str] | None = None,
+) -> tuple[str, ...]:
+    """Merge config ``frontier.trusted_custom_hosts`` and ``TRUSTED_CUSTOM_HOSTS`` env (#2529)."""
+    seen: set[str] = set()
+    merged: list[str] = []
+    env_raw = os.environ.get(TRUSTED_CUSTOM_HOSTS_ENV, "")
+    env_items = [item for item in env_raw.split(",") if item.strip()] if env_raw else []
+    for raw in (*(configured or ()), *env_items):
+        host = str(raw or "").strip().lower().rstrip(".")
+        if host and host not in seen:
+            seen.add(host)
+            merged.append(host)
+    return tuple(merged)
+
+
+def is_trusted_custom_host(
+    host: str,
+    trusted_custom_hosts: Sequence[str] | None = None,
+) -> bool:
+    """Exact lowercase hostname match against the custom-host allowlist (#2529)."""
+    if not trusted_custom_hosts:
+        return False
+    normalized = (host or "").strip().lower().rstrip(".")
+    if not normalized:
+        return False
+    allowed = {str(item or "").strip().lower().rstrip(".") for item in trusted_custom_hosts}
+    return normalized in allowed
+
+
 def validate_egress_url(
     url: str,
     *,
     allow_private_networks: bool = False,
+    trusted_custom_hosts: Sequence[str] | None = None,
     resolver: Resolver | None = None,
+    skip_dns_for_non_ip: bool = False,
 ) -> None:
     """Raise EgressUrlBlocked unless *url* is a safe http(s) egress target.
 
     By default link-local, loopback, RFC1918, and cloud metadata addresses are
     rejected after DNS resolution (every A/AAAA). Lab setups may pass
-    ``allow_private_networks=True``.
+    ``allow_private_networks=True``; exact custom hostnames may be allowlisted
+    via ``trusted_custom_hosts`` (#2529).
     """
     raw = (url or "").strip()
     if not raw:
@@ -79,11 +114,25 @@ def validate_egress_url(
     if not host:
         raise EgressUrlBlocked("egress URL host is empty")
 
+    if is_trusted_custom_host(host, trusted_custom_hosts):
+        return
+
+    lowered = host.lower().rstrip(".")
+    if not allow_private_networks and (
+        lowered in {"localhost", "localhost.localdomain"} or lowered.endswith(".localhost")
+    ):
+        raise EgressUrlBlocked(
+            f"egress URL host '{host}' targets blocked loopback address; add to "
+            "frontier.trusted_custom_hosts (or TRUSTED_CUSTOM_HOSTS) if intentional"
+        )
+
     resolve = resolver or _default_resolve
     try:
         ipaddress.ip_address(host)
         candidates = [host]
     except ValueError:
+        if skip_dns_for_non_ip:
+            return
         try:
             candidates = list(resolve(host))
         except OSError as exc:
@@ -103,5 +152,6 @@ def validate_egress_url(
             raise EgressUrlBlocked(
                 f"egress URL host '{host}' resolves to blocked address {ip} "
                 "(private/loopback/link-local/metadata); set "
+                "frontier.trusted_custom_hosts / TRUSTED_CUSTOM_HOSTS or "
                 "integrations.mcp_egress.allow_private_networks: true for lab use"
             )
