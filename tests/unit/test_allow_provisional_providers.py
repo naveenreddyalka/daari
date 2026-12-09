@@ -7,7 +7,7 @@ import json
 import httpx
 import pytest
 
-from daari.config.settings import FrontierProviderConfig, ProviderFloorConfig, Settings
+from daari.config.settings import ProviderFloorConfig, Settings
 from daari.gateway.guardrails import engine_from_block, profile_engines_from_settings
 from daari.gateway.internal import InternalRequest, Message, RequestMeta
 from daari.gateway.provider_prefs import (
