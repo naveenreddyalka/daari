@@ -424,6 +424,34 @@ def _normalize_n(raw: Any) -> int | None:
     return None
 
 
+def _normalize_compaction_trigger(raw: Any) -> int | str | bool | dict[str, Any] | None:
+    """Parse Codex ``compaction_trigger`` permissively without 400 (#2514)."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        return True if raw else None
+    if isinstance(raw, int):
+        return raw if raw > 0 else None
+    if isinstance(raw, str):
+        text = raw.strip()
+        return text or None
+    if isinstance(raw, dict):
+        return dict(raw) if raw else None
+    return None
+
+
+def compaction_trigger_threshold(trigger: Any) -> int | None:
+    """Extract a positive token threshold from ``compaction_trigger``, if any (#2514)."""
+    if isinstance(trigger, int) and not isinstance(trigger, bool) and trigger > 0:
+        return trigger
+    if isinstance(trigger, dict):
+        for key in ("compact_threshold", "threshold", "max_tokens", "tokens"):
+            val = trigger.get(key)
+            if isinstance(val, int) and not isinstance(val, bool) and val > 0:
+                return val
+    return None
+
+
 class SamplingParams(BaseModel):
     """Generation controls, in OpenAI's vocabulary."""
 
@@ -495,6 +523,9 @@ class SamplingParams(BaseModel):
     # OpenRouter context_management (compaction) (#2464). Forwarded on Responses
     # L6; engages compact-to-fit locally when type=compaction is present.
     context_management: list[dict[str, Any]] | None = None
+    # Codex compaction_trigger on chat-completions / Messages / Responses (#2514).
+    # Engages compact-to-fit locally when enabled; forwarded on OpenAI/Responses L6.
+    compaction_trigger: int | str | bool | dict[str, Any] | None = None
     # Responses-only max_tool_calls (#2256). Never forwarded on chat bridges;
     # always listed in dropped_params when set (honesty until round enforcement).
     max_tool_calls: int | None = None
@@ -624,6 +655,9 @@ class SamplingParams(BaseModel):
             prompt_cache_options=_normalize_dict(body.get("prompt_cache_options")),
             cache_control=_normalize_dict(body.get("cache_control")),
             multi_agent=_normalize_dict(body.get("multi_agent")),
+            compaction_trigger=_normalize_compaction_trigger(
+                body.get("compaction_trigger")
+            ),
         )
 
     @classmethod
@@ -684,6 +718,9 @@ class SamplingParams(BaseModel):
             metadata=_normalize_dict(body.get("metadata")),
             reasoning_effort=effort,
             cache_control=_normalize_dict(body.get("cache_control")),
+            compaction_trigger=_normalize_compaction_trigger(
+                body.get("compaction_trigger")
+            ),
         )
 
     @classmethod
@@ -999,6 +1036,8 @@ class SamplingParams(BaseModel):
                 "max_tool_calls is Responses-native and is not enforced yet; "
                 "declared via dropped_params"
             )
+        if self.compaction_trigger is not None:
+            notes.append("compaction_trigger is not available from local models")
         for name in self.reasoning_dropped or []:
             notes.append(f"{name} is not supported and was ignored")
         return notes
@@ -1054,6 +1093,8 @@ class SamplingParams(BaseModel):
             names.append("thinking.between_tools")
         if self.max_tool_calls is not None:
             names.append("max_tool_calls")
+        if self.compaction_trigger is not None:
+            names.append("compaction_trigger")
         for name in self.reasoning_dropped or []:
             if name not in names:
                 names.append(name)

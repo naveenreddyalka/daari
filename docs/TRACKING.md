@@ -10547,6 +10547,20 @@ into the token POST body. Reserved keys (`grant_type`, `client_id`,
 `client_secret`) cannot be overridden; non-strings rejected. Covered by
 `tests/unit/test_oauth_extra_token_params.py`.
 
+### Gateway: Codex `compaction_trigger` on chat-completions / Messages / Responses bridge ([#2514](https://github.com/naveenreddyalka/daari/issues/2514))
+
+<!-- tracking:#2514 -->
+**Status:** Done (2026-12-09). `/v1/chat/completions`, `/v1/messages`, and
+`/v1/responses` accept `compaction_trigger` without 400 (benign/malformed values
+ignored cleanly). When `routing.compact_to_fit` is enabled, a present trigger
+runs on-box compact-to-fit (respecting numeric/dict token thresholds) and records
+`compact_to_fit` telemetry (`daari_meta.compact_to_fit`, `compact_to_fit_applied`,
+`compact_to_fit_tokens_dropped`). On L6 escalation, OpenAI chat and Responses
+legs forward `compaction_trigger` verbatim while Anthropic L6 and uncompacted
+local legs declare `"compaction_trigger"` in `dropped_params`. Covered by
+`tests/unit/test_compaction_trigger.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

@@ -6082,3 +6082,106 @@ async def test_messages_deferred_tools_withheld(app, monkeypatch):
     ]
     assert "get_weather" not in names
     assert "tool_search" in names
+
+
+@pytest.mark.asyncio
+async def test_gateway_chat_compaction_trigger_compacts_locally_and_forwards_on_l6(
+    settings, monkeypatch
+):
+    import httpx
+    from daari.router.frontier import FrontierExecutor
+    from daari.router.frontier_pool import FrontierPool
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    settings.routing.compact_to_fit.enabled = True
+    settings.routing.compact_to_fit.max_messages = 20
+    settings.routing.compact_to_fit.max_tokens = 0
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+
+    captured_l6: dict = {}
+
+    def l6_handler(request: httpx.Request) -> httpx.Response:
+        captured_l6["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "Frontier compacted answer."}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            },
+        )
+
+    l6_exe = FrontierExecutor(
+        base_url="https://api.openai.com/v1",
+        default_model="gpt-5",
+        api_key="sk-test",
+        provider="openai",
+        transport=httpx.MockTransport(l6_handler),
+    )
+    application.state.ctx.router.frontier = FrontierPool.from_single(l6_exe)
+
+    async def low_conf_local(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, low_conf_local)
+    messages = [
+        {"role": "system", "content": "You are a helpful coding assistant."},
+        {"role": "user", "content": "x" * 240},
+        {"role": "assistant", "content": "y" * 240},
+        {"role": "user", "content": "z" * 240},
+        {"role": "assistant", "content": "w" * 240},
+        {
+            "role": "user",
+            "content": "Compare Raft and Paxos consensus failure modes in detail.",
+        },
+    ]
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "daari",
+                "messages": messages,
+                "compaction_trigger": 150,
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["daari_meta"]["tier"] == "L6", f"meta={body['daari_meta']} captured={captured_l6}"
+    assert body["daari_meta"]["compact_to_fit"] is not None
+    assert body["daari_meta"]["compact_to_fit"]["messages_after"] < len(messages)
+    assert captured_l6["body"]["compaction_trigger"] == 150
+
+
+@pytest.mark.asyncio
+async def test_gateway_messages_accepts_compaction_trigger(app, monkeypatch):
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="ok",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    monkeypatch.setattr(app.state.ctx.router.ollama, "execute", fake_execute)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/messages",
+            json={
+                "model": "daari",
+                "max_tokens": 32,
+                "messages": [{"role": "user", "content": "hello"}],
+                "compaction_trigger": "auto",
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
