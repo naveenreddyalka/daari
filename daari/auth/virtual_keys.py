@@ -366,6 +366,13 @@ class Team:
         """Opt-in: no tenant prompt content in on-box stores (#2347)."""
         return self.metadata.get("zero_retention") is True
 
+    @property
+    def required_headers(self) -> tuple[str, ...]:
+        """Extra required inbound headers for this team (#2511)."""
+        from daari.server.header_policy import required_headers_from_meta
+
+        return required_headers_from_meta(self.metadata)
+
 
 @dataclass(frozen=True)
 class VirtualKey:
@@ -434,6 +441,13 @@ class VirtualKey:
     def zero_retention(self) -> bool:
         """Opt-in: no tenant prompt content in on-box stores (#2347)."""
         return self.metadata.get("zero_retention") is True
+
+    @property
+    def required_headers(self) -> tuple[str, ...]:
+        """Extra required inbound headers for this key (#2511)."""
+        from daari.server.header_policy import required_headers_from_meta
+
+        return required_headers_from_meta(self.metadata)
 
     def is_expired(self, now: datetime | None = None) -> bool:
         return _is_past(self.expires_at, now)
@@ -746,6 +760,7 @@ class VirtualKeyStore:
         frontier_api_key: str | None = None,
         frontier_pool: str | None = None,
         frontier_is_exclusive: bool = False,
+        required_headers: list[str] | tuple[str, ...] | None = None,
     ) -> Team:
         if not self.enabled:
             raise RuntimeError("virtual key store is disabled")
@@ -768,6 +783,7 @@ class VirtualKeyStore:
             write_tiers_to_meta,
         )
         from daari.router.signals import encode_signal_overrides
+        from daari.server.header_policy import write_required_headers_to_meta
 
         windows = coalesce_windows(
             list(budget_windows or ())
@@ -805,6 +821,8 @@ class VirtualKeyStore:
         from daari.auth.ip_access import coerce_ips
 
         ips = coerce_ips(allowed_ips)
+        if required_headers is not None:
+            meta = write_required_headers_to_meta(meta, required_headers=required_headers)
         meta = write_ips_to_meta(meta, allowed_ips=ips)
         if (
             frontier_api_key is not None
@@ -1192,6 +1210,7 @@ class VirtualKeyStore:
         frontier_api_key: str | None = None,
         frontier_pool: str | None = None,
         frontier_is_exclusive: bool = False,
+        required_headers: list[str] | tuple[str, ...] | None = None,
     ) -> CreatedKey:
         if not self.enabled:
             raise RuntimeError("virtual key store is disabled")
@@ -1208,6 +1227,7 @@ class VirtualKeyStore:
         from daari.auth.ip_access import coerce_ips, write_ips_to_meta
         from daari.auth.service_tier_access import coerce_tiers, write_tiers_to_meta
         from daari.router.signals import encode_signal_overrides
+        from daari.server.header_policy import write_required_headers_to_meta
 
         # Normalise whatever the caller passed (relative or ISO) once, here.
         expires_at = expiry_from(expires_at)
@@ -1250,6 +1270,8 @@ class VirtualKeyStore:
         )
         ips = coerce_ips(allowed_ips)
         meta = write_ips_to_meta(meta, allowed_ips=ips)
+        if required_headers is not None:
+            meta = write_required_headers_to_meta(meta, required_headers=required_headers)
         if (
             frontier_api_key is not None
             or frontier_pool is not None
