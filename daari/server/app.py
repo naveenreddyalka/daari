@@ -714,6 +714,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             status_code=403,
                             content=ip_denial_body(client_ip="" if omit_ip else client_ip),
                         )
+                # Per-key / per-team required headers overlay (#2511).
+                # Effective set is union(global, team, key); global also runs
+                # pre-auth via HeaderPolicyMiddleware when enabled.
+                from daari.server.header_policy import (
+                    OPEN_HEADER_POLICY_PATHS,
+                    effective_required_headers,
+                    evaluate_required_header_names,
+                    header_policy_response,
+                    record_header_policy_deny,
+                )
+
+                if request.url.path not in OPEN_HEADER_POLICY_PATHS:
+                    global_policy = getattr(
+                        getattr(resolved, "server", None), "header_policy", None
+                    )
+                    global_required = (
+                        list(getattr(global_policy, "required", None) or [])
+                        if global_policy is not None
+                        and bool(getattr(global_policy, "enabled", False))
+                        else []
+                    )
+                    team_required = (
+                        getattr(team_row, "required_headers", ())
+                        if team_row is not None
+                        else ()
+                    )
+                    key_required = getattr(key, "required_headers", ()) or ()
+                    required = effective_required_headers(
+                        global_required=global_required,
+                        team_required=team_required,
+                        key_required=key_required,
+                    )
+                    if required:
+                        decision = evaluate_required_header_names(
+                            required, request.headers
+                        )
+                        if decision is not None:
+                            record_header_policy_deny(
+                                request.app,
+                                path=request.url.path,
+                                decision=decision,
+                                settings=resolved,
+                            )
+                            return header_policy_response(decision)
             ledger = None
             statuses: list = []
             model_budget_before: list = []

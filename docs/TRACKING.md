@@ -10529,6 +10529,15 @@ and `exclusive_miss` binding metrics — no shared-pool fallthrough. Non-exclusi
 bindings keep multi-slot fallthrough. Covered by
 `tests/unit/test_frontier_is_exclusive.py`.
 
+### Per-key / per-team required customer headers ([#2511](https://github.com/naveenreddyalka/daari/issues/2511))
+
+<!-- tracking:#2511 -->
+**Status:** Done (2026-12-09). Teams/keys accept `required_headers` (also via
+`metadata.required_headers`). Effective required set is the union of global
+`server.header_policy.required` + team + key; missing/empty → 400
+`header_required`; open probes stay exempt. Covered by
+`tests/unit/test_required_headers_per_key.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
