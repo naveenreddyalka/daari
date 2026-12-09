@@ -164,6 +164,8 @@ class ResponsesRequest(BaseModel):
     # OpenRouter ResponsesContextManagement (#2464). Compaction engages
     # on-box compact-to-fit locally; forwarded verbatim on L6.
     context_management: list[dict[str, Any]] | None = None
+    # Codex compaction_trigger (#2514).
+    compaction_trigger: Any | None = None
 
 
 class CompactRequest(BaseModel):

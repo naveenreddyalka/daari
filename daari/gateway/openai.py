@@ -203,6 +203,8 @@ class ChatCompletionRequest(BaseModel):
     deferred_tools: Any | None = None
     # Responses-only chain id. Declared so extra="ignore" cannot drop it (#2420).
     previous_response_id: str | None = None
+    # Codex compaction_trigger on chat-completions bridge (#2514).
+    compaction_trigger: Any | None = None
     # Anthropic linked billing when chat escalates to Claude L6 (#2403).
     billing_policy: Any | None = None
 
