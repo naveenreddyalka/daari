@@ -11,27 +11,30 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-09)
+## Where daari stands (verified in-tree, 2026-12-09 pm)
 
-**Loop velocity.** Since the 12-08 pm scan main absorbed BYOK
-`frontier_is_exclusive` fail-closed — exclusive frontier credentials
-refuse shared-pool fallthrough with `exclusive_miss` metrics (508
-Shipped). The 505–507 band stays fully drained. Eligible `auto-dev`
-backlog is **85** (≥20 cap) — this run files **zero** new issues so the
-drain can continue.
+**Loop velocity.** Since the 12-09 morning scan main absorbed FOUR more
+merges from the 508/513 bands: per-key + per-team `required_headers`
+overlay (509), OAuth `extra_token_params` on `secret://oauth` mint
+(510), Codex `compaction_trigger` answered on the chat-completions /
+Messages bridge (512), and the `TRUSTED_CUSTOM_HOSTS` frontier SSRF
+allowlist (513). The 508 band is open only on the provisional-providers
+dial, whose in-flight PR sits red (`test` failed) + DIRTY — pr_watch's
+stall path owns it. Eligible `auto-dev` backlog is **80** (≥20 cap) —
+this run files **zero** new issues so the drain can continue.
 
-**Outward (delta since the 12-08 pm scan).** **LiteLLM 1.113.0 GA**
-published 12-08 22:15 UTC (was rc.2 hold) — Presidio tool-call PII mask
-+ refuse-unreadable streams, Lens key/team tracing, per-key/user/team
-semantic-cache params, Scalar default API reference, MCP auth-profile
-storage, Responses bridged-turn ancestor replay. **LTS 1.108.28** same
-evening (Bedrock stream/pass-through/tool-call + Gemini thought-signature
-+ blocked-stream spend honesty). Everything else flat: Portkey
-**2.35.0**; Kong AI Gateway **2.3.3**; Ollama **0.40.21** GA +
-**0.40.22-rc1** hold (was rc0); vLLM **0.35.0**; llama.cpp daily builds
-only; OpenRouter quiet past the 12-03 SCIM/capacity block. 1.114-dev
-ignore. Frontier watches unchanged (OpenAI org Admin / Java SDK 5.0;
-Anthropic Inference-hooks file checks + policy attestations).
+**Outward (delta since the 12-09 morning scan, 00:39→17:04 UTC).** All
+gateways FLAT: LiteLLM newest still **1.113.0** GA / LTS **1.108.28**
+(both 12-08 evening); Portkey **2.35.0**; Kong AI Gateway **2.3.3**;
+Ollama **0.40.21** GA + **0.40.22-rc1** hold; vLLM **0.35.0**; llama.cpp
+daily builds only; OpenRouter quiet past the 12-03 SCIM/capacity block;
+OpenAI nothing past 12-06 Java SDK 5.0. One new signal: **Anthropic
+12-08/12-09 release notes** — Centralized Management GA (cross-org Admin
+API keys), Compliance Connectors API beta, Microsoft Purview MIP labels
+in the Activity Feed, Security posture GA, Managed Agents pause, and
+workload authorization grants beta (per-agent OAuth tokens for
+MCP servers). All console/org/compliance plane — Watch, nothing
+gateway-shaped yet.
 
 **Inward theme: drain + compare freshness.** FinOps/BYOK/retention bands
 still open under the cap; next compare bumps retarget to LTS
@@ -64,8 +67,8 @@ open; healthcare night fence and the 499 overnight fence still open.
 | 532 | Fence 11-29→12-01 pre-auth spend / batch-image / LTS / Carbon wave | 2 | 2 | — (hermetic gate) | Catch fallthrough before next drain | Filed [#2567](https://github.com/naveenreddyalka/daari/issues/2567) |
 | 523–527 | BYOK `is_required`; Safety Retention google/other; `tool_search_call`; cancelled Responses bill; 11-28→11-29 fence | 2–4 | 1–2 | OR / LiteLLM | Triad + retention + wire-shape | Open [#2552](https://github.com/naveenreddyalka/daari/issues/2552)–[#2556](https://github.com/naveenreddyalka/daari/issues/2556) |
 | 518–522 | Safety Retention openai; `is_byok_only`; ChatAnnotation batches; Seed-TTS 3.0; 11-26→11-28 fence | 2–4 | 1–2 | OR / — | Retention + FinOps + hermetic | Open [#2540](https://github.com/naveenreddyalka/daari/issues/2540)–[#2544](https://github.com/naveenreddyalka/daari/issues/2544) |
-| 513–517 | TRUSTED_CUSTOM_HOSTS; app groups; `creator_user_id`; LTS 1.108.20; Ollama 0.40.19 GA | 2–4 | 1–2 | Portkey / LiteLLM / OR / Ollama | SSRF + CM + compare floors | Open [#2529](https://github.com/naveenreddyalka/daari/issues/2529)–[#2533](https://github.com/naveenreddyalka/daari/issues/2533) |
-| 508–512 | BYOK `is_exclusive`; per-key headers; OAuth `extra_token_params`; provisional; `compaction_trigger` | 3–4 | 1–2 | OR / LiteLLM / Portkey | Tenancy + IdP + Codex wire | `is_exclusive` **Shipped**; open [#2511](https://github.com/naveenreddyalka/daari/issues/2511)–[#2514](https://github.com/naveenreddyalka/daari/issues/2514) |
+| 513–517 | TRUSTED_CUSTOM_HOSTS; app groups; `creator_user_id`; LTS 1.108.20; Ollama 0.40.19 GA | 2–4 | 1–2 | Portkey / LiteLLM / OR / Ollama | SSRF + CM + compare floors | TRUSTED_CUSTOM_HOSTS **Shipped** (12-09); open [#2530](https://github.com/naveenreddyalka/daari/issues/2530)–[#2533](https://github.com/naveenreddyalka/daari/issues/2533) |
+| 508–512 | BYOK `is_exclusive`; per-key headers; OAuth `extra_token_params`; provisional; `compaction_trigger` | 3–4 | 1–2 | OR / LiteLLM / Portkey | Tenancy + IdP + Codex wire | `is_exclusive` + headers + OAuth + `compaction_trigger` **Shipped**; provisional open [#2513](https://github.com/naveenreddyalka/daari/issues/2513) (PR in flight, red) |
 | 505–507 | Speech `output_delivery`; batches `/results`; evening fence | 2–3 | 2 | OpenRouter TTS/Batches | Local FileStore + hermetic pins | All **Shipped** |
 | 499–502 | Tenant-BYOK breaker; `context_management`; compare 1.111.0; overnight fence | 2–4 | 1–2 | LiteLLM / OpenRouter | Credential blast radius + wire-shape | Breaker + `context_management` + compare **Shipped** (compare landed 11-27); fence open [#2466](https://github.com/naveenreddyalka/daari/issues/2466) |
 | 494–498 | Healthcare; PHI/BAA; `configuration_update`; chat-latest; night fence | 2–4 | 1–2 | OpenAI | Clinical pins + Responses honesty | All **Shipped** except night fence [#2457](https://github.com/naveenreddyalka/daari/issues/2457) |
@@ -99,12 +102,20 @@ until speech-model discovery; Ollama **0.40.22-rc1** until GA; vLLM
 gateway-shaped; OpenAI org Admin API + Health alerts + image-edit
 moderation / subagent token-usage SDK surface + Java SDK 5.0 — console/SDK
 plane until gateway-shaped; Anthropic Terraform / Managed Agents on Bedrock / Inference
-hooks file checks / policy attestations + eligibility lists (12-07) —
-org-resource/console plane; Astra/Sol for Law + Rosalind (row 8); Kong
+hooks file checks / policy attestations + eligibility lists (12-07) /
+Centralized Management GA + Compliance Connectors API + MIP labels +
+Security posture GA + Managed Agents pause + workload authorization
+grants (12-08/12-09) — org-resource/console/compliance plane; Astra/Sol
+for Law + Rosalind (row 8); Kong
 Cedar / Token Vault / semantic-router / A2A / SCIM / Web IQ —
 demand-triggered.
 
-Verified fine this run — don't re-audit: LiteLLM 1.113.0 GA scan —
+Verified fine this run — don't re-audit: Anthropic 12-08/12-09 notes are
+entirely console/org/compliance plane (Admin API keys, Compliance API
+reads, claude.ai file labels, Managed Agents ops) — the workload-grant
+OAuth shape is Anthropic-hosted agent identity, not a gateway door;
+daari's own `secret://oauth` mint already carries `extra_token_params`.
+Prior: LiteLLM 1.113.0 GA scan —
 Scalar/ReDoc swap, Helm KEDA, Terraform MCP OAuth, and UI layout-frame
 moves are control-plane; gateway-shaped remainder folds into watch 533
 parity notes + Lens/Presidio/semantic-cache watches above; LTS 1.108.28
@@ -165,6 +176,19 @@ profiles; nested multi-agent usage; global `server.header_policy`
 ---
 
 ## Changelog
+
+- **2026-12-09 pm (508 band drained to provisional; TRUSTED_CUSTOM_HOSTS
+  Shipped; Anthropic compliance-plane watches; backlog cap)** — Second
+  same-day run; delta-only (00:39→17:04 UTC). Outward: all gateways flat;
+  one new signal — Anthropic 12-08/12-09 release notes (Centralized
+  Management GA, Compliance Connectors API beta, MIP labels, Security
+  posture GA, Managed Agents pause, workload authorization grants beta)
+  → console/compliance watch, nothing gateway-shaped. Inward: per-key/
+  team `required_headers` (509), OAuth `extra_token_params` (510),
+  Codex `compaction_trigger` (512), and `TRUSTED_CUSTOM_HOSTS` (513) all
+  Shipped since the morning scan; 508 band open only on the provisional
+  dial whose in-flight PR is red + DIRTY (pr_watch stall path). Eligible
+  backlog 80 → filed **zero**.
 
 - **2026-12-09 (LiteLLM 1.113.0 GA / LTS 1.108.28; BYOK is_exclusive
   Shipped; backlog cap)** — Outward: LiteLLM stable **1.113.0** GA + LTS
@@ -244,28 +268,13 @@ profiles; nested multi-agent usage; global `server.header_policy`
   flex gate, facade tools, tool-fee Grafana, tenant-BYOK breaker Shipped.
   Eligible backlog 106 → filed **zero**; watch 533–536 for next drain.
 
-- **2026-12-01 (LiteLLM 1.108.21 / 1.111.1; OR batch image; Carbon cliff)** —
-  Outward: LiteLLM LTS 1.108.21 + GA patch 1.111.1 (pre-auth spend silence);
-  OpenRouter 11-30 BatchImageGeneration schemas + speech `languages`
-  (languages watched until discovery); Portkey/Ollama/Kong otherwise flat.
-  Inward: GPT-Live-1.1 + USD-exhausted discovery + Messages catalog fence
-  Shipped; Carbon/Argon list cliff is today. Filed: pre-auth spend skip
-  (528); batch image schemas (529); LTS 1.108.21 compare (530); Carbon
-  cliff pin (531); 11-29→12-01 fence (532).
-
-- **2026-11-29 (LiteLLM 1.113-dev.2; OR tool_search_call; BYOK triad finish)** —
-  Filed: BYOK is_required (523); Safety Retention google/other (524);
-  tool_search_call output items (525); cancelled Responses billing (526);
-  11-28→11-29 fence (527).
-
-- **2026-11-28 (OpenRouter Safety Retention + BYOK triad + Seed-TTS /
-  annotations)** — Filed: allow_safety_retention_openai (518); is_byok_only
-  (519); batch ChatAnnotation (520); Seed-TTS 3.0 (521); 11-26→11-28 fence
-  (522).
-
-- **2026-11-27 (LTS 1.108.20; Ollama 0.40.19; frontier SSRF)** — Filed:
-  TRUSTED_CUSTOM_HOSTS (513); app groups (514); creator_user_id (515);
-  LTS 1.108.20 compare (516); Ollama 0.40.19 GA docs (517).
+- **2026-12-01 → 11-27** — Condensed filing bands (all rows live in the
+  gap table above): pre-auth spend / batch image / LTS 1.108.21 compare /
+  Carbon cliff pin / fence (528–532); BYOK is_required + Safety Retention
+  google/other + tool_search_call + cancelled Responses billing + fence
+  (523–527); Safety Retention openai + is_byok_only + ChatAnnotation +
+  Seed-TTS + fence (518–522); TRUSTED_CUSTOM_HOSTS + app groups +
+  creator_user_id + LTS 1.108.20 compare + Ollama 0.40.19 docs (513–517).
 
 - **2026-11-26 → 11-14** — Condensed: BYOK exclusivity + headers + OAuth
   (508–512); promo-window + speech/batches (503–507); tenant-BYOK +
