@@ -1371,6 +1371,7 @@ class Router:
             self._record_finish_reason(response.finish_reason)
             return self._stamp_agent_turn(request, response)
         try:
+            request = self._apply_compaction_trigger(request)
             response = await self._route_impl(request, profile)
         except Exception:
             end_trace()
@@ -1390,6 +1391,12 @@ class Router:
         if response.daari_meta.tier != "L6":
             unsupported = request.sampling.unsupported_locally()
             dropped = list(request.sampling.dropped_param_names())
+            if getattr(request.meta, "compact_to_fit", None) is not None:
+                # compaction_trigger was honored on-box via compact_to_fit (#2514).
+                dropped = [name for name in dropped if name != "compaction_trigger"]
+                unsupported = [
+                    note for note in unsupported if not note.startswith("compaction_trigger ")
+                ]
             for name in request.sampling.gated_dropped_params or []:
                 if name not in dropped:
                     dropped.append(name)
@@ -6966,14 +6973,56 @@ class Router:
         l6_request = await self._compress_for_frontier(l6_request)
         return self._scrub_for_frontier(l6_request)
 
+    def _apply_compaction_trigger(self, request: InternalRequest) -> InternalRequest:
+        """Honor Codex ``compaction_trigger`` on-box when compact_to_fit is enabled (#2514)."""
+        trigger = getattr(request.sampling, "compaction_trigger", None)
+        if trigger is None or not self.compact_to_fit_enabled:
+            return request
+        from daari.gateway.sampling import compaction_trigger_threshold
+
+        trigger_tokens = compaction_trigger_threshold(trigger)
+        if trigger_tokens is not None and self.compact_to_fit_max_tokens > 0:
+            max_tokens = min(self.compact_to_fit_max_tokens, trigger_tokens)
+        elif trigger_tokens is not None:
+            max_tokens = trigger_tokens
+        else:
+            max_tokens = self.compact_to_fit_max_tokens
+        return self._run_compact_to_fit(
+            request,
+            max_messages=self.compact_to_fit_max_messages,
+            max_tokens=max_tokens,
+        )
+
     def _compact_to_fit_for_frontier(self, request: InternalRequest) -> InternalRequest:
+        from daari.gateway.sampling import compaction_trigger_threshold
+
+        trigger = getattr(request.sampling, "compaction_trigger", None)
+        trigger_tokens = compaction_trigger_threshold(trigger)
+        max_tokens = self.compact_to_fit_max_tokens
+        if trigger_tokens is not None:
+            max_tokens = (
+                min(max_tokens, trigger_tokens) if max_tokens > 0 else trigger_tokens
+            )
+        return self._run_compact_to_fit(
+            request,
+            max_messages=self.compact_to_fit_max_messages,
+            max_tokens=max_tokens,
+        )
+
+    def _run_compact_to_fit(
+        self,
+        request: InternalRequest,
+        *,
+        max_messages: int,
+        max_tokens: int,
+    ) -> InternalRequest:
         from daari.router.compact_to_fit import compact_messages, estimate_tokens
 
         compacted, before, after = compact_messages(
             request.messages,
             enabled=self.compact_to_fit_enabled,
-            max_messages=self.compact_to_fit_max_messages,
-            max_tokens=self.compact_to_fit_max_tokens,
+            max_messages=max_messages,
+            max_tokens=max_tokens,
         )
         if after == before:
             return request

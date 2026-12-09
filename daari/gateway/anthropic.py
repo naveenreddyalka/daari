@@ -326,6 +326,8 @@ class AnthropicRequest(BaseModel):
     deferred_tools: dict[str, Any] | None = None
     # Responses-only chain id. Declared so unknown-field ignore cannot drop it (#2420).
     previous_response_id: str | None = None
+    # Codex compaction_trigger on Messages bridge (#2514).
+    compaction_trigger: Any | None = None
 
     @field_validator("thread", mode="before")
     @classmethod
