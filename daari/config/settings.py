@@ -908,6 +908,16 @@ class FrontierSettings(RuntimeSettings):
             "Env: DAARI_FRONTIER__CODEX_BASE_URL (#2112)."
         ),
     )
+    trusted_custom_hosts: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Exact hostnames allowed for private/custom frontier L6 base URLs "
+            "(for example AWS PrivateLink vpce-*.vpce.amazonaws.com). Merged "
+            "with the TRUSTED_CUSTOM_HOSTS env var (comma-separated). Loopback, "
+            "RFC1918, link-local, and metadata endpoints are blocked by default "
+            "unless listed here (#2529)."
+        ),
+    )
     # Ordered failover list (issue #109). Empty → use the scalar
     # provider/base_url/model + resolve_frontier_api_key() shorthand.
     # Each entry may set timeout_s / retry_attempts / retry_backoff_s (#712).

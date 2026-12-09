@@ -60,6 +60,7 @@ from daari.router.anthropic_messages import (
 from daari.router.capabilities import UnsupportedCapability
 from daari.router.local_pool import BackendUnavailable, CloudEgressBlocked
 from daari.router.router import AppContext
+from daari.security.egress_url import EgressUrlBlocked
 
 
 def fast_rate_headers_for_client(ctx: Any, *, tier: str | None) -> dict[str, str]:
@@ -912,6 +913,8 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 from daari.gateway.model_access import cloud_egress_blocked_response
 
                 return cloud_egress_blocked_response(exc)
+            except EgressUrlBlocked as exc:
+                raise HTTPException(status_code=403, detail=safe_detail(exc)) from exc
             except BackendUnavailable as exc:
                 ctx.metrics.record_error(status=503)
                 return JSONResponse(
