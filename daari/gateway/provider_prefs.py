@@ -18,6 +18,17 @@ class ProviderPreferences(BaseModel):
     data_collection: Literal["allow", "deny"] | None = None
     max_price: dict[str, Any] | None = None
     allow_fallbacks: bool | None = None
+    allow_provisional_providers: bool | None = None
+
+
+class ProvisionalProvidersUnavailable(Exception):
+    """`allow_provisional_providers: false` set, but only provisional slots match (#2513)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "all matching OpenRouter / marketplace L6 slots are provisional "
+            "and allow_provisional_providers is false; refusing to drop the constraint"
+        )
 
 
 class ZdrUnavailable(Exception):
@@ -86,12 +97,15 @@ def apply_modality_provider(
 def merge_provider_floor(
     client: ProviderPreferences | None,
     floor: Any,
+    *,
+    provisional_providers: Iterable[str] | None = None,
 ) -> ProviderPreferences | None:
-    """Merge operator ``provider_floor`` under client prefs (#2418).
+    """Merge operator ``provider_floor`` under client prefs (#2418, #2513).
 
     Floor is a baseline: client may tighten (``zdr: true``, narrower ``only``,
-    extra ``ignore``) but cannot weaken (``zdr: false`` / ``data_collection:
-    allow`` lose to the floor; ``only`` intersects).
+    extra ``ignore``, ``allow_provisional_providers: false``) but cannot weaken
+    (``zdr: false`` / ``data_collection: allow`` / ``allow_provisional_providers:
+    true`` lose to the floor; ``only`` intersects).
     """
     if floor is None or not getattr(floor, "is_set", lambda: False)():
         return client
@@ -100,13 +114,27 @@ def merge_provider_floor(
     floor_dc = getattr(floor, "data_collection", None)
     floor_only = list(getattr(floor, "only", None) or []) or None
     floor_ignore = list(getattr(floor, "ignore", None) or []) or None
+    floor_allow_provisional = getattr(floor, "allow_provisional_providers", None)
+    deny_provisional = floor_allow_provisional is False
+    prov_ignore = (
+        [str(item).strip() for item in (provisional_providers or ()) if str(item).strip()]
+        if deny_provisional
+        else []
+    )
 
     if client is None:
+        merged_ignore: list[str] = []
+        seen: set[str] = set()
+        for item in list(floor_ignore or []) + prov_ignore:
+            if item not in seen:
+                seen.add(item)
+                merged_ignore.append(item)
         return ProviderPreferences(
             zdr=floor_zdr,
             data_collection=floor_dc if floor_dc in ("allow", "deny") else None,
             only=floor_only,
-            ignore=floor_ignore,
+            ignore=merged_ignore or None,
+            allow_provisional_providers=False if deny_provisional else None,
         )
 
     zdr = True if floor_zdr else bool(client.zdr)
@@ -114,6 +142,11 @@ def merge_provider_floor(
         data_collection: Literal["allow", "deny"] | None = "deny"
     else:
         data_collection = client.data_collection
+
+    if deny_provisional:
+        allow_provisional: bool | None = False
+    else:
+        allow_provisional = client.allow_provisional_providers
 
     only: list[str] | None
     if floor_only is not None and client.only is not None:
@@ -125,10 +158,10 @@ def merge_provider_floor(
         only = list(client.only) if client.only is not None else None
 
     ignore: list[str] | None
-    if floor_ignore is not None or client.ignore is not None:
-        seen: set[str] = set()
-        merged_ignore: list[str] = []
-        for item in list(floor_ignore or []) + list(client.ignore or []):
+    if floor_ignore is not None or prov_ignore or client.ignore is not None:
+        seen = set()
+        merged_ignore = []
+        for item in list(floor_ignore or []) + prov_ignore + list(client.ignore or []):
             if item not in seen:
                 seen.add(item)
                 merged_ignore.append(item)
@@ -142,12 +175,66 @@ def merge_provider_floor(
             "data_collection": data_collection,
             "only": only,
             "ignore": ignore,
+            "allow_provisional_providers": allow_provisional,
+        }
+    )
+
+
+def apply_provisional_policy(
+    prefs: ProviderPreferences | None,
+    *,
+    allow_provisional: bool,
+    provisional_providers: Iterable[str] = (),
+) -> ProviderPreferences | None:
+    """Enforce ``allow_provisional_providers=False`` floor on marketplace prefs (#2513)."""
+    deny = (not allow_provisional) or (
+        prefs is not None and prefs.allow_provisional_providers is False
+    )
+    if not deny:
+        return prefs
+    prov_ignore = [
+        str(item).strip() for item in provisional_providers if str(item).strip()
+    ]
+    if prefs is None:
+        return ProviderPreferences(
+            allow_provisional_providers=False,
+            ignore=prov_ignore or None,
+        )
+    merged_ignore: list[str] | None
+    if prov_ignore or prefs.ignore is not None:
+        seen: set[str] = set()
+        combined: list[str] = []
+        for item in prov_ignore + list(prefs.ignore or []):
+            if item not in seen:
+                seen.add(item)
+                combined.append(item)
+        merged_ignore = combined or None
+    else:
+        merged_ignore = None
+    return prefs.model_copy(
+        update={
+            "allow_provisional_providers": False,
+            "ignore": merged_ignore,
         }
     )
 
 
 def is_openrouter_base(url: str) -> bool:
     return "openrouter.ai" in (url or "").lower()
+
+
+def is_openrouter_slot(slot: Any) -> bool:
+    """True when an L6 slot targets OpenRouter / marketplace routing."""
+    slot_id = str(getattr(slot, "id", "") or "").strip().lower()
+    if slot_id == "openrouter":
+        return True
+    executor = getattr(slot, "executor", None)
+    if executor is not None:
+        if str(getattr(executor, "provider", "") or "").strip().lower() == "openrouter":
+            return True
+        if is_openrouter_base(str(getattr(executor, "base_url", "") or "")):
+            return True
+    return is_openrouter_base(str(getattr(slot, "base_url", "") or ""))
 
 
 def configured_frontier_slots(settings: Any) -> list[Any]:

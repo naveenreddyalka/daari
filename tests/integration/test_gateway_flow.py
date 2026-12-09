@@ -6082,3 +6082,57 @@ async def test_messages_deferred_tools_withheld(app, monkeypatch):
     ]
     assert "get_weather" not in names
     assert "tool_search" in names
+
+
+@pytest.mark.asyncio
+async def test_gateway_provisional_providers_fail_closed_returns_400(settings, monkeypatch):
+    from daari.config.settings import FrontierProviderConfig
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    settings.frontier.enabled = True
+    settings.frontier.allow_provisional_providers = False
+    settings.frontier.confidence_threshold = 0.99
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.frontier.providers = [
+        FrontierProviderConfig(
+            id="openrouter-prov",
+            base_url="https://openrouter.ai/api/v1",
+            model="openrouter/auto",
+            api_key_env="OPENROUTER_API_KEY",
+            provisional=True,
+        )
+    ]
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+
+    async def low_conf_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, low_conf_execute)
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "daari",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": (
+                            "Provide a thorough architectural comparison of Raft and Paxos "
+                            "consensus protocols with failure mode analysis."
+                        ),
+                    }
+                ],
+                "provider": {"allow_provisional_providers": True},
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 400, response.text
+    assert "provisional" in response.text.lower()
+

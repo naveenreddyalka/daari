@@ -112,6 +112,8 @@ class RequestMeta(BaseModel):
     # Named guardrails.profiles binding from the virtual key / team (#1548).
     # Never header-selectable: a client must not pick a looser profile.
     guardrail_profile: str | None = None
+    # Operator / guardrail-profile floor for OpenRouter provisional providers (#2513).
+    allow_provisional_providers: bool | None = None
     # L6 residency pin from virtual key / team (#466).
     region_pin: str | None = None
     # Expanded model allowlist (#708). None = that side does not restrict.

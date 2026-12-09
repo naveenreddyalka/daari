@@ -170,6 +170,8 @@ class GuardrailEngine:
     scan_system: bool = False
     # When on, block events carry secret-redacted capped text (#2183).
     log_blocked_content: bool = False
+    # When false, OpenRouter / marketplace L6 escalations exclude provisional providers (#2513).
+    allow_provisional_providers: bool = True
     # Settings + optional sync httpx client for kind=decision (#1589).
     settings: Any = None
     decision_client: Any = None
@@ -962,6 +964,7 @@ def engine_from_block(block: Any, *, settings: Any = None) -> GuardrailEngine | 
     scan_tool = bool(getattr(block, "scan_tool_results", False))
     scan_system = bool(getattr(block, "scan_system", False))
     log_blocked = bool(getattr(block, "log_blocked_content", False))
+    allow_provisional = bool(getattr(block, "allow_provisional_providers", True))
     return GuardrailEngine(
         enabled=True,
         input_rules=input_rules,
@@ -974,6 +977,7 @@ def engine_from_block(block: Any, *, settings: Any = None) -> GuardrailEngine | 
         scan_tool_results=scan_tool,
         scan_system=scan_system,
         log_blocked_content=log_blocked,
+        allow_provisional_providers=allow_provisional,
         settings=settings,
     )
 
