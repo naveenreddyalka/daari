@@ -18,6 +18,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from daari.auth.app_groups import (
+    APP_GROUPS_PG_SCHEMA,
+    AppGroup,
+    app_group_from_row,
+    coerce_budget_window,
+    coerce_max_budget,
+    coerce_max_requests,
+    normalize_app_group_id,
+    normalize_id_list,
+    resolve_app_group_client_ids,
+)
 from daari.auth.end_users import (
     END_USER_OVERRIDES_PG_SCHEMA,
     EndUserOverride,
@@ -99,6 +110,7 @@ CREATE TABLE IF NOT EXISTS team_members (
 """
 # Per-end-user block / cap overrides (#1547); additive CREATE IF NOT EXISTS.
 _PG_SCHEMA += END_USER_OVERRIDES_PG_SCHEMA
+_PG_SCHEMA += APP_GROUPS_PG_SCHEMA
 
 _PG_TEAM_MIGRATIONS = (
     "ALTER TABLE teams ADD COLUMN IF NOT EXISTS rpm INTEGER NOT NULL DEFAULT 0",
@@ -1904,6 +1916,279 @@ class PostgresVirtualKeyStore:
                 deleted = cur.rowcount > 0
             conn.commit()
         return deleted
+
+    # -- app groups (#2530) --------------------------------------------------
+
+    _APP_GROUP_SELECT = (
+        "SELECT app_group_id, name, max_budget, max_requests, budget_window,"
+        " key_ids_json, team_ids_json, metadata_json, created_at, updated_at"
+        " FROM app_groups"
+    )
+
+    def create_app_group(
+        self,
+        app_group_id: str,
+        *,
+        name: str | None = None,
+        max_budget: float = 0.0,
+        max_requests: int = 0,
+        budget_window: str = "day",
+        key_ids: Any = None,
+        team_ids: Any = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> AppGroup:
+        if self._inner is not None:
+            return self._inner.create_app_group(
+                app_group_id,
+                name=name,
+                max_budget=max_budget,
+                max_requests=max_requests,
+                budget_window=budget_window,
+                key_ids=key_ids,
+                team_ids=team_ids,
+                metadata=metadata,
+            )
+        if not self.enabled:
+            raise RuntimeError("virtual key store is disabled")
+        gid = normalize_app_group_id(app_group_id)
+        display_name = str(name or "").strip() or gid
+        budget = coerce_max_budget(max_budget)
+        reqs = coerce_max_requests(max_requests)
+        window = coerce_budget_window(budget_window)
+        keys = normalize_id_list(key_ids)
+        teams = normalize_id_list(team_ids)
+        meta = dict(metadata) if isinstance(metadata, dict) else {}
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1 FROM app_groups WHERE app_group_id = %s", (gid,))
+                if cur.fetchone() is not None:
+                    raise ValueError(f"app_group {gid!r} already exists")
+                cur.execute(
+                    "INSERT INTO app_groups"
+                    " (app_group_id, name, max_budget, max_requests, budget_window,"
+                    "  key_ids_json, team_ids_json, metadata_json, created_at, updated_at)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (
+                        gid,
+                        display_name,
+                        budget,
+                        reqs,
+                        window,
+                        json.dumps(list(keys)),
+                        json.dumps(list(teams)),
+                        json.dumps(meta),
+                        now,
+                        now,
+                    ),
+                )
+            conn.commit()
+        return AppGroup(
+            app_group_id=gid,
+            name=display_name,
+            max_budget=budget,
+            max_requests=reqs,
+            budget_window=window,
+            key_ids=keys,
+            team_ids=teams,
+            metadata=meta,
+            created_at=now,
+            updated_at=now,
+        )
+
+    def get_app_group(self, app_group_id: str) -> AppGroup | None:
+        if self._inner is not None:
+            return self._inner.get_app_group(app_group_id)
+        gid = str(app_group_id or "").strip()
+        if not self.enabled or not gid:
+            return None
+        with self._lock, self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(f"{self._APP_GROUP_SELECT} WHERE app_group_id = %s", (gid,))
+                row = cur.fetchone()
+        return app_group_from_row(row) if row else None
+
+    def list_app_groups(self) -> list[AppGroup]:
+        if self._inner is not None:
+            return self._inner.list_app_groups()
+        if not self.enabled:
+            return []
+        with self._lock, self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(f"{self._APP_GROUP_SELECT} ORDER BY app_group_id")
+                rows = cur.fetchall()
+        return [app_group_from_row(row) for row in rows]
+
+    def update_app_group(
+        self,
+        app_group_id: str,
+        *,
+        name: str | None = None,
+        max_budget: float | None = None,
+        max_requests: int | None = None,
+        budget_window: str | None = None,
+        key_ids: Any = None,
+        team_ids: Any = None,
+        add_key_ids: Any = None,
+        remove_key_ids: Any = None,
+        add_team_ids: Any = None,
+        remove_team_ids: Any = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> AppGroup | None:
+        if self._inner is not None:
+            return self._inner.update_app_group(
+                app_group_id,
+                name=name,
+                max_budget=max_budget,
+                max_requests=max_requests,
+                budget_window=budget_window,
+                key_ids=key_ids,
+                team_ids=team_ids,
+                add_key_ids=add_key_ids,
+                remove_key_ids=remove_key_ids,
+                add_team_ids=add_team_ids,
+                remove_team_ids=remove_team_ids,
+                metadata=metadata,
+            )
+        if not self.enabled:
+            raise RuntimeError("virtual key store is disabled")
+        gid = str(app_group_id or "").strip()
+        if not gid:
+            return None
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(f"{self._APP_GROUP_SELECT} WHERE app_group_id = %s", (gid,))
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                existing = app_group_from_row(row)
+                next_name = str(name).strip() if name is not None and str(name).strip() else existing.name
+                next_budget = coerce_max_budget(max_budget) if max_budget is not None else existing.max_budget
+                next_reqs = coerce_max_requests(max_requests) if max_requests is not None else existing.max_requests
+                next_window = coerce_budget_window(budget_window) if budget_window is not None else existing.budget_window
+                next_keys = list(normalize_id_list(key_ids)) if key_ids is not None else list(existing.key_ids)
+                if add_key_ids is not None:
+                    for kid in normalize_id_list(add_key_ids):
+                        if kid not in next_keys:
+                            next_keys.append(kid)
+                if remove_key_ids is not None:
+                    drop = set(normalize_id_list(remove_key_ids))
+                    next_keys = [kid for kid in next_keys if kid not in drop]
+                next_teams = list(normalize_id_list(team_ids)) if team_ids is not None else list(existing.team_ids)
+                if add_team_ids is not None:
+                    for tid in normalize_id_list(add_team_ids):
+                        if tid not in next_teams:
+                            next_teams.append(tid)
+                if remove_team_ids is not None:
+                    drop_t = set(normalize_id_list(remove_team_ids))
+                    next_teams = [tid for tid in next_teams if tid not in drop_t]
+                next_meta = dict(metadata) if isinstance(metadata, dict) else dict(existing.metadata)
+                cur.execute(
+                    "UPDATE app_groups SET"
+                    " name = %s, max_budget = %s, max_requests = %s, budget_window = %s,"
+                    " key_ids_json = %s, team_ids_json = %s, metadata_json = %s, updated_at = %s"
+                    " WHERE app_group_id = %s",
+                    (
+                        next_name,
+                        next_budget,
+                        next_reqs,
+                        next_window,
+                        json.dumps(next_keys),
+                        json.dumps(next_teams),
+                        json.dumps(next_meta),
+                        now,
+                        gid,
+                    ),
+                )
+            conn.commit()
+        return AppGroup(
+            app_group_id=gid,
+            name=next_name,
+            max_budget=next_budget,
+            max_requests=next_reqs,
+            budget_window=next_window,
+            key_ids=tuple(next_keys),
+            team_ids=tuple(next_teams),
+            metadata=next_meta,
+            created_at=existing.created_at,
+            updated_at=now,
+        )
+
+    def delete_app_group(self, app_group_id: str) -> bool:
+        if self._inner is not None:
+            return self._inner.delete_app_group(app_group_id)
+        gid = str(app_group_id or "").strip()
+        if not self.enabled or not gid:
+            return False
+        with self._lock, self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM app_groups WHERE app_group_id = %s", (gid,))
+                deleted = cur.rowcount > 0
+            conn.commit()
+        return deleted
+
+    def app_groups_for_member(
+        self, *, key_id: str | None = None, team_id: str | None = None
+    ) -> list[AppGroup]:
+        if self._inner is not None:
+            return self._inner.app_groups_for_member(key_id=key_id, team_id=team_id)
+        kid = str(key_id or "").strip()
+        tid = str(team_id or "").strip()
+        if not self.enabled or (not kid and not tid):
+            return []
+        return [
+            g
+            for g in self.list_app_groups()
+            if (kid and kid in g.key_ids) or (tid and tid in g.team_ids)
+        ]
+
+    def app_group_client_ids(self, app_group_id: str) -> list[str]:
+        if self._inner is not None:
+            return self._inner.app_group_client_ids(app_group_id)
+        group = self.get_app_group(app_group_id)
+        if group is None:
+            return []
+        return resolve_app_group_client_ids(self, group)
+
+    def report_by_app_group(self, clients: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if self._inner is not None:
+            return self._inner.report_by_app_group(clients)
+        if not self.enabled:
+            return []
+        groups = self.list_app_groups()
+        if not groups:
+            return []
+        results: list[dict[str, Any]] = []
+        for group in groups:
+            cids = set(resolve_app_group_client_ids(self, group))
+            bucket: dict[str, Any] = {
+                "app_group_id": group.app_group_id,
+                "name": group.name,
+                "max_budget": float(group.max_budget or 0.0),
+                "max_requests": int(group.max_requests or 0),
+                "budget_window": group.budget_window,
+                "requests": 0,
+                "cache_hits": 0,
+                "local_requests": 0,
+                "frontier_requests": 0,
+                "estimated_saved_usd": 0.0,
+            }
+            for entry in clients:
+                if str(entry.get("client_id") or "") not in cids:
+                    continue
+                for field_name in (
+                    "requests",
+                    "cache_hits",
+                    "local_requests",
+                    "frontier_requests",
+                    "estimated_saved_usd",
+                ):
+                    bucket[field_name] += entry.get(field_name, 0)
+            bucket["estimated_saved_usd"] = round(float(bucket["estimated_saved_usd"]), 4)
+            if bucket["requests"] > 0:
+                results.append(bucket)
+        return sorted(results, key=lambda item: (-item["requests"], item["app_group_id"]))
 
     def check_rpm(self, key: VirtualKey) -> bool:
         """Local RPM sampler — not fleet-shared; use Redis rate limits for fleets."""

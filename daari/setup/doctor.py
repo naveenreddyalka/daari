@@ -208,6 +208,9 @@ def run_doctor(
     results.append(_check_scoped_cache_fleet(cfg))
     results.append(_check_soft_budget_ratio(cfg))
     results.append(_check_budget_reserve_in_flight(cfg))
+    app_groups_tip = _check_app_groups(cfg)
+    if app_groups_tip is not None:
+        results.append(app_groups_tip)
     results.append(_check_unbounded_rpd(cfg))
     results.append(_check_user_rpd(cfg))
     results.append(_check_tpd(cfg))
@@ -2844,6 +2847,44 @@ def _check_soft_budget_ratio(settings: Settings) -> CheckResult:
             "402/429 warnings are disabled while hard caps remain; set "
             "soft_budget_ratio (e.g. 0.8) so agents can back off before cliffs"
         ),
+        optional=True,
+    )
+
+
+def _check_app_groups(settings: Settings) -> CheckResult | None:
+    """Tip when any app group has members but zero or invalid budget config (#2530)."""
+    if not getattr(settings.server.virtual_keys, "enabled", False):
+        return None
+    try:
+        from daari.auth.postgres_virtual_keys import virtual_key_store_from_settings
+
+        store = virtual_key_store_from_settings(settings)
+        groups = store.list_app_groups() if hasattr(store, "list_app_groups") else []
+    except Exception:
+        return None
+    if not groups:
+        return None
+    unbounded = [
+        g.app_group_id
+        for g in groups
+        if getattr(g, "has_members", False) and not getattr(g, "has_valid_budget", False)
+    ]
+    if unbounded:
+        joined = ", ".join(unbounded)
+        return CheckResult(
+            name="app_groups",
+            ok=False,
+            detail=(
+                f"app group(s) with members but zero/invalid budget config: {joined} — "
+                "set a positive max_budget or max_requests via "
+                "`daari app-groups update <id> --max-budget <usd>` or PATCH /v1/daari/app-groups/<id>"
+            ),
+            optional=True,
+        )
+    return CheckResult(
+        name="app_groups",
+        ok=True,
+        detail=f"{len(groups)} app group(s) configured with valid budgets",
         optional=True,
     )
 

@@ -43,6 +43,7 @@ _COLUMNS = (
     "credential_source",
     "frontier_slot_id",
     "bill_to",
+    "app_group_id",
 )
 
 EXPORT_FIELDS = (
@@ -69,6 +70,7 @@ EXPORT_FIELDS = (
     "credential_source",
     "frontier_slot_id",
     "bill_to",
+    "app_group_id",
 )
 
 GROUP_BY_DIMS = (
@@ -83,6 +85,7 @@ GROUP_BY_DIMS = (
     "credential_source",
     "frontier_slot_id",
     "bill_to",
+    "app_group",
 )
 _GROUP_BY_COLUMNS = {
     "model": "model",
@@ -96,6 +99,7 @@ _GROUP_BY_COLUMNS = {
     "credential_source": "credential_source",
     "frontier_slot_id": "frontier_slot_id",
     "bill_to": "bill_to",
+    "app_group": "app_group_id",
 }
 
 _SQLITE_SCHEMA = """
@@ -122,7 +126,8 @@ CREATE TABLE IF NOT EXISTS spend_requests (
     completion_window TEXT NOT NULL DEFAULT '',
     credential_source TEXT NOT NULL DEFAULT '',
     frontier_slot_id TEXT NOT NULL DEFAULT '',
-    bill_to TEXT NOT NULL DEFAULT ''
+    bill_to TEXT NOT NULL DEFAULT '',
+    app_group_id TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_spend_requests_ts ON spend_requests (ts);
 CREATE INDEX IF NOT EXISTS idx_spend_requests_key ON spend_requests (key_id);
@@ -153,7 +158,8 @@ CREATE TABLE IF NOT EXISTS spend_requests (
     completion_window TEXT NOT NULL DEFAULT '',
     credential_source TEXT NOT NULL DEFAULT '',
     frontier_slot_id TEXT NOT NULL DEFAULT '',
-    bill_to TEXT NOT NULL DEFAULT ''
+    bill_to TEXT NOT NULL DEFAULT '',
+    app_group_id TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_spend_requests_ts ON spend_requests (ts);
 CREATE INDEX IF NOT EXISTS idx_spend_requests_key ON spend_requests (key_id);
@@ -219,12 +225,19 @@ _SPEND_BILL_TO_MIGRATE = (
 _PG_SPEND_BILL_TO_MIGRATE = (
     "ALTER TABLE spend_requests ADD COLUMN IF NOT EXISTS bill_to TEXT NOT NULL DEFAULT ''"
 )
+_SPEND_APP_GROUP_MIGRATE = (
+    "ALTER TABLE spend_requests ADD COLUMN app_group_id TEXT NOT NULL DEFAULT ''"
+)
+_PG_SPEND_APP_GROUP_MIGRATE = (
+    "ALTER TABLE spend_requests ADD COLUMN IF NOT EXISTS app_group_id TEXT NOT NULL DEFAULT ''"
+)
 
 
 @dataclass
 class SpendContext:
     key_id: str = ""
     team_id: str = ""
+    app_group_id: str = ""
     client_id: str = ""
     user_id: str = ""
     request_id: str = ""
@@ -354,6 +367,7 @@ def export_dict(row: dict[str, Any]) -> dict[str, Any]:
         "credential_source": row.get("credential_source") or "",
         "frontier_slot_id": row.get("frontier_slot_id") or "",
         "bill_to": row.get("bill_to") or "",
+        "app_group_id": row.get("app_group_id") or "",
     }
 
 
@@ -496,6 +510,8 @@ class SpendLedger:
             conn.execute(_SPEND_COMPLETION_WINDOW_MIGRATE)
         if columns and "bill_to" not in columns:
             conn.execute(_SPEND_BILL_TO_MIGRATE)
+        if columns and "app_group_id" not in columns:
+            conn.execute(_SPEND_APP_GROUP_MIGRATE)
         if columns:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_spend_requests_user ON spend_requests (user_id)"
@@ -533,6 +549,7 @@ class SpendLedger:
         credential_source: str = "",
         frontier_slot_id: str = "",
         bill_to: str = "",
+        app_group_id: str = "",
     ) -> None:
         if not self.enabled:
             return
@@ -544,8 +561,8 @@ class SpendLedger:
                         ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,
                         input_tokens, output_tokens, cached_tokens, cache_write_tokens,
                         cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,
-                        completion_window, credential_source, frontier_slot_id, bill_to
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        completion_window, credential_source, frontier_slot_id, bill_to, app_group_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         ts or _now_iso(),
@@ -570,6 +587,7 @@ class SpendLedger:
                         credential_source or "",
                         frontier_slot_id or "",
                         bill_to or "",
+                        app_group_id or "",
                     ),
                 )
         except Exception:
@@ -654,6 +672,9 @@ class SpendLedger:
                 kwargs.get("frontier_slot_id") or getattr(bound, "frontier_slot_id", "") or ""
             ),
             bill_to=bill_to,
+            app_group_id=str(
+                kwargs.get("app_group_id") or getattr(bound, "app_group_id", "") or ""
+            ),
         )
 
     def count_rows(
@@ -720,7 +741,7 @@ class SpendLedger:
             "SELECT ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,"
             " input_tokens, output_tokens, cached_tokens, cache_write_tokens,"
             " cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,"
-            " completion_window, credential_source, frontier_slot_id, bill_to"
+            " completion_window, credential_source, frontier_slot_id, bill_to, app_group_id"
             f" FROM spend_requests WHERE {where} ORDER BY ts, id"
         )
         if limit is not None:
@@ -1051,6 +1072,7 @@ class PostgresSpendLedger(SpendLedger):
                     cur.execute(_PG_SPEND_FRONTIER_SLOT_MIGRATE)
                     cur.execute(_PG_SPEND_COMPLETION_WINDOW_MIGRATE)
                     cur.execute(_PG_SPEND_BILL_TO_MIGRATE)
+                    cur.execute(_PG_SPEND_APP_GROUP_MIGRATE)
                     cur.execute(
                         "CREATE INDEX IF NOT EXISTS idx_spend_requests_user "
                         "ON spend_requests (user_id)"
@@ -1093,6 +1115,7 @@ class PostgresSpendLedger(SpendLedger):
         credential_source: str = "",
         frontier_slot_id: str = "",
         bill_to: str = "",
+        app_group_id: str = "",
     ) -> None:
         if not self.enabled:
             return
@@ -1105,9 +1128,9 @@ class PostgresSpendLedger(SpendLedger):
                             ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,
                             input_tokens, output_tokens, cached_tokens, cache_write_tokens,
                             cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,
-                            completion_window, credential_source, frontier_slot_id, bill_to
+                            completion_window, credential_source, frontier_slot_id, bill_to, app_group_id
                         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                                  %s, %s, %s, %s, %s)
+                                  %s, %s, %s, %s, %s, %s)
                         """,
                         (
                             ts or _now_iso(),
@@ -1132,6 +1155,7 @@ class PostgresSpendLedger(SpendLedger):
                             credential_source or "",
                             frontier_slot_id or "",
                             bill_to or "",
+                            app_group_id or "",
                         ),
                     )
                 conn.commit()
@@ -1204,7 +1228,7 @@ class PostgresSpendLedger(SpendLedger):
             "SELECT ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,"
             " input_tokens, output_tokens, cached_tokens, cache_write_tokens,"
             " cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,"
-            " completion_window, credential_source, frontier_slot_id, bill_to"
+            " completion_window, credential_source, frontier_slot_id, bill_to, app_group_id"
             f" FROM spend_requests WHERE {where} ORDER BY ts, id"
         )
         if limit is not None:

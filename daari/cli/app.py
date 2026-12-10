@@ -98,6 +98,7 @@ enterprise_app = typer.Typer(help="Enterprise fleet bootstrap and policy sync.")
 anthropic_app = typer.Typer(help="Anthropic user-profile enforcement sync.")
 service_app = typer.Typer(help="User-level stay-up service (systemd / launchd).")
 route_app = typer.Typer(help="Inspect routing without sending a generation.")
+app_groups_app = typer.Typer(help="App groups — shared budgets and usage across keys/teams.")
 app.add_typer(setup_app, name="setup")
 app.add_typer(models_app, name="models")
 app.add_typer(service_app, name="service")
@@ -115,6 +116,7 @@ app.add_typer(config_app, name="config")
 app.add_typer(spend_app, name="spend")
 app.add_typer(alerts_app, name="alerts")
 app.add_typer(route_app, name="route")
+app.add_typer(app_groups_app, name="app-groups")
 
 
 def parse_rate_family_flag(raw: str) -> tuple[str, dict[str, int]]:
@@ -4714,6 +4716,121 @@ def route_preview(
         meta=RequestMeta(latency_budget_ms=latency_budget_ms),
     )
     typer.echo(json.dumps(_route_preview_router().preview_initial_tier(request), indent=2))
+
+
+@app_groups_app.command("create")
+def app_groups_create(
+    app_group_id: str = typer.Argument(..., help="Unique app group id (e.g. checkout-bot)"),
+    name: str | None = typer.Option(None, "--name", help="Display name (defaults to id)"),
+    max_budget: float = typer.Option(0.0, "--max-budget", help="Shared USD budget per window"),
+    max_requests: int = typer.Option(0, "--max-requests", help="Shared request cap per window"),
+    window: str = typer.Option("day", "--window", help="Budget window (day, week, month, lifetime, 7d, ...)"),
+    key: list[str] | None = typer.Option(None, "--key", help="Member virtual key id (repeatable)"),
+    team: list[str] | None = typer.Option(None, "--team", help="Member team id (repeatable)"),
+) -> None:
+    """Create a named app group with a shared budget (#2530)."""
+    from daari.auth.postgres_virtual_keys import virtual_key_store_from_settings
+
+    settings = get_settings()
+    settings.server.virtual_keys.enabled = True
+    store = virtual_key_store_from_settings(settings)
+    try:
+        group = store.create_app_group(
+            app_group_id,
+            name=name,
+            max_budget=max_budget,
+            max_requests=max_requests,
+            budget_window=window,
+            key_ids=key or [],
+            team_ids=team or [],
+        )
+    except ValueError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(group.as_dict(), indent=2))
+
+
+@app_groups_app.command("list")
+def app_groups_list() -> None:
+    """List configured app groups (#2530)."""
+    from daari.auth.postgres_virtual_keys import virtual_key_store_from_settings
+
+    settings = get_settings()
+    settings.server.virtual_keys.enabled = True
+    store = virtual_key_store_from_settings(settings)
+    groups = store.list_app_groups()
+    if not groups:
+        typer.echo("No app groups configured.")
+        return
+    typer.echo(json.dumps([g.as_dict() for g in groups], indent=2))
+
+
+@app_groups_app.command("show")
+def app_groups_show(app_group_id: str = typer.Argument(..., help="App group id")) -> None:
+    """Show a single app group (#2530)."""
+    from daari.auth.postgres_virtual_keys import virtual_key_store_from_settings
+
+    settings = get_settings()
+    settings.server.virtual_keys.enabled = True
+    store = virtual_key_store_from_settings(settings)
+    group = store.get_app_group(app_group_id)
+    if group is None:
+        typer.echo(f"error: app_group {app_group_id!r} not found", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(json.dumps(group.as_dict(), indent=2))
+
+
+@app_groups_app.command("update")
+def app_groups_update(
+    app_group_id: str = typer.Argument(..., help="App group id"),
+    name: str | None = typer.Option(None, "--name", help="New display name"),
+    max_budget: float | None = typer.Option(None, "--max-budget", help="New USD budget cap"),
+    max_requests: int | None = typer.Option(None, "--max-requests", help="New request cap"),
+    window: str | None = typer.Option(None, "--window", help="New budget window"),
+    add_key: list[str] | None = typer.Option(None, "--add-key", help="Add key id (repeatable)"),
+    remove_key: list[str] | None = typer.Option(None, "--remove-key", help="Remove key id (repeatable)"),
+    add_team: list[str] | None = typer.Option(None, "--add-team", help="Add team id (repeatable)"),
+    remove_team: list[str] | None = typer.Option(None, "--remove-team", help="Remove team id (repeatable)"),
+) -> None:
+    """Update an app group's budget, window, or membership (#2530)."""
+    from daari.auth.postgres_virtual_keys import virtual_key_store_from_settings
+
+    settings = get_settings()
+    settings.server.virtual_keys.enabled = True
+    store = virtual_key_store_from_settings(settings)
+    try:
+        updated = store.update_app_group(
+            app_group_id,
+            name=name,
+            max_budget=max_budget,
+            max_requests=max_requests,
+            budget_window=window,
+            add_key_ids=add_key,
+            remove_key_ids=remove_key,
+            add_team_ids=add_team,
+            remove_team_ids=remove_team,
+        )
+    except ValueError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    if updated is None:
+        typer.echo(f"error: app_group {app_group_id!r} not found", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(json.dumps(updated.as_dict(), indent=2))
+
+
+@app_groups_app.command("delete")
+def app_groups_delete(app_group_id: str = typer.Argument(..., help="App group id")) -> None:
+    """Delete an app group (#2530)."""
+    from daari.auth.postgres_virtual_keys import virtual_key_store_from_settings
+
+    settings = get_settings()
+    settings.server.virtual_keys.enabled = True
+    store = virtual_key_store_from_settings(settings)
+    if not store.delete_app_group(app_group_id):
+        typer.echo(f"error: app_group {app_group_id!r} not found", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"Deleted app group {app_group_id}")
 
 
 if __name__ == "__main__":

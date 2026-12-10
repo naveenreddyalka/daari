@@ -31,6 +31,11 @@ OpenAPI version: 3.1.0 · daari gateway on `127.0.0.1:11435` by default.
 | `GET` | `/v1/batches/{batch_id}/results` | Batch Results |
 | `POST` | `/v1/chat/completions` | Chat Completions |
 | `GET` | `/v1/daari/anthropic/enforcement` | Daari Anthropic Enforcement |
+| `GET` | `/v1/daari/app-groups` | Daari App Groups List |
+| `POST` | `/v1/daari/app-groups` | Daari App Groups Create |
+| `DELETE` | `/v1/daari/app-groups/{app_group_id}` | Daari App Groups Delete |
+| `GET` | `/v1/daari/app-groups/{app_group_id}` | Daari App Groups Get |
+| `PATCH` | `/v1/daari/app-groups/{app_group_id}` | Daari App Groups Patch |
 | `GET` | `/v1/daari/audit` | Daari Audit List |
 | `POST` | `/v1/daari/breakers/reset` | Daari Breakers Reset |
 | `GET` | `/v1/daari/cache/diversity` | Daari Cache Diversity |

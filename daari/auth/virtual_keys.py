@@ -18,6 +18,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from daari.auth.app_groups import (
+    APP_GROUPS_SQLITE_SCHEMA,
+    AppGroup,
+    SqliteAppGroups,
+    resolve_app_group_client_ids,
+)
 from daari.auth.end_users import (
     END_USER_OVERRIDES_SQLITE_SCHEMA,
     EndUserOverride,
@@ -290,6 +296,8 @@ CREATE INDEX IF NOT EXISTS idx_key_hits_key_ts ON key_hits(key_id, ts);
 """
 # Per-end-user block / cap overrides live beside keys (#1547); additive table.
 _SCHEMA += END_USER_OVERRIDES_SQLITE_SCHEMA
+# Cross-team / multi-key app groups with shared budgets (#2530); additive table.
+_SCHEMA += APP_GROUPS_SQLITE_SCHEMA
 
 # Versioned keys/teams backup document (#548). Bump when the export shape changes.
 KEYS_EXPORT_SCHEMA = 1
@@ -2171,6 +2179,136 @@ class VirtualKeyStore:
         if not self.enabled:
             return False
         return self._end_users.delete(user_id)
+
+    # -- app groups (#2530) --------------------------------------------------
+
+    @property
+    def _app_groups(self) -> SqliteAppGroups:
+        return SqliteAppGroups(self._connect, self._lock)
+
+    def create_app_group(
+        self,
+        app_group_id: str,
+        *,
+        name: str | None = None,
+        max_budget: float = 0.0,
+        max_requests: int = 0,
+        budget_window: str = "day",
+        key_ids: Any = None,
+        team_ids: Any = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> AppGroup:
+        if not self.enabled:
+            raise RuntimeError("virtual key store is disabled")
+        return self._app_groups.create(
+            app_group_id,
+            name=name,
+            max_budget=max_budget,
+            max_requests=max_requests,
+            budget_window=budget_window,
+            key_ids=key_ids,
+            team_ids=team_ids,
+            metadata=metadata,
+        )
+
+    def get_app_group(self, app_group_id: str) -> AppGroup | None:
+        if not self.enabled:
+            return None
+        return self._app_groups.get(app_group_id)
+
+    def list_app_groups(self) -> list[AppGroup]:
+        if not self.enabled:
+            return []
+        return self._app_groups.list()
+
+    def update_app_group(
+        self,
+        app_group_id: str,
+        *,
+        name: str | None = None,
+        max_budget: float | None = None,
+        max_requests: int | None = None,
+        budget_window: str | None = None,
+        key_ids: Any = None,
+        team_ids: Any = None,
+        add_key_ids: Any = None,
+        remove_key_ids: Any = None,
+        add_team_ids: Any = None,
+        remove_team_ids: Any = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> AppGroup | None:
+        if not self.enabled:
+            raise RuntimeError("virtual key store is disabled")
+        return self._app_groups.update(
+            app_group_id,
+            name=name,
+            max_budget=max_budget,
+            max_requests=max_requests,
+            budget_window=budget_window,
+            key_ids=key_ids,
+            team_ids=team_ids,
+            add_key_ids=add_key_ids,
+            remove_key_ids=remove_key_ids,
+            add_team_ids=add_team_ids,
+            remove_team_ids=remove_team_ids,
+            metadata=metadata,
+        )
+
+    def delete_app_group(self, app_group_id: str) -> bool:
+        if not self.enabled:
+            return False
+        return self._app_groups.delete(app_group_id)
+
+    def app_groups_for_member(
+        self, *, key_id: str | None = None, team_id: str | None = None
+    ) -> list[AppGroup]:
+        if not self.enabled:
+            return []
+        return self._app_groups.groups_for_member(key_id=key_id, team_id=team_id)
+
+    def app_group_client_ids(self, app_group_id: str) -> list[str]:
+        group = self.get_app_group(app_group_id)
+        if group is None:
+            return []
+        return resolve_app_group_client_ids(self, group)
+
+    def report_by_app_group(self, clients: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Roll per-client ledger rows up to every app group whose members match (#2530)."""
+        if not self.enabled:
+            return []
+        groups = self.list_app_groups()
+        if not groups:
+            return []
+        results: list[dict[str, Any]] = []
+        for group in groups:
+            cids = set(resolve_app_group_client_ids(self, group))
+            bucket: dict[str, Any] = {
+                "app_group_id": group.app_group_id,
+                "name": group.name,
+                "max_budget": float(group.max_budget or 0.0),
+                "max_requests": int(group.max_requests or 0),
+                "budget_window": group.budget_window,
+                "requests": 0,
+                "cache_hits": 0,
+                "local_requests": 0,
+                "frontier_requests": 0,
+                "estimated_saved_usd": 0.0,
+            }
+            for entry in clients:
+                if str(entry.get("client_id") or "") not in cids:
+                    continue
+                for field_name in (
+                    "requests",
+                    "cache_hits",
+                    "local_requests",
+                    "frontier_requests",
+                    "estimated_saved_usd",
+                ):
+                    bucket[field_name] += entry.get(field_name, 0)
+            bucket["estimated_saved_usd"] = round(float(bucket["estimated_saved_usd"]), 4)
+            if bucket["requests"] > 0:
+                results.append(bucket)
+        return sorted(results, key=lambda item: (-item["requests"], item["app_group_id"]))
 
     def check_rpm(self, key: VirtualKey) -> bool:
         """Return True if the request is within the RPM limit (and record the hit)."""

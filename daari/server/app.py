@@ -764,6 +764,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             budget_alert_model = ""
             team = None
             team_ids: list = []
+            app_groups: list = []
+            app_group_cids: dict[str, list[str]] = {}
             client = ""
             pricing = None
             fallback = 0.002
@@ -780,6 +782,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 and _budget_path == "/v1/messages/count_tokens"
             )
             if claims.kind == "virtual" and claims.virtual_key is not None and store is not None:
+                if hasattr(store, "app_groups_for_member") and not getattr(
+                    claims, "app_group_id", None
+                ):
+                    try:
+                        _vk_tid = claims.selected_team_id or getattr(
+                            claims.virtual_key, "team_id", None
+                        )
+                        _early_groups = store.app_groups_for_member(
+                            key_id=getattr(claims.virtual_key, "key_id", None),
+                            team_id=_vk_tid,
+                        )
+                        if _early_groups:
+                            claims.app_group_id = _early_groups[0].app_group_id
+                    except Exception:
+                        pass
                 # Per-key frontier budget, charged to the key that caused the
                 # spend. Billing against global spend let one key exhaust every
                 # other key's allowance (#158). The global cap still applies
@@ -838,6 +855,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         team_ids = (
                             store.team_client_ids(team.team_id) if team is not None else []
                         )
+                        app_groups = (
+                            store.app_groups_for_member(
+                                key_id=getattr(key, "key_id", None) if key is not None else None,
+                                team_id=team.team_id if team is not None else None,
+                            )
+                            if hasattr(store, "app_groups_for_member")
+                            else []
+                        )
+                        app_group_cids = (
+                            {
+                                g.app_group_id: store.app_group_client_ids(g.app_group_id)
+                                for g in app_groups
+                            }
+                            if app_groups and hasattr(store, "app_group_client_ids")
+                            else {}
+                        )
+                        if app_groups and not getattr(claims, "app_group_id", None):
+                            claims.app_group_id = app_groups[0].app_group_id
                     except PostgresBackendUnavailable as exc:
                         return _postgres_unavailable_response(exc.detail or str(exc.store))
                     statuses = budget_status(
@@ -848,6 +883,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         team_client_ids=team_ids,
                         pricing=pricing,
                         fallback_per_1k=fallback,
+                        app_groups=app_groups,
+                        app_group_client_ids=app_group_cids,
                     )
                     # Snapshot model_max_budget windows before spend so threshold
                     # crossings page the same webhook as key/team caps (#1807).
@@ -897,6 +934,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             "spend": exceeded.spend,
                             "scope": exceeded.scope,
                         }
+                        if exceeded.app_group_id is not None:
+                            err_kwargs["app_group_id"] = exceeded.app_group_id
                         if exceeded.quota == "requests":
                             err_kwargs["quota"] = "requests"
                             err_kwargs["spend_requests"] = int(exceeded.spend)
@@ -1163,6 +1202,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     team_client_ids=team_ids,
                     pricing=pricing,
                     fallback_per_1k=fallback,
+                    app_groups=app_groups,
+                    app_group_client_ids=app_group_cids,
                 )
                 after_model: list = []
                 if budget_alert_model:

@@ -1600,6 +1600,7 @@ class Router:
             SpendContext(
                 key_id=getattr(meta, "key_id", None) or "",
                 team_id=getattr(meta, "team_id", None) or "",
+                app_group_id=getattr(meta, "app_group_id", None) or "",
                 client_id=meta.client_id or "",
                 user_id=getattr(meta, "user", None) or "",
                 request_id=request_id or "",
