@@ -10588,6 +10588,20 @@ client `only` / `ignore` prefs while leaving non-OpenRouter L6 slots unaffected.
 Covered by `tests/unit/test_allow_provisional_providers.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Auth: app groups with shared budgets and usage ([#2530](https://github.com/naveenreddyalka/daari/issues/2530))
+
+<!-- tracking:#2530 -->
+**Status:** Done (2026-12-10). Added `daari/auth/app_groups.py` (`app_groups` table on
+SQLite and Postgres virtual-key stores) with CRUD via `/v1/daari/app-groups` and
+`daari app-groups` CLI (`create`/`list`/`show`/`update`/`delete`). `budget_status`
+evaluates app-group USD and request caps alongside key and team caps so the tightest
+cap wins and exhausted app groups return HTTP 402 with `scope="app_group"` and
+`app_group_id`. Spend rows (`spend_requests.app_group_id`, `group_by=app_group`),
+`/v1/daari/stats`, and `/v1/daari/report` attribute app groups; `daari doctor`
+(`_check_app_groups`) warns when an app group has members with zero/invalid budget.
+Covered by `tests/unit/test_app_groups.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

@@ -659,6 +659,22 @@ def _enforce_batch_item_budgets(
     fallback = float(ctx.settings.usage.frontier_price_per_1k_tokens or 0.002)
     team = store.get_team(key.team_id) if getattr(key, "team_id", None) else None
     team_ids = store.team_client_ids(team.team_id) if team is not None else []
+    app_groups = (
+        store.app_groups_for_member(
+            key_id=getattr(key, "key_id", None),
+            team_id=team.team_id if team is not None else None,
+        )
+        if hasattr(store, "app_groups_for_member")
+        else []
+    )
+    app_group_cids = (
+        {
+            g.app_group_id: store.app_group_client_ids(g.app_group_id)
+            for g in app_groups
+        }
+        if app_groups and hasattr(store, "app_group_client_ids")
+        else {}
+    )
     statuses = budget_status(
         key,
         team,
@@ -667,6 +683,8 @@ def _enforce_batch_item_budgets(
         team_client_ids=team_ids,
         pricing=pricing,
         fallback_per_1k=fallback,
+        app_groups=app_groups,
+        app_group_client_ids=app_group_cids,
     )
     exceeded = next((status for status in statuses if status.exceeded), None)
     if exceeded is not None:
@@ -676,6 +694,7 @@ def _enforce_batch_item_budgets(
                 window=exceeded.window,
                 spend=exceeded.spend,
                 scope=exceeded.scope,
+                app_group_id=exceeded.app_group_id,
             )
         )
     if meta.user:
@@ -1044,6 +1063,68 @@ def _stats_virtual_keys(request: Request, *, team_id: str | None = None) -> dict
         return count_key_expiry_buckets(keys, warn_days=warn_days)
     except Exception:
         return empty
+
+
+def _stats_app_groups(request: Request, *, team_id: str | None = None) -> list[dict[str, Any]]:
+    """App-group budget and spend summary for ``/v1/daari/stats`` (#2530)."""
+    ctx = getattr(request.app.state, "ctx", None)
+    store = getattr(request.app.state, "virtual_key_store", None) or getattr(
+        ctx, "virtual_key_store", None
+    )
+    list_groups = getattr(store, "list_app_groups", None)
+    if not callable(list_groups):
+        return []
+    try:
+        groups = list(list_groups() or [])
+    except Exception:
+        return []
+    if not groups:
+        return []
+    wanted = (team_id or "").strip()
+    if wanted:
+        groups = [g for g in groups if wanted in (getattr(g, "team_ids", ()) or ())]
+    ledger = getattr(getattr(ctx, "router", None), "usage_ledger", None)
+    settings = getattr(ctx, "settings", None)
+    pricing = getattr(settings, "pricing", None)
+    fallback = float(
+        getattr(getattr(settings, "usage", None), "frontier_price_per_1k_tokens", 0.002) or 0.002
+    )
+    from daari.auth.budgets import requests_for_window, spend_for_window
+
+    rows: list[dict[str, Any]] = []
+    for group in groups:
+        cids = store.app_group_client_ids(group.app_group_id) if hasattr(store, "app_group_client_ids") else []
+        spend_usd = 0.0
+        reqs = 0
+        if ledger is not None and getattr(ledger, "enabled", False) and cids:
+            try:
+                spend_usd = float(
+                    spend_for_window(
+                        ledger,
+                        cids,
+                        group.budget_window,
+                        pricing=pricing,
+                        fallback_per_1k=fallback,
+                    )
+                    or 0.0
+                )
+                reqs = int(requests_for_window(ledger, cids, group.budget_window) or 0)
+            except Exception:
+                pass
+        rows.append(
+            {
+                "app_group_id": group.app_group_id,
+                "name": group.name,
+                "max_budget": float(group.max_budget or 0.0),
+                "max_requests": int(group.max_requests or 0),
+                "budget_window": group.budget_window,
+                "spend_usd": round(spend_usd, 6),
+                "requests": reqs,
+                "key_ids": list(group.key_ids),
+                "team_ids": list(group.team_ids),
+            }
+        )
+    return rows
 
 
 class OpenAIGatewayAdapter(GatewayAdapter):
@@ -2253,6 +2334,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 "team_rate_limits": _stats_team_rate_limits(request, team_id=scope),
                 "key_rate_limits": _stats_key_rate_limits(request, team_id=scope),
                 "virtual_keys": _stats_virtual_keys(request, team_id=scope),
+                "app_groups": _stats_app_groups(request, team_id=scope),
                 "mcp_tool_calls": full.get("mcp_tool_calls") or {},
                 "mcp_tasks": mcp_tasks,
                 "compact_to_fit_applied": int(full.get("compact_to_fit_applied") or 0),
@@ -2429,6 +2511,21 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 payload["teams"] = store.report_by_team(payload["clients"])
             else:
                 payload["teams"] = []
+            if store is not None and getattr(store, "report_by_app_group", None):
+                payload["app_groups"] = store.report_by_app_group(payload["clients"])
+                try:
+                    cid_to_group: dict[str, str] = {}
+                    for grp in store.list_app_groups() or []:
+                        for cid in store.app_group_client_ids(grp.app_group_id) or []:
+                            cid_to_group.setdefault(str(cid), grp.app_group_id)
+                    for crow in payload["clients"]:
+                        gid = cid_to_group.get(str(crow.get("client_id") or ""))
+                        if gid:
+                            crow["app_group_id"] = gid
+                except Exception:
+                    pass
+            else:
+                payload["app_groups"] = []
             if scope:
                 payload["team_id"] = scope
                 team_clients: set[str] = set()
@@ -4074,6 +4171,136 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 audit.record(actor=actor, role=role, action=action, detail=detail)
                 log_gateway_event(action.replace(".", "_"), {**detail, "actor": actor})
             return end_user_row(named, usage=usage, override=override)
+
+        @router.get("/v1/daari/app-groups")
+        async def daari_app_groups_list(request: Request) -> dict[str, Any]:
+            """List configured app groups and their current window spend (#2530)."""
+            ctx: AppContext = request.app.state.ctx
+            _require_role(request, ctx, "analyst")
+            return {"app_groups": _stats_app_groups(request)}
+
+        @router.post("/v1/daari/app-groups", status_code=201)
+        async def daari_app_groups_create(request: Request) -> dict[str, Any]:
+            """Create a named app group with shared budget and key/team members (#2530)."""
+            ctx: AppContext = request.app.state.ctx
+            role = _require_admin_role(request, ctx)
+            try:
+                body = await request.json()
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail="JSON body required") from exc
+            if not isinstance(body, dict):
+                raise HTTPException(status_code=400, detail="JSON object body required")
+            store = getattr(request.app.state, "virtual_key_store", None) or getattr(
+                ctx, "virtual_key_store", None
+            )
+            if store is None or not getattr(store, "enabled", False):
+                raise HTTPException(status_code=503, detail="virtual key store is not configured")
+            gid = body.get("app_group_id") or body.get("name")
+            try:
+                group = store.create_app_group(
+                    str(gid or ""),
+                    name=body.get("name"),
+                    max_budget=body.get("max_budget", 0.0),
+                    max_requests=body.get("max_requests", 0),
+                    budget_window=body.get("budget_window", "day"),
+                    key_ids=body.get("key_ids"),
+                    team_ids=body.get("team_ids"),
+                    metadata=body.get("metadata"),
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            from daari.enterprise.postgres_audit import audit_log_from_settings
+
+            audit_log_from_settings(ctx.settings).record(
+                actor=request.headers.get("x-daari-actor", "api"),
+                role=role,
+                action="admin.app_groups.create",
+                detail={"app_group_id": group.app_group_id, "max_budget": group.max_budget},
+            )
+            log_gateway_event(
+                "admin_app_group_created",
+                {"app_group_id": group.app_group_id, "max_budget": group.max_budget},
+            )
+            return group.as_dict()
+
+        @router.get("/v1/daari/app-groups/{app_group_id}")
+        async def daari_app_groups_get(request: Request, app_group_id: str) -> dict[str, Any]:
+            ctx: AppContext = request.app.state.ctx
+            _require_role(request, ctx, "analyst")
+            store = getattr(request.app.state, "virtual_key_store", None) or getattr(
+                ctx, "virtual_key_store", None
+            )
+            if store is None or not getattr(store, "enabled", False):
+                raise HTTPException(status_code=503, detail="virtual key store is not configured")
+            group = store.get_app_group(app_group_id)
+            if group is None:
+                raise HTTPException(status_code=404, detail=f"app_group {app_group_id} not found")
+            return group.as_dict()
+
+        @router.patch("/v1/daari/app-groups/{app_group_id}")
+        async def daari_app_groups_patch(request: Request, app_group_id: str) -> dict[str, Any]:
+            ctx: AppContext = request.app.state.ctx
+            role = _require_admin_role(request, ctx)
+            try:
+                body = await request.json()
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail="JSON body required") from exc
+            if not isinstance(body, dict):
+                raise HTTPException(status_code=400, detail="JSON object body required")
+            store = getattr(request.app.state, "virtual_key_store", None) or getattr(
+                ctx, "virtual_key_store", None
+            )
+            if store is None or not getattr(store, "enabled", False):
+                raise HTTPException(status_code=503, detail="virtual key store is not configured")
+            try:
+                updated = store.update_app_group(
+                    app_group_id,
+                    name=body.get("name"),
+                    max_budget=body["max_budget"] if "max_budget" in body else None,
+                    max_requests=body["max_requests"] if "max_requests" in body else None,
+                    budget_window=body.get("budget_window"),
+                    key_ids=body.get("key_ids"),
+                    team_ids=body.get("team_ids"),
+                    add_key_ids=body.get("add_key_ids"),
+                    remove_key_ids=body.get("remove_key_ids"),
+                    add_team_ids=body.get("add_team_ids"),
+                    remove_team_ids=body.get("remove_team_ids"),
+                    metadata=body.get("metadata"),
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if updated is None:
+                raise HTTPException(status_code=404, detail=f"app_group {app_group_id} not found")
+            from daari.enterprise.postgres_audit import audit_log_from_settings
+
+            audit_log_from_settings(ctx.settings).record(
+                actor=request.headers.get("x-daari-actor", "api"),
+                role=role,
+                action="admin.app_groups.update",
+                detail={"app_group_id": updated.app_group_id, "max_budget": updated.max_budget},
+            )
+            return updated.as_dict()
+
+        @router.delete("/v1/daari/app-groups/{app_group_id}")
+        async def daari_app_groups_delete(request: Request, app_group_id: str) -> dict[str, Any]:
+            ctx: AppContext = request.app.state.ctx
+            role = _require_admin_role(request, ctx)
+            store = getattr(request.app.state, "virtual_key_store", None) or getattr(
+                ctx, "virtual_key_store", None
+            )
+            if store is None or not getattr(store, "enabled", False):
+                raise HTTPException(status_code=503, detail="virtual key store is not configured")
+            if not store.delete_app_group(app_group_id):
+                raise HTTPException(status_code=404, detail=f"app_group {app_group_id} not found")
+            from daari.enterprise.postgres_audit import audit_log_from_settings
+
+            audit_log_from_settings(ctx.settings).record(
+                actor=request.headers.get("x-daari-actor", "api"),
+                role=role,
+                action="admin.app_groups.delete",
+                detail={"app_group_id": app_group_id},
+            )
+            return {"deleted": True, "app_group_id": app_group_id}
 
         @router.post("/v1/org-learning/sync")
         async def org_learning_sync(request: Request) -> dict[str, Any]:

@@ -6277,3 +6277,132 @@ async def test_gateway_provisional_providers_fail_closed_returns_400(settings, m
         )
     assert response.status_code == 400, response.text
     assert "provisional" in response.text.lower()
+
+
+@pytest.mark.asyncio
+async def test_gateway_app_group_shared_budget_402_and_attribution(
+    settings, tmp_path, monkeypatch
+):
+    from daari.auth.virtual_keys import BudgetWindow
+
+    settings.server.api_key = "master-secret-key"
+    settings.server.virtual_keys.enabled = True
+    settings.server.virtual_keys.path = str(tmp_path / "vk.db")
+    settings.usage.enabled = True
+    settings.usage.path = str(tmp_path / "usage.db")
+    settings.usage.spend.enabled = True
+    settings.usage.spend.path = str(tmp_path / "spend.db")
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    store = application.state.virtual_key_store
+    ledger = application.state.ctx.router.usage_ledger
+    spend_ledger = application.state.ctx.router.spend_ledger
+
+    k1 = store.create("app-svc-a", budget_windows=(BudgetWindow("day", 50.0),))
+    k2 = store.create("app-svc-b", budget_windows=(BudgetWindow("day", 50.0),))
+    k3 = store.create("outsider-svc", budget_windows=(BudgetWindow("day", 50.0),))
+
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="ok",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, fake_execute)
+
+    master_headers = {"Authorization": "Bearer master-secret-key"}
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Admin CRUD: create app group with shared $1.00/day budget for k1 + k2.
+        created = await client.post(
+            "/v1/daari/app-groups",
+            json={
+                "app_group_id": "checkout-bot",
+                "name": "Checkout Bot",
+                "max_budget": 1.0,
+                "budget_window": "day",
+                "key_ids": [k1.key.key_id, k2.key.key_id],
+            },
+            headers=master_headers,
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["app_group_id"] == "checkout-bot"
+
+        # Member key A succeeds while under budget and attributes spend row.
+        r1 = await client.post(
+            "/v1/chat/completions",
+            json={"model": "daari", "messages": [{"role": "user", "content": "hi"}]},
+            headers={"Authorization": f"Bearer {k1.plaintext}"},
+        )
+        assert r1.status_code == 200, r1.text
+
+        # Spend rows carry app_group_id.
+        spend_rows = list(spend_ledger.iter_rows(since="2000-01-01T00:00:00+00:00"))
+        assert any(row.get("app_group_id") == "checkout-bot" for row in spend_rows)
+
+        # Stats & report surface app_groups.
+        stats = await client.get("/v1/daari/stats", headers=master_headers)
+        assert stats.status_code == 200, stats.text
+        assert any(
+            g["app_group_id"] == "checkout-bot" for g in stats.json().get("app_groups", [])
+        )
+
+        report = await client.get("/v1/daari/report", headers=master_headers)
+        assert report.status_code == 200, report.text
+        assert any(
+            g["app_group_id"] == "checkout-bot" for g in report.json().get("app_groups", [])
+        )
+
+        # Exhaust shared $1.00/day budget across k1 ($0.60) + k2 ($0.50).
+        ledger.record(
+            tier="L6",
+            client_id=k1.key.client_id or k1.key.key_id,
+            input_tokens=300_000,
+            output_tokens=0,
+        )
+        ledger.record(
+            tier="L6",
+            client_id=k2.key.client_id or k2.key.key_id,
+            input_tokens=250_000,
+            output_tokens=0,
+        )
+
+        # Both member keys receive HTTP 402 with app_group scope.
+        for plaintext in (k1.plaintext, k2.plaintext):
+            denied = await client.post(
+                "/v1/chat/completions",
+                json={"model": "daari", "messages": [{"role": "user", "content": "hi"}]},
+                headers={"Authorization": f"Bearer {plaintext}"},
+            )
+            assert denied.status_code == 402, denied.text
+            err = denied.json()["error"]
+            assert err["scope"] == "app_group"
+            assert err["app_group_id"] == "checkout-bot"
+
+        # Non-member key is isolated and still succeeds.
+        outsider = await client.post(
+            "/v1/chat/completions",
+            json={"model": "daari", "messages": [{"role": "user", "content": "hi"}]},
+            headers={"Authorization": f"Bearer {k3.plaintext}"},
+        )
+        assert outsider.status_code == 200, outsider.text
+
+        # Admin PATCH & DELETE work.
+        patched = await client.patch(
+            "/v1/daari/app-groups/checkout-bot",
+            json={"max_budget": 5.0},
+            headers=master_headers,
+        )
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["max_budget"] == 5.0
+
+        deleted = await client.delete(
+            "/v1/daari/app-groups/checkout-bot",
+            headers=master_headers,
+        )
+        assert deleted.status_code == 200, deleted.text
+

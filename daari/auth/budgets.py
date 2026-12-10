@@ -9,7 +9,7 @@ from typing import Any, Iterable, Literal
 
 from daari.auth.virtual_keys import BudgetWindow, Team, VirtualKey
 
-Scope = Literal["key", "team", "user", "model_group", "model"]
+Scope = Literal["key", "team", "user", "model_group", "model", "app_group"]
 
 _DAY_ALIASES = {"day", "daily", "24h"}
 _MONTH_ALIASES = {"month", "monthly", "30d"}
@@ -382,6 +382,7 @@ def budget_error(
     limit_requests: int | None = None,
     model_group: str | None = None,
     model_pattern: str | None = None,
+    app_group_id: str | None = None,
 ) -> dict[str, Any]:
     label = window_label(window.duration)
     reset = reset_at(window.duration)
@@ -440,6 +441,8 @@ def budget_error(
         payload["model_group"] = model_group
     if model_pattern is not None:
         payload["model_pattern"] = model_pattern
+    if app_group_id is not None:
+        payload["app_group_id"] = app_group_id
     return payload
 
 
@@ -846,6 +849,7 @@ class WindowStatus:
     boost_requests: int = 0
     model_group: str | None = None
     model_pattern: str | None = None
+    app_group_id: str | None = None
 
     @property
     def limit(self) -> float:
@@ -919,6 +923,8 @@ def budget_status(
     pricing: Any = None,
     fallback_per_1k: float = 0.002,
     now: datetime | None = None,
+    app_groups: Iterable[Any] = (),
+    app_group_client_ids: dict[str, list[str]] | None = None,
 ) -> list[WindowStatus]:
     """Spend vs cap for every effective window, in `effective_caps` order.
 
@@ -971,6 +977,50 @@ def budget_status(
                     boost_requests=boost_req,
                 )
             )
+    if app_groups:
+        cids_map = app_group_client_ids or {}
+        for group in app_groups:
+            gid = str(getattr(group, "app_group_id", "") or "").strip()
+            if not gid:
+                continue
+            raw_dur = str(getattr(group, "budget_window", "day") or "day").strip()
+            try:
+                duration = normalize_duration(raw_dur)
+            except ValueError:
+                continue
+            member_ids = list(cids_map.get(gid) or [client_id])
+            max_usd = float(getattr(group, "max_budget", 0.0) or 0.0)
+            if max_usd > 0:
+                spend = spend_for_window(
+                    ledger,
+                    member_ids,
+                    duration,
+                    pricing=pricing,
+                    fallback_per_1k=fallback_per_1k,
+                )
+                statuses.append(
+                    WindowStatus(
+                        window=BudgetWindow(duration, max_usd),
+                        scope="app_group",
+                        spend=spend,
+                        now=now,
+                        quota="usd",
+                        app_group_id=gid,
+                    )
+                )
+            max_reqs = int(getattr(group, "max_requests", 0) or 0)
+            if max_reqs > 0:
+                used = requests_for_window(ledger, member_ids, duration)
+                statuses.append(
+                    WindowStatus(
+                        window=BudgetWindow(duration, 0.0, max_requests=max_reqs),
+                        scope="app_group",
+                        spend=float(used),
+                        now=now,
+                        quota="requests",
+                        app_group_id=gid,
+                    )
+                )
     return statuses
 
 

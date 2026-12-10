@@ -66,6 +66,8 @@ class AuthClaims:
     team_frontier_is_exclusive: bool = False
     # True when claims came from resolve-grace cache during a PG blip (#2163).
     grace_served: bool = False
+    # First matching app group id stamped during auth/budget resolution (#2530).
+    app_group_id: str | None = None
 
 
 @dataclass
@@ -190,6 +192,9 @@ def apply_auth_claims_to_meta(
         team_id = selected
     if not getattr(meta, "team_id", None) and team_id:
         meta.team_id = team_id
+    app_group_id = getattr(claims, "app_group_id", None)
+    if not getattr(meta, "app_group_id", None) and app_group_id:
+        meta.app_group_id = app_group_id
     # Key / team BYOK frontier binding (#2216). Key wins over team.
     if getattr(meta, "frontier_api_key", None) is None and getattr(meta, "frontier_pool", None) is None:
         from daari.auth.frontier_binding import (
