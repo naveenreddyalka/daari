@@ -11,34 +11,29 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-09 pm)
+## Where daari stands (verified in-tree, 2026-12-10)
 
-**Loop velocity.** Since the 12-09 morning scan main absorbed FOUR more
-merges from the 508/513 bands: per-key + per-team `required_headers`
-overlay (509), OAuth `extra_token_params` on `secret://oauth` mint
-(510), Codex `compaction_trigger` answered on the chat-completions /
-Messages bridge (512), and the `TRUSTED_CUSTOM_HOSTS` frontier SSRF
-allowlist (513). The 508 band is open only on the provisional-providers
-dial, whose in-flight PR sits red (`test` failed) + DIRTY — pr_watch's
-stall path owns it. Eligible `auto-dev` backlog is **80** (≥20 cap) —
-this run files **zero** new issues so the drain can continue.
+**Loop velocity.** No new feature PRs merged since the 12-09 pm scan
+(508 band remains open only on the provisional-providers dial, whose
+in-flight PR sits red + DIRTY on `pr_watch`'s stall path). Eligible
+`auto-dev` backlog is **80** (≥20 cap) — this run files **zero** new
+issues so the drain can continue.
 
-**Outward (delta since the 12-09 morning scan, 00:39→17:04 UTC).** All
-gateways FLAT: LiteLLM newest still **1.113.0** GA / LTS **1.108.28**
-(both 12-08 evening); Portkey **2.35.0**; Kong AI Gateway **2.3.3**;
-Ollama **0.40.21** GA + **0.40.22-rc1** hold; vLLM **0.35.0**; llama.cpp
-daily builds only; OpenRouter quiet past the 12-03 SCIM/capacity block;
-OpenAI nothing past 12-06 Java SDK 5.0. One new signal: **Anthropic
-12-08/12-09 release notes** — Centralized Management GA (cross-org Admin
-API keys), Compliance Connectors API beta, Microsoft Purview MIP labels
-in the Activity Feed, Security posture GA, Managed Agents pause, and
-workload authorization grants beta (per-agent OAuth tokens for
-MCP servers). All console/org/compliance plane — Watch, nothing
-gateway-shaped yet.
+**Outward (delta since 2026-12-09 pm).** **LiteLLM** cut four releases:
+stable **1.113.1** (fixes `/v1/messages` retry/fallback wrong-deployment
+billing, Bedrock container-cred expiry, OTel v2 under `ddtrace-run`,
+RBAC delegated managed-agent 403, precompiled Python bytecode in Docker,
+`user_url_allowed_hosts` blocked-URL message), LTS **1.108.29**
+(`/customer/list` + `/end_user/list` paginated at 50/page, max 100 —
+daari web-ui pagination already Shipped), **1.114.0-rc.1** (hold until
+GA), and maintenance patch **1.112.4**. All other gateways flat:
+Portkey **2.35.0**; Kong AI Gateway **2.3.3**; Ollama **0.40.21** GA +
+**0.40.22-rc1** hold; vLLM **0.35.0**; llama.cpp daily builds only;
+OpenRouter / OpenAI / Anthropic unchanged since 12-09 pm.
 
 **Inward theme: drain + compare freshness.** FinOps/BYOK/retention bands
 still open under the cap; next compare bumps retarget to LTS
-**1.108.28** / stable **1.113.0** (533), plus Ollama 0.40.21 GA docs
+**1.108.29** / stable **1.113.1** (533), plus Ollama 0.40.21 GA docs
 (539) and vLLM **0.35.0** (540) behind backlog. Portkey 2.35 MCP
 auth-URL / Decisions Gemini and OR TEE / STT-rerank discovery /
 batch-image `id` stay Watch. Pre-auth spend silence and Carbon cliff
@@ -53,7 +48,7 @@ open; healthcare night fence and the 499 overnight fence still open.
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
 | 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Watch (cap) |
-| 533 | Compare LTS floor → 1.108.28; stable → 1.113.0; note 1.114-dev | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
+| 533 | Compare LTS floor → 1.108.29; stable → 1.113.1; hold 1.114.0-rc.1 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
 | 539 | Docs/setup: Ollama floor → 0.40.21 GA; hold 0.40.22-rc0 | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
 | 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | Watch (cap) |
 | 535 | Honor `provider.tee` on marketplace / OpenRouter legs | 3 | 2 | OpenRouter ProviderPreferences | Local TEE preference without cloud OR console | Watch (cap) |
@@ -89,10 +84,10 @@ open; healthcare night fence and the 499 overnight fence still open.
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
 Watch rows (do not file yet — backlog ≥20): **533–540** above; LiteLLM
-**1.113.0 GA** remainder (ITPM/OTPM, LDAP sync, Huawei MaaS, Lens
+**1.113.1 GA** remainder (ITPM/OTPM, LDAP sync, Huawei MaaS, Lens
 key/team tracing + SDK callback, Presidio tool-call PII mask,
 per-key/user/team semantic-cache params) until cap allows compare +
-parity picks; **1.114-dev** ignore until RC; control plane / priority
+parity picks; **1.114.0-rc.1** hold until GA; control plane / priority
 queues / gpt-live WebRTC / Redis-shared cooldowns / Meta Muse / Live Avatar /
 FOCUS 1.5 dashboards / Rust forwarding-policy; full OpenRouter alignment
 plugin; SCIM org-role mappings; OR capacity / SCIM-group guardrails; TEE
@@ -159,8 +154,8 @@ profiles; nested multi-agent usage; global `server.header_policy`
    remainder (`is_required` / `is_byok_only`; `is_exclusive` Shipped
    12-08); linked billing (incl. batch `user_profile` refuse) already
    Shipped.
-2. **Compare freshness (when cap allows)** — LTS 1.108.28 (533) after
-   1.108.21 (530); promote stable floor to 1.113.0; ignore 1.114-dev;
+2. **Compare freshness (when cap allows)** — LTS 1.108.29 (533) after
+   1.108.21 (530); promote stable floor to 1.113.1; hold 1.114.0-rc.1;
    Ollama 0.40.21 GA docs (539); vLLM 0.35.0 GA docs (540).
 3. **Retention honesty** — Safety Retention openai (518) + google/other
    (524); data-policy floor (Shipped); zero_retention (Shipped); EFS /
@@ -176,6 +171,16 @@ profiles; nested multi-agent usage; global `server.header_policy`
 ---
 
 ## Changelog
+
+- **2026-12-10 (LiteLLM 1.113.1 / LTS 1.108.29 / 1.114.0-rc.1 hold;
+  backlog cap)** — Outward: LiteLLM cut stable **1.113.1** (Messages
+  retry/fallback billing fix, Bedrock cred-expiry, OTel v2 `ddtrace-run`,
+  RBAC delegated-agent 403, precompiled bytecode), LTS **1.108.29**
+  (`/customer/list` + `/end_user/list` pagination — daari already
+  Shipped), **1.114.0-rc.1** (hold until GA), and **1.112.4** patch;
+  watch 533 retargeted to 1.108.29 / 1.113.1. All other gateways flat.
+  Inward: no new feature merges since 12-09 pm (provisional PR still red
+  + DIRTY on `pr_watch`). Eligible backlog 80 → filed **zero**.
 
 - **2026-12-09 pm (508 band drained to provisional; TRUSTED_CUSTOM_HOSTS
   Shipped; Anthropic compliance-plane watches; backlog cap)** — Second
