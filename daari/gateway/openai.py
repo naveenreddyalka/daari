@@ -42,6 +42,7 @@ from daari.gateway.provider_prefs import (
     as_openrouter_payload,
     configured_frontier_slots,
     require_zdr_slot,
+    ProvisionalProvidersUnavailable,
     RegionUnavailable,
     ZdrRetentionConflict,
     ZdrUnavailable,
@@ -1440,7 +1441,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         }
                     },
                 )
-            except (ZdrUnavailable, ZdrRetentionConflict) as exc:
+            except (ZdrUnavailable, ZdrRetentionConflict, ProvisionalProvidersUnavailable) as exc:
                 if idem_slot is not None:
                     idem_slot.abandon()
                 note_zdr_retention_conflict(ctx.metrics, exc)

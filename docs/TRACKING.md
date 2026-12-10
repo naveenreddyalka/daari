@@ -10574,6 +10574,20 @@ continue working without allowlist entries. Covered by
 `tests/unit/test_frontier_trusted_custom_hosts.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Routing: `allow_provisional_providers` dial on marketplace / OpenRouter legs ([#2513](https://github.com/naveenreddyalka/daari/issues/2513))
+
+<!-- tracking:#2513 -->
+**Status:** Done (2026-12-09). Added `allow_provisional_providers` (default `true`)
+on `frontier`, `frontier.providers[].provider_floor`, and `guardrails` /
+`guardrails.profiles.*`, plus `frontier.provisional_providers` and per-slot
+`provisional: bool`. When `false`, OpenRouter / marketplace escalations act as a
+floor (clients cannot override `false` to `true`), exclude provisional slots
+(failing closed with `ProvisionalProvidersUnavailable` / HTTP 400 when all
+matching marketplace slots are provisional), and compose `provider.ignore` with
+client `only` / `ignore` prefs while leaving non-OpenRouter L6 slots unaffected.
+Covered by `tests/unit/test_allow_provisional_providers.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

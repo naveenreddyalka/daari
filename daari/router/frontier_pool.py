@@ -16,13 +16,16 @@ from typing import Any
 
 from daari.gateway.internal import InternalRequest, InternalResponse
 from daari.gateway.provider_prefs import (
+    ProvisionalProvidersUnavailable,
+    ZdrRetentionConflict,
+    apply_provisional_policy,
     filter_slots_for_region,
+    is_openrouter_slot,
     merge_provider_floor,
     normalize_region,
     require_region_slot,
     require_zdr_retention_ok,
     require_zdr_slot,
-    ZdrRetentionConflict,
 )
 from daari.observability.trace import add_step
 from daari.router.breaker_redis import share_key_for
@@ -81,14 +84,82 @@ def _slots_for_request(request: InternalRequest, slots: list[ProviderSlot]) -> l
     return matched
 
 
-def _request_with_slot_floor(
-    request: InternalRequest, slot: ProviderSlot
-) -> InternalRequest:
-    """Apply this slot's operator provider_floor onto the request (#2418)."""
+def _provisional_denied_for_slot(
+    request: InternalRequest,
+    slot: ProviderSlot,
+    *,
+    pool_allow_provisional: bool,
+) -> bool:
+    """True when provisional providers are disallowed for this request + slot (#2513)."""
+    if not pool_allow_provisional:
+        return True
+    if getattr(request.meta, "allow_provisional_providers", None) is False:
+        return True
+    if request.provider is not None and request.provider.allow_provisional_providers is False:
+        return True
     floor = getattr(slot, "provider_floor", None)
-    if floor is None or not getattr(floor, "is_set", lambda: False)():
-        return request
-    merged = merge_provider_floor(request.provider, floor)
+    if floor is not None and getattr(floor, "allow_provisional_providers", None) is False:
+        return True
+    return False
+
+
+def _filter_slots_for_provisional(
+    request: InternalRequest,
+    slots: list[ProviderSlot],
+    *,
+    pool_allow_provisional: bool,
+) -> list[ProviderSlot]:
+    """Exclude provisional OpenRouter/marketplace slots when disallowed; fail closed (#2513)."""
+    if not slots:
+        return slots
+    kept: list[ProviderSlot] = []
+    skipped_provisional = False
+    for slot in slots:
+        if (
+            is_openrouter_slot(slot)
+            and bool(getattr(slot, "provisional", False))
+            and _provisional_denied_for_slot(
+                request, slot, pool_allow_provisional=pool_allow_provisional
+            )
+        ):
+            skipped_provisional = True
+            add_step(
+                "frontier_skip",
+                provider=slot.id,
+                reason="provisional_provider",
+            )
+            continue
+        kept.append(slot)
+    if not kept and skipped_provisional:
+        raise ProvisionalProvidersUnavailable()
+    return kept
+
+
+def _request_with_slot_floor(
+    request: InternalRequest,
+    slot: ProviderSlot,
+    *,
+    pool_allow_provisional: bool = True,
+    provisional_providers: tuple[str, ...] = (),
+) -> InternalRequest:
+    """Apply this slot's operator provider_floor and provisional dial (#2418, #2513)."""
+    floor = getattr(slot, "provider_floor", None)
+    merged = request.provider
+    if floor is not None and getattr(floor, "is_set", lambda: False)():
+        merged = merge_provider_floor(
+            merged,
+            floor,
+            provisional_providers=provisional_providers if is_openrouter_slot(slot) else (),
+        )
+    if is_openrouter_slot(slot):
+        deny_provisional = _provisional_denied_for_slot(
+            request, slot, pool_allow_provisional=pool_allow_provisional
+        )
+        merged = apply_provisional_policy(
+            merged,
+            allow_provisional=not deny_provisional,
+            provisional_providers=provisional_providers,
+        )
     if merged is request.provider:
         return request
     return request.model_copy(update={"provider": merged})
@@ -151,6 +222,7 @@ class ProviderSlot:
     keys: list[str]
     weight: float = 1.0
     zdr: bool = False
+    provisional: bool = False
     region: str = ""
     provider_floor: Any = None
     breaker: CircuitBreaker = field(default_factory=CircuitBreaker)
@@ -221,6 +293,9 @@ class FrontierPool:
     auto_caching: bool = False
     # models.retention_authorized — expressly authorized ZDR exceptions (#2284).
     retention_authorized: tuple[str, ...] = ()
+    # Operator marketplace dial: exclude provisional providers when false (#2513).
+    allow_provisional_providers: bool = True
+    provisional_providers: tuple[str, ...] = ()
     _last_executor: FrontierExecutor | None = field(default=None, init=False, repr=False)
     # Credential source / slot of the most recent attempt, for stream ledger
     # rows that have no response object to carry daari_meta (#2314).
@@ -293,6 +368,9 @@ class FrontierPool:
         require_region_slot(region_pin, slots)
         slots = filter_slots_for_region(region_pin, slots)
         slots = _slots_for_request(request, slots)
+        slots = _filter_slots_for_provisional(
+            request, slots, pool_allow_provisional=self.allow_provisional_providers
+        )
         from daari.auth.model_access import model_permitted
 
         key_patterns = getattr(request.meta, "key_model_patterns", None)
@@ -352,7 +430,12 @@ class FrontierPool:
             regional_base = openrouter_base_for_region(region_pin, original_base)
             if regional_base != original_base:
                 slot.executor.base_url = regional_base
-            attempt = _request_with_slot_floor(request, slot)
+            attempt = _request_with_slot_floor(
+                request,
+                slot,
+                pool_allow_provisional=self.allow_provisional_providers,
+                provisional_providers=self.provisional_providers,
+            )
             add_step(
                 "frontier_try",
                 provider=slot.id,
@@ -507,6 +590,9 @@ class FrontierPool:
         require_region_slot(region_pin, slots)
         slots = filter_slots_for_region(region_pin, slots)
         slots = _slots_for_request(request, slots)
+        slots = _filter_slots_for_provisional(
+            request, slots, pool_allow_provisional=self.allow_provisional_providers
+        )
 
         errors: list[str] = []
         for slot in slots:
@@ -532,7 +618,12 @@ class FrontierPool:
             tenant_credential_sent = _tenant_credential_sent(request)
             slot.executor.api_key = key
             self._note_binding(slot, request)
-            attempt = _request_with_slot_floor(request, slot)
+            attempt = _request_with_slot_floor(
+                request,
+                slot,
+                pool_allow_provisional=self.allow_provisional_providers,
+                provisional_providers=self.provisional_providers,
+            )
             try:
                 self._last_executor = slot.executor
                 async for event in slot.executor.stream(
@@ -657,8 +748,16 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
             for item in (getattr(getattr(settings, "models", None), "retention_authorized", None) or [])
             if str(item).strip()
         )
+        from daari.router.openrouter import effective_provisional_providers
+
         pool = FrontierPool.from_single(executor)
         pool.retention_authorized = authorized
+        pool.allow_provisional_providers = bool(
+            getattr(frontier, "allow_provisional_providers", True)
+        )
+        pool.provisional_providers = effective_provisional_providers(
+            getattr(frontier, "provisional_providers", None)
+        )
         return pool
 
     slots: list[ProviderSlot] = []
@@ -698,6 +797,7 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
                 keys=keys,
                 weight=max(0.0, float(entry.weight)),
                 zdr=bool(getattr(entry, "zdr", False)),
+                provisional=bool(getattr(entry, "provisional", False)),
                 region=str(getattr(entry, "region", "") or ""),
                 provider_floor=getattr(entry, "provider_floor", None),
                 breaker=CircuitBreaker(
@@ -713,6 +813,8 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
         for item in (getattr(getattr(settings, "models", None), "retention_authorized", None) or [])
         if str(item).strip()
     )
+    from daari.router.openrouter import effective_provisional_providers
+
     return FrontierPool(
         slots=slots,
         base_url=first.base_url if first else frontier.base_url,
@@ -722,4 +824,10 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
         prompt_cache=frontier.prompt_cache,
         auto_caching=bool(getattr(frontier, "auto_caching", False)),
         retention_authorized=authorized,
+        allow_provisional_providers=bool(
+            getattr(frontier, "allow_provisional_providers", True)
+        ),
+        provisional_providers=effective_provisional_providers(
+            getattr(frontier, "provisional_providers", None)
+        ),
     )

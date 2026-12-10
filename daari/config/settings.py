@@ -740,6 +740,7 @@ class ProviderFloorConfig(BaseModel):
     data_collection: Literal["deny"] | None = None
     only: list[str] | None = None
     ignore: list[str] | None = None
+    allow_provisional_providers: bool | None = None
 
     def is_set(self) -> bool:
         return any(
@@ -748,6 +749,7 @@ class ProviderFloorConfig(BaseModel):
                 self.data_collection is not None,
                 bool(self.only),
                 bool(self.ignore),
+                self.allow_provisional_providers is False,
             )
         )
 
@@ -766,6 +768,8 @@ class FrontierProviderConfig(BaseModel):
     cooldown_seconds: float = 30.0
     # Zero-data-retention. Required when the client sends `provider.zdr`.
     zdr: bool = False
+    # True when this marketplace / OpenRouter slot targets a provisional provider (#2513).
+    provisional: bool = False
     # Free-form residency label (e.g. us, eu). Matched against virtual-key /
     # team region_pin when selecting L6 slots (#466).
     region: str = ""
@@ -928,8 +932,26 @@ class FrontierSettings(RuntimeSettings):
             "`retry_attempts`, and `retry_backoff_s` fall back to "
             "`upstream.frontier_timeout_seconds` / `upstream.retry` when unset. "
             "Optional `provider_floor` (`zdr`, `data_collection: deny`, `only`, "
-            "`ignore`) enforces an operator data-policy floor on every "
-            "OpenRouter leg for that slot (#2418)."
+            "`ignore`, `allow_provisional_providers`) enforces an operator "
+            "data-policy floor on every OpenRouter leg for that slot (#2418, #2513)."
+        ),
+    )
+    allow_provisional_providers: bool = Field(
+        default=True,
+        description=(
+            "When false, OpenRouter / marketplace L6 escalations exclude "
+            "provisional providers (sending provider.allow_provisional_providers=false, "
+            "adding frontier.provisional_providers to provider.ignore, and failing "
+            "closed when all matching marketplace slots are provisional). "
+            "Non-OpenRouter slots are unaffected. Default true (#2513)."
+        ),
+    )
+    provisional_providers: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Additional OpenRouter provider slugs treated as provisional and "
+            "unioned into provider.ignore when allow_provisional_providers is "
+            "false (#2513)."
         ),
     )
     # Operator overrides merged over the builtin gpt-6-astra table (#1173).
@@ -2885,6 +2907,15 @@ class GuardrailSettings(BaseModel):
     # Named profiles bound per virtual key / team via metadata.guardrail_profile
     # (#1548). Resolved per request: key → team → this global block. Built even
     # when the global block is disabled, so tenants can opt in selectively.
+    allow_provisional_providers: bool = Field(
+        default=True,
+        description=(
+            "When false, OpenRouter / marketplace L6 escalations for requests "
+            "under this guardrail block or profile exclude provisional providers "
+            "(floor: clients cannot override false to true). Non-OpenRouter L6 "
+            "slots are unaffected. Default true (#2513)."
+        ),
+    )
     profiles: dict[str, "GuardrailProfileSettings"] = Field(
         default_factory=dict,
         description=(

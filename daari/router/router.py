@@ -31,6 +31,7 @@ from daari.gateway.cost_headers import (
 )
 from daari.gateway.internal import DaariMeta, InternalRequest, InternalResponse, Message
 from daari.gateway.provider_prefs import (
+    ProvisionalProvidersUnavailable,
     RegionUnavailable,
     ZdrRetentionConflict,
     ZdrUnavailable,
@@ -1229,6 +1230,8 @@ class Router:
                 policy.warning = f"boundary_out:{decision.reason}"
         guardrails = self._guardrails_for(request, log_miss=True)
         if guardrails is not None and getattr(guardrails, "enabled", False):
+            if getattr(guardrails, "allow_provisional_providers", True) is False:
+                request.meta.allow_provisional_providers = False
             input_text = "\n".join(m.content or "" for m in request.messages if m.role != "system")
             check_input = getattr(guardrails, "check_input_async", None)
             if check_input is not None:
@@ -6571,6 +6574,8 @@ class Router:
         except ZdrUnavailable:
             raise
         except ZdrRetentionConflict:
+            raise
+        except ProvisionalProvidersUnavailable:
             raise
         except Exception as exc:
             from daari.security.egress_url import EgressUrlBlocked

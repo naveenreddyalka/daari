@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+from typing import Iterable
+
 from daari.config.settings import FrontierProviderConfig
 from daari.gateway.provider_prefs import is_openrouter_base, normalize_region
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_REFERER = "https://github.com/naveenreddyalka/daari"
 OPENROUTER_TITLE = "daari"
+
+# Documented default provisional-provider slugs excluded when
+# allow_provisional_providers is false (#2513). Operators can extend this via
+# frontier.provisional_providers.
+PROVISIONAL_PROVIDERS: tuple[str, ...] = ()
 
 # OpenRouter in-region routing is hostname-based (#1052).
 _OPENROUTER_REGIONAL = {
@@ -16,11 +23,26 @@ _OPENROUTER_REGIONAL = {
 }
 
 
+def effective_provisional_providers(
+    configured: Iterable[str] | None = None,
+) -> tuple[str, ...]:
+    """Merge documented provisional slugs with operator-configured entries (#2513)."""
+    seen: set[str] = set()
+    merged: list[str] = []
+    for raw in (*PROVISIONAL_PROVIDERS, *(configured or ())):
+        slug = str(raw or "").strip()
+        if slug and slug not in seen:
+            seen.add(slug)
+            merged.append(slug)
+    return tuple(merged)
+
+
 def openrouter_slot(
     *,
     model: str = "openrouter/auto",
     zdr: bool = False,
     region: str = "",
+    provisional: bool = False,
 ) -> FrontierProviderConfig:
     """Documented default slot. BYOK via OPENROUTER_API_KEY."""
     return FrontierProviderConfig(
@@ -30,6 +52,7 @@ def openrouter_slot(
         api_key_env="OPENROUTER_API_KEY",
         zdr=zdr,
         region=region,
+        provisional=provisional,
     )
 
 
