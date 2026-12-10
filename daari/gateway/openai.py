@@ -71,6 +71,7 @@ from daari.gateway.request_log import log_gateway_event
 from daari.router.deadline import RequestDeadlineExceeded
 from daari.observability.tokens import estimate_tokens, response_token_usage
 from daari.router.router import AppContext
+from daari.security.egress_url import EgressUrlBlocked
 from daari.router.capabilities import UnsupportedCapability
 from daari.gateway.sampling import WebSearchUnavailable
 from daari.router.local_pool import BackendUnavailable, CloudEgressBlocked
@@ -203,6 +204,8 @@ class ChatCompletionRequest(BaseModel):
     deferred_tools: Any | None = None
     # Responses-only chain id. Declared so extra="ignore" cannot drop it (#2420).
     previous_response_id: str | None = None
+    # Codex compaction_trigger on chat-completions bridge (#2514).
+    compaction_trigger: Any | None = None
     # Anthropic linked billing when chat escalates to Claude L6 (#2403).
     billing_policy: Any | None = None
 
@@ -1447,6 +1450,10 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 if idem_slot is not None:
                     idem_slot.abandon()
                 raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc
+            except EgressUrlBlocked as exc:
+                if idem_slot is not None:
+                    idem_slot.abandon()
+                raise HTTPException(status_code=403, detail=safe_detail(exc)) from exc
             except (LegacyComputerToolRejected, AdvisorModelRejected) as exc:
                 if idem_slot is not None:
                     idem_slot.abandon()

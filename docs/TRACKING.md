@@ -10547,6 +10547,33 @@ into the token POST body. Reserved keys (`grant_type`, `client_id`,
 `client_secret`) cannot be overridden; non-strings rejected. Covered by
 `tests/unit/test_oauth_extra_token_params.py`.
 
+### Gateway: Codex `compaction_trigger` on chat-completions / Messages / Responses bridge ([#2514](https://github.com/naveenreddyalka/daari/issues/2514))
+
+<!-- tracking:#2514 -->
+**Status:** Done (2026-12-09). `/v1/chat/completions`, `/v1/messages`, and
+`/v1/responses` accept `compaction_trigger` without 400 (benign/malformed values
+ignored cleanly). When `routing.compact_to_fit` is enabled, a present trigger
+runs on-box compact-to-fit (respecting numeric/dict token thresholds) and records
+`compact_to_fit` telemetry (`daari_meta.compact_to_fit`, `compact_to_fit_applied`,
+`compact_to_fit_tokens_dropped`). On L6 escalation, OpenAI chat and Responses
+legs forward `compaction_trigger` verbatim while Anthropic L6 and uncompacted
+local legs declare `"compaction_trigger"` in `dropped_params`. Covered by
+`tests/unit/test_compaction_trigger.py` and
+`tests/integration/test_gateway_flow.py`.
+
+### Security: `TRUSTED_CUSTOM_HOSTS` allowlist for frontier custom base URLs ([#2529](https://github.com/naveenreddyalka/daari/issues/2529))
+
+<!-- tracking:#2529 -->
+**Status:** Done (2026-12-09). Frontier L6 base URL resolution now runs through
+`validate_egress_url` before connect, blocking loopback/RFC1918/link-local/metadata
+hosts by default with `log_gateway_event("frontier_egress_url_blocked", ...)` and
+HTTP 403 on gateway escalation. Added `frontier.trusted_custom_hosts` (merged with
+`TRUSTED_CUSTOM_HOSTS` env var) for exact-hostname VPC/PrivateLink allowlisting,
+plus a `daari doctor` check (`_check_frontier_egress_hosts`). Public cloud defaults
+continue working without allowlist entries. Covered by
+`tests/unit/test_frontier_trusted_custom_hosts.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ### Routing: `allow_provisional_providers` dial on marketplace / OpenRouter legs ([#2513](https://github.com/naveenreddyalka/daari/issues/2513))
 
 <!-- tracking:#2513 -->

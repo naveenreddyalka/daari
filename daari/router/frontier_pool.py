@@ -36,6 +36,7 @@ from daari.router.circuit_breaker import (
 )
 from daari.router.retry import RetryPolicy, is_retryable, resolve_upstream_policy, status_of
 from daari.router.frontier import FrontierExecutor
+from daari.security.egress_url import EgressUrlBlocked, resolve_trusted_custom_hosts
 from daari.router.http_pool import pool_limits_from_settings
 from daari.auth.frontier_binding import (
     FrontierBindingError,
@@ -489,6 +490,8 @@ class FrontierPool:
                 return response
             except RequestDeadlineExceeded:
                 raise
+            except EgressUrlBlocked:
+                raise
             except Exception as exc:  # noqa: BLE001 — try next provider
                 # The executor has already spent its retry budget on transient
                 # failures, so reaching here means this provider is genuinely
@@ -631,6 +634,8 @@ class FrontierPool:
                     yield event
                 slot.breaker.record_success()
                 return
+            except EgressUrlBlocked:
+                raise
             except Exception as exc:  # noqa: BLE001 — try next provider
                 _note_slot_failure(
                     slot,
@@ -714,6 +719,9 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
     compat_table = merged_frontier_param_compat_table(
         getattr(frontier, "param_compat", None) or None
     )
+    trusted_hosts = resolve_trusted_custom_hosts(
+        getattr(frontier, "trusted_custom_hosts", None)
+    )
     providers = list(getattr(frontier, "providers", None) or [])
     if not providers:
         # Single-provider shorthand (pre-#109 config).
@@ -729,6 +737,7 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
                 getattr(frontier, "thinking_binding_drop_block", True)
             ),
             codex_base_url=getattr(frontier, "codex_base_url", None),
+            trusted_custom_hosts=trusted_hosts,
             timeout=timeout,
             retry=retry,
             pool_limits=pool_limits_from_settings(settings),
@@ -775,6 +784,7 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
                 getattr(frontier, "thinking_binding_drop_block", True)
             ),
             codex_base_url=getattr(frontier, "codex_base_url", None),
+            trusted_custom_hosts=trusted_hosts,
             timeout=entry_timeout,
             retry=entry_retry,
             pool_limits=pool_limits_from_settings(settings),

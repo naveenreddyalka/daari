@@ -195,6 +195,9 @@ def run_doctor(
     provider_floor_tip = _check_provider_floor(cfg)
     if provider_floor_tip is not None:
         results.append(provider_floor_tip)
+    frontier_egress_tip = _check_frontier_egress_hosts(cfg)
+    if frontier_egress_tip is not None:
+        results.append(frontier_egress_tip)
     results.append(_check_l1_diversity(cfg))
     results.append(_check_org(cfg))
     results.append(_check_org_cache(cfg, httpx_client))
@@ -3158,6 +3161,62 @@ def _check_provider_floor(settings: Settings) -> CheckResult | None:
             "(zdr / data_collection / only / ignore) to enforce an operator floor"
         ),
     )
+
+
+def _check_frontier_egress_hosts(
+    settings: Settings,
+    *,
+    resolver: Any | None = None,
+) -> CheckResult | None:
+    """Tip when frontier base URLs target unallowlisted private hosts or custom allowlist is set (#2529)."""
+    from daari.gateway.provider_prefs import configured_frontier_slots
+    from daari.security.egress_url import (
+        EgressUrlBlocked,
+        resolve_trusted_custom_hosts,
+        validate_egress_url,
+    )
+
+    frontier = getattr(settings, "frontier", None)
+    if frontier is None or not getattr(frontier, "enabled", False):
+        return None
+    trusted = resolve_trusted_custom_hosts(getattr(frontier, "trusted_custom_hosts", None))
+    blocked: list[str] = []
+    for slot in configured_frontier_slots(settings):
+        base = str(getattr(slot, "base_url", "") or "").strip()
+        if not base:
+            continue
+        try:
+            validate_egress_url(
+                base,
+                trusted_custom_hosts=trusted,
+                resolver=resolver,
+            )
+        except EgressUrlBlocked:
+            sid = (getattr(slot, "id", "") or "").strip() or "frontier"
+            blocked.append(f"{sid} ({base})")
+    if blocked:
+        named = ", ".join(blocked)
+        return CheckResult(
+            name="frontier_trusted_custom_hosts",
+            ok=False,
+            optional=True,
+            detail=(
+                f"Frontier base URL(s) target private/untrusted host(s): {named}; "
+                "add exact hostnames to frontier.trusted_custom_hosts (or "
+                "TRUSTED_CUSTOM_HOSTS) to allow private/VPC endpoints"
+            ),
+        )
+    if trusted:
+        return CheckResult(
+            name="frontier_trusted_custom_hosts",
+            ok=True,
+            optional=True,
+            detail=(
+                "frontier.trusted_custom_hosts allowlist active for: "
+                + ", ".join(trusted)
+            ),
+        )
+    return None
 
 
 def _flex_pin_models(models: list[str], settings: Settings) -> list[str]:

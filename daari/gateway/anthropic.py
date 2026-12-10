@@ -61,6 +61,7 @@ from daari.router.anthropic_messages import (
 from daari.router.capabilities import UnsupportedCapability
 from daari.router.local_pool import BackendUnavailable, CloudEgressBlocked
 from daari.router.router import AppContext
+from daari.security.egress_url import EgressUrlBlocked
 
 
 def fast_rate_headers_for_client(ctx: Any, *, tier: str | None) -> dict[str, str]:
@@ -327,6 +328,8 @@ class AnthropicRequest(BaseModel):
     deferred_tools: dict[str, Any] | None = None
     # Responses-only chain id. Declared so unknown-field ignore cannot drop it (#2420).
     previous_response_id: str | None = None
+    # Codex compaction_trigger on Messages bridge (#2514).
+    compaction_trigger: Any | None = None
 
     @field_validator("thread", mode="before")
     @classmethod
@@ -913,6 +916,8 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 from daari.gateway.model_access import cloud_egress_blocked_response
 
                 return cloud_egress_blocked_response(exc)
+            except EgressUrlBlocked as exc:
+                raise HTTPException(status_code=403, detail=safe_detail(exc)) from exc
             except BackendUnavailable as exc:
                 ctx.metrics.record_error(status=503)
                 return JSONResponse(
