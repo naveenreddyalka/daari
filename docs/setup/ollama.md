@@ -3,6 +3,8 @@
 daari ships opt-in `daari setup models` recipes that write tier tags without
 pulling weights. Pull later with `ollama pull <tag>`.
 
+**Recommended Ollama floor:** **[0.40.19](https://github.com/ollama/ollama/releases/tag/v0.40.19)** (GA, 2026-11-26) — faster Inkling 2 short histories, draft proposals, and conversation snapshots, compact MLX Engram history buffers, and a `llama-server` bump. The Metal short-history path on Apple Silicon is the beneficiary; other backends are unchanged for that optimization per upstream.
+
 ## Ripple Preview (L5 agentic coding)
 
 Ollama ≥ 0.40.16 ships [Ripple Preview](https://ollama.com/library/ripple-preview)
