@@ -2,6 +2,8 @@
 
 **Outcome:** Local L3–L5 inference via Ollama.
 
+**Recommended Ollama floor:** **[0.40.19](https://github.com/ollama/ollama/releases/tag/v0.40.19)** (GA, 2026-11-26). 0.40.19 accelerates Inkling 2 short histories, draft proposals, and conversation snapshots, compacts MLX Engram history buffers, and bumps `llama-server`. Tip: the short-history optimization benefits the **Metal** path on Apple Silicon; other backends (CUDA, ROCm, CPU) are unchanged for that optimization per upstream.
+
 daari matches Ollama ≥0.40.14 sampler-default semantics on OpenAI-compatible
 ingress: when a client omits `temperature` (and other sampling knobs), daari
 forwards them as absent so Ollama uses the model's packaged Modelfile defaults

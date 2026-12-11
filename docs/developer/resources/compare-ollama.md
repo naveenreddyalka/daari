@@ -21,3 +21,8 @@ daari serve
 ```
 
 Second identical `curl` should show `"tier": "L0"`. Docs: [quickstart](../get-started/quickstart.md).
+
+## Recommended Ollama floor: 0.40.19 GA
+
+Pin local L3–L5 hosts to **[Ollama 0.40.19](https://github.com/ollama/ollama/releases/tag/v0.40.19)** (GA, 2026-11-26) or newer. Upstream 0.40.19 speeds up Inkling 2 short histories, draft proposals, and conversation snapshots, compacts MLX Engram history buffers to trim memory pressure, and ships a `llama-server` bump. Note: the short-history speedup applies to the **Metal** path on Apple Silicon — other backends (CUDA, ROCm, CPU) are unchanged for that optimization per upstream.
+

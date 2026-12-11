@@ -10627,6 +10627,16 @@ Hardened `daari/gateway/anthropic.py` so non-string `tool_use_id` / `tool_use.id
 Covered by `tests/unit/test_anthropic_tool_call_id_validation.py` and
 `tests/unit/test_compare_litellm_1104.py`.
 
+### Docs: Ollama 0.40.19 GA floor — Inkling-2 short-history and MLX Engram notes ([#2533](https://github.com/naveenreddyalka/daari/issues/2533))
+
+<!-- tracking:#2533 -->
+**Status:** Done (2026-12-11). Pinned the recommended Ollama floor to **0.40.19** GA
+(2026-11-26) in `docs/developer/resources/compare-ollama.md`,
+`docs/developer/resources/compare.md`, `docs/developer/guides/backends/ollama.md`, and
+`docs/setup/ollama.md` with notes on Inkling 2 short histories / draft proposals /
+conversation snapshots, compact MLX Engram history buffers, `llama-server` bump, and the
+Metal-only short-history caveat. Covered by `tests/unit/test_ollama_04019_floor_docs.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
