@@ -395,6 +395,12 @@ class Team:
 
         return required_headers_from_meta(self.metadata)
 
+    @property
+    def allow_safety_retention_openai(self) -> bool | None:
+        """Per-team OpenAI Safety Retention dial under ZDR (#2540)."""
+        val = self.metadata.get("allow_safety_retention_openai")
+        return val if isinstance(val, bool) else None
+
 
 @dataclass(frozen=True)
 class VirtualKey:
@@ -473,6 +479,12 @@ class VirtualKey:
 
         return required_headers_from_meta(self.metadata)
 
+    @property
+    def allow_safety_retention_openai(self) -> bool | None:
+        """Per-key OpenAI Safety Retention dial under ZDR (#2540)."""
+        val = self.metadata.get("allow_safety_retention_openai")
+        return val if isinstance(val, bool) else None
+
     def is_expired(self, now: datetime | None = None) -> bool:
         return _is_past(self.expires_at, now)
 
@@ -488,6 +500,17 @@ class VirtualKey:
 def zero_retention_enforced(key: Any, team: Any) -> bool:
     """Either side true enforces; a key cannot loosen a team dial (#2347)."""
     return bool(getattr(key, "zero_retention", False) or getattr(team, "zero_retention", False))
+
+
+def allow_safety_retention_openai_for(key: Any, team: Any) -> bool | None:
+    """Either side false denies; neither can weaken a stricter false (#2540)."""
+    k_val = getattr(key, "allow_safety_retention_openai", None)
+    t_val = getattr(team, "allow_safety_retention_openai", None)
+    if k_val is False or t_val is False:
+        return False
+    if k_val is True or t_val is True:
+        return True
+    return None
 
 
 def admission_priority_for(key: VirtualKey | None = None, team: Team | None = None) -> str:
