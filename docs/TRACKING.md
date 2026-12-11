@@ -10602,6 +10602,19 @@ cap wins and exhausted app groups return HTTP 402 with `scope="app_group"` and
 Covered by `tests/unit/test_app_groups.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Auth: filter GET /v1/daari/keys by creator_user_id ([#2531](https://github.com/naveenreddyalka/daari/issues/2531))
+
+<!-- tracking:#2531 -->
+**Status:** Done (2026-12-11). Virtual keys now persist `creator_user_id` in metadata on
+SSO mint/refresh (`daari/enterprise/sso_keys.py`), CLI `keys create --creator-user-id`,
+and `VirtualKeyStore.create()` / `PostgresVirtualKeyStore.create()`. `GET /v1/daari/keys`
+supports `?creator_user_id=...` filtering and includes `creator_user_id` on redacted key
+rows only when the caller has creator-view permission (master key / unscoped org admin,
+or explicit `can_view_creators=true`); callers without creator-view permission receive
+HTTP 403 when filtering by `creator_user_id` and see `creator_user_id` omitted from list
+and patch responses. Covered by `tests/unit/test_keys_creator_filter.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ### Docs: promote LiteLLM LTS floor to 1.108.20 and validate Anthropic tool_use_id ([#2532](https://github.com/naveenreddyalka/daari/issues/2532))
 
 <!-- tracking:#2532 -->
