@@ -237,6 +237,7 @@ def sync_sso_virtual_key(
             budget_windows=_windows(policy) or None,
             metadata=meta,
             expires_at=policy.key_ttl,
+            creator_user_id=subject,
         )
         _sync_sso_team_membership(store, subject=subject, policy=policy)
         audit.record(
@@ -258,6 +259,9 @@ def sync_sso_virtual_key(
             "boundary_profile": policy.boundary_profile,
         }
 
+    creator = existing.creator_user_id or (subject or "").strip() or None
+    if creator:
+        meta["creator_user_id"] = creator
     store.update_limits(
         existing.key_id,
         daily_budget_usd=policy.daily_budget_usd,

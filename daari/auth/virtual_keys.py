@@ -56,14 +56,25 @@ def normalize_cache_scope(value: str | None) -> str:
     return text
 
 
+def _creator_user_id_from_meta(meta: dict[str, Any] | None) -> str | None:
+    if not isinstance(meta, dict):
+        return None
+    raw = meta.get("creator_user_id")
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    return text or None
+
+
 def filter_virtual_keys(
     keys: list[VirtualKey] | tuple[VirtualKey, ...],
     *,
     status: str | None = None,
     idle_days: int | None = None,
+    creator_user_id: str | None = None,
     now: datetime | None = None,
 ) -> list[VirtualKey]:
-    """Filter by ``status`` and/or idle age (#1545).
+    """Filter by ``status``, idle age (#1545), and/or ``creator_user_id`` (#2531).
 
     ``idle_days=N`` keeps keys whose ``last_used_at`` is older than N days, or
     never used (``None``).
@@ -74,9 +85,12 @@ def filter_virtual_keys(
     wanted = (status or "").strip().lower() or None
     if wanted is not None and wanted not in {"active", "expired", "revoked"}:
         raise ValueError(f"status must be active, expired, or revoked (got {status!r})")
+    wanted_creator = (creator_user_id or "").strip() or None
     out: list[VirtualKey] = []
     for key in keys:
         if wanted is not None and key.status(current) != wanted:
+            continue
+        if wanted_creator is not None and (key.creator_user_id or "") != wanted_creator:
             continue
         if idle_days is not None:
             days = int(idle_days)
@@ -437,6 +451,8 @@ class VirtualKey:
     frontier_pool: str | None = None
     # OpenRouter-shaped exclusive BYOK dial (#2510). Mirrored in metadata.
     frontier_is_exclusive: bool = False
+    # Subject / user ID that minted this key (#2531). Mirrored in metadata.
+    creator_user_id: str | None = None
 
     @property
     def signal_overrides(self) -> tuple[Any, ...]:
@@ -1219,6 +1235,7 @@ class VirtualKeyStore:
         frontier_pool: str | None = None,
         frontier_is_exclusive: bool = False,
         required_headers: list[str] | tuple[str, ...] | None = None,
+        creator_user_id: str | None = None,
     ) -> CreatedKey:
         if not self.enabled:
             raise RuntimeError("virtual key store is disabled")
@@ -1251,6 +1268,15 @@ class VirtualKeyStore:
             + list(windows_from_flat(daily_usd=daily_budget_usd, monthly_usd=monthly_budget_usd))
         )
         meta = dict(metadata or {})
+        creator = (
+            str(creator_user_id).strip() or None
+            if creator_user_id is not None
+            else _creator_user_id_from_meta(meta)
+        )
+        if creator:
+            meta["creator_user_id"] = creator
+        else:
+            meta.pop("creator_user_id", None)
         key_mif = max(0, int(max_in_flight))
         if key_mif > 0:
             meta["max_in_flight"] = key_mif
@@ -1365,6 +1391,7 @@ class VirtualKeyStore:
                 frontier_api_key=bound_key,
                 frontier_pool=bound_pool,
                 frontier_is_exclusive=bound_exclusive,
+                creator_user_id=creator,
             ),
             plaintext=plaintext,
         )
@@ -1924,6 +1951,7 @@ class VirtualKeyStore:
             windows = windows_from_flat(
                 daily_usd=float(daily or 0), monthly_usd=float(monthly or 0)
             )
+        rotated_meta = _parse_metadata(metadata_json)
         return CreatedKey(
             key=VirtualKey(
                 key_id=key_id,
@@ -1940,12 +1968,13 @@ class VirtualKeyStore:
                 team_id=team_id,
                 team_name=team_name,
                 budget_windows=windows,
-                metadata=_parse_metadata(metadata_json),
+                metadata=rotated_meta,
                 expires_at=expires_at,
                 previous_expires_at=grace_until,
                 user_daily_usd_cap=float(user_daily_usd_cap or 0),
                 user_rpd=user_rpd,
                 user_tpd=user_tpd,
+                creator_user_id=_creator_user_id_from_meta(rotated_meta),
             ),
             plaintext=plaintext,
         )
@@ -2033,6 +2062,7 @@ class VirtualKeyStore:
             frontier_api_key=bound_key,
             frontier_pool=bound_pool,
             frontier_is_exclusive=exclusive_from_meta(meta_dict),
+            creator_user_id=_creator_user_id_from_meta(meta_dict),
         )
 
     def list(self) -> list[VirtualKey]:

@@ -780,6 +780,7 @@ class PostgresVirtualKeyStore:
         allowed_ips: list[str] | tuple[str, ...] | None = None,
         frontier_api_key: str | None = None,
         frontier_pool: str | None = None,
+        creator_user_id: str | None = None,
     ) -> CreatedKey:
         if self._inner is not None:
             return self._inner.create(
@@ -813,6 +814,7 @@ class PostgresVirtualKeyStore:
                 allowed_ips=allowed_ips,
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
+                creator_user_id=creator_user_id,
             )
         if not self.enabled:
             raise RuntimeError("virtual key store is disabled")
@@ -837,6 +839,17 @@ class PostgresVirtualKeyStore:
             + list(windows_from_flat(daily_usd=daily_budget_usd, monthly_usd=monthly_budget_usd))
         )
         meta = dict(metadata or {})
+        from daari.auth.virtual_keys import _creator_user_id_from_meta
+
+        creator = (
+            str(creator_user_id).strip() or None
+            if creator_user_id is not None
+            else _creator_user_id_from_meta(meta)
+        )
+        if creator:
+            meta["creator_user_id"] = creator
+        else:
+            meta.pop("creator_user_id", None)
         key_mif = max(0, int(max_in_flight))
         if key_mif > 0:
             meta["max_in_flight"] = key_mif
@@ -931,6 +944,7 @@ class PostgresVirtualKeyStore:
                 allowed_service_tiers=tiers,
                 degrade_disallowed_service_tier=bool(degrade_disallowed_service_tier),
                 allowed_ips=ips,
+                creator_user_id=creator,
             ),
             plaintext=plaintext,
         )

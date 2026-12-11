@@ -958,6 +958,52 @@ def _admin_team_scope(request: Request, role: str, team_id: str | None) -> str |
         raise HTTPException(status_code=403, detail="team scope denied") from exc
 
 
+def _parse_bool_claim(value: Any) -> bool | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in {"1", "true", "yes"}:
+            return True
+        if text in {"0", "false", "no"}:
+            return False
+    return bool(value)
+
+
+def _caller_can_view_creators(request: Request, role: str) -> bool:
+    """Whether the caller may view/filter key creator attribution (#2531).
+
+    Org-wide admins (master key or unscoped SSO admin) may view creators by
+    default unless explicitly denied via ``can_view_creators=False``. Workspace-
+    scoped operators (pinned to a ``team_id``) and non-admin roles require an
+    explicit ``can_view_creators=True`` grant.
+    """
+    from daari.enterprise.rbac import role_at_least
+
+    sso = getattr(request.state, "sso_claims", None)
+    if isinstance(sso, dict):
+        for key in ("can_view_creators", "daari_can_view_creators"):
+            if key in sso and sso[key] is not None:
+                parsed = _parse_bool_claim(sso[key])
+                if parsed is not None:
+                    return parsed
+        return role_at_least(role, "admin") and _caller_team_id(request) is None
+
+    auth_claims = getattr(request.state, "auth", None)
+    vk = getattr(auth_claims, "virtual_key", None) if auth_claims is not None else None
+    if vk is not None:
+        meta = getattr(vk, "metadata", None) or {}
+        if "can_view_creators" in meta and meta["can_view_creators"] is not None:
+            parsed = _parse_bool_claim(meta["can_view_creators"])
+            if parsed is not None:
+                return parsed
+        return role_at_least(role, "admin") and _caller_team_id(request) is None
+
+    return role_at_least(role, "admin")
+
+
 def _inventory_team_scope(request: Request, role: str, team_id: str | None) -> str | None:
     """Team filter for keys, teams, and audit (#1711).
 
@@ -3694,11 +3740,18 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             status: str | None = None,
             idle_days: int | None = None,
             team_id: str | None = None,
+            creator_user_id: str | None = None,
         ) -> dict[str, Any]:
-            """Redacted virtual-key inventory for the local admin plane (#1477/#1499/#1545)."""
+            """Redacted virtual-key inventory for the local admin plane (#1477/#1499/#1545/#2531)."""
             ctx: AppContext = request.app.state.ctx
             role = _require_admin_role(request, ctx)
             scope = _inventory_team_scope(request, role, team_id)
+            can_view_creators = _caller_can_view_creators(request, role)
+            wanted_creator = (creator_user_id or "").strip() or None
+            if wanted_creator is not None and not can_view_creators:
+                raise HTTPException(
+                    status_code=403, detail="creator view permission required"
+                )
             from daari.enterprise.postgres_audit import audit_log_from_settings
             from daari.gateway.admin_read import keys_inventory
 
@@ -3719,20 +3772,25 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     status=status,
                     idle_days=idle_days,
                     team_id=scope,
+                    creator_user_id=wanted_creator,
+                    include_creator=can_view_creators,
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+            audit_detail: dict[str, Any] = {
+                "limit": result.get("limit"),
+                "offset": result.get("offset"),
+                "total": result.get("total"),
+                "returned": len(result.get("keys") or []),
+                "team_id": scope,
+            }
+            if wanted_creator is not None:
+                audit_detail["creator_user_id"] = wanted_creator
             audit_log_from_settings(ctx.settings).record(
                 actor=request.headers.get("x-daari-actor", "api"),
                 role=role,
                 action="admin.keys.list",
-                detail={
-                    "limit": result.get("limit"),
-                    "offset": result.get("offset"),
-                    "total": result.get("total"),
-                    "returned": len(result.get("keys") or []),
-                    "team_id": scope,
-                },
+                detail=audit_detail,
             )
             return result
 
@@ -3893,7 +3951,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             key = next((item for item in (store.list() or []) if item.key_id == key_id), None)
             if key is None:
                 raise HTTPException(status_code=404, detail=f"key {key_id} not found")
-            row = redact_key(key)
+            row = redact_key(key, include_creator=_caller_can_view_creators(request, role))
             audit = audit_log_from_settings(ctx.settings)
             actor = request.headers.get("x-daari-actor", "api")
             if "admin.keys.patch_ips" in actions:

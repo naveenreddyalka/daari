@@ -6406,3 +6406,93 @@ async def test_gateway_app_group_shared_budget_402_and_attribution(
         )
         assert deleted.status_code == 200, deleted.text
 
+
+@pytest.mark.asyncio
+async def test_gateway_sso_mint_and_keys_creator_user_id_filter(settings, tmp_path):
+    """End-to-end SSO login mint persists creator_user_id and GET /v1/daari/keys filters it (#2531)."""
+    from daari.auth.virtual_keys import VirtualKeyStore
+    from daari.enterprise.config import SsoKeyPolicy
+    from daari.enterprise.sso import mint_dev_token
+
+    settings.server.api_key = "master-sekret"
+    settings.server.virtual_keys.enabled = True
+    settings.server.virtual_keys.path = str(tmp_path / "vk.sqlite3")
+    settings.enterprise.audit_path = str(tmp_path / "audit.sqlite3")
+    settings.enterprise.sso.enabled = True
+    settings.enterprise.sso.secret = "sso-hs-secret"
+    settings.enterprise.sso.issuer = "daari-dev"
+    settings.enterprise.sso.mint_virtual_key_on_login = True
+    settings.enterprise.sso.key_mappings = {"eng": SsoKeyPolicy(daily_budget_usd=5.0)}
+
+    store = VirtualKeyStore(settings.virtual_keys_path)
+    app = create_app(settings)
+    app.state.ctx = AppContext.from_settings(settings)
+    app.state.virtual_key_store = store
+    app.state.ctx.virtual_key_store = store
+
+    alice_token = mint_dev_token(
+        subject="alice-sub",
+        role="user",
+        secret="sso-hs-secret",
+        issuer="daari-dev",
+        extra={"groups": ["eng"]},
+    )
+    bob_token = mint_dev_token(
+        subject="bob-sub",
+        role="user",
+        secret="sso-hs-secret",
+        issuer="daari-dev",
+        extra={"groups": ["eng"]},
+    )
+    limited_admin = mint_dev_token(
+        subject="ops-no-creators",
+        role="admin",
+        secret="sso-hs-secret",
+        issuer="daari-dev",
+        extra={"can_view_creators": False},
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        r_alice = await client.post(
+            "/v1/daari/sso/session",
+            headers={"Authorization": f"Bearer {alice_token}"},
+        )
+        assert r_alice.status_code == 200, r_alice.text
+        alice_key_id = r_alice.json()["virtual_key_id"]
+
+        r_bob = await client.post(
+            "/v1/daari/sso/session",
+            headers={"Authorization": f"Bearer {bob_token}"},
+        )
+        assert r_bob.status_code == 200, r_bob.text
+
+        # Master key filters to alice-sub and sees creator_user_id.
+        filtered = await client.get(
+            "/v1/daari/keys",
+            params={"creator_user_id": "alice-sub"},
+            headers={"Authorization": "Bearer master-sekret"},
+        )
+        assert filtered.status_code == 200, filtered.text
+        body = filtered.json()
+        assert body["total"] == 1
+        assert body["keys"][0]["key_id"] == alice_key_id
+        assert body["keys"][0]["creator_user_id"] == "alice-sub"
+
+        # Caller without creator-view permission gets 403 on filter and omits field on list.
+        denied = await client.get(
+            "/v1/daari/keys",
+            params={"creator_user_id": "alice-sub"},
+            headers={"Authorization": f"Bearer {limited_admin}"},
+        )
+        assert denied.status_code == 403
+
+        listing = await client.get(
+            "/v1/daari/keys",
+            headers={"Authorization": f"Bearer {limited_admin}"},
+        )
+        assert listing.status_code == 200
+        assert listing.json()["total"] == 2
+        assert all("creator_user_id" not in row for row in listing.json()["keys"])
+
+

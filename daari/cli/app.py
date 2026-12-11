@@ -287,6 +287,11 @@ def keys_create(
         "--guardrail-profile",
         help="Named guardrails.profiles entry for this key (overrides the team's) (#1548).",
     ),
+    creator_user_id: str | None = typer.Option(
+        None,
+        "--creator-user-id",
+        help="Creator subject/user ID recorded on the key for audit (#2531). Defaults to $USER.",
+    ),
 ) -> None:
     """Create a virtual API key (issue #111). Plaintext shown once."""
     from daari.auth.budgets import coalesce_windows, parse_window_flag, parse_window_requests_flag
@@ -387,6 +392,7 @@ def keys_create(
             priority=prio,
             max_in_flight=max_in_flight,
             allowed_ips=allowed_ip or None,
+            creator_user_id=(creator_user_id or "").strip() or os.environ.get("USER") or "cli",
         )
     except ValueError as exc:
         typer.echo(str(exc), err=True)
@@ -411,7 +417,6 @@ def keys_create(
     typer.echo("")
     typer.echo("Store this token now — it will not be shown again:")
     typer.echo(created.plaintext)
-    import os
 
     _audit_log_from_settings().record(
         actor=os.environ.get("USER") or "cli",
