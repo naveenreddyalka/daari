@@ -142,9 +142,14 @@ def _redact_service_tiers(tiers: Any) -> list[str] | None:
     return list(tiers)
 
 
-def redact_key(key: Any, *, spend: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def redact_key(
+    key: Any,
+    *,
+    spend: list[dict[str, Any]] | None = None,
+    include_creator: bool = True,
+) -> dict[str, Any]:
     """Public key inventory row — never secrets or hashes."""
-    return {
+    row: dict[str, Any] = {
         "key_id": key.key_id,
         "name": key.name,
         "prefix": key.prefix,
@@ -186,6 +191,9 @@ def redact_key(key: Any, *, spend: list[dict[str, Any]] | None = None) -> dict[s
         ],
         "spend": list(spend or []),
     }
+    if include_creator:
+        row["creator_user_id"] = getattr(key, "creator_user_id", None)
+    return row
 
 
 def _redact_frontier_binding(raw: Any) -> str | None:
@@ -245,6 +253,8 @@ def keys_inventory(
     status: str | None = None,
     idle_days: int | None = None,
     team_id: str | None = None,
+    creator_user_id: str | None = None,
+    include_creator: bool = True,
 ) -> dict[str, Any]:
     lim, off = _clamp_page(limit=limit, offset=offset)
     empty = {"keys": [], **_page_meta(0, limit=lim, offset=off, returned=0)}
@@ -254,10 +264,15 @@ def keys_inventory(
         keys = list(store.list() or [])
     except Exception:
         return empty
-    if status is not None or idle_days is not None:
+    if status is not None or idle_days is not None or creator_user_id is not None:
         from daari.auth.virtual_keys import filter_virtual_keys
 
-        keys = filter_virtual_keys(keys, status=status, idle_days=idle_days)
+        keys = filter_virtual_keys(
+            keys,
+            status=status,
+            idle_days=idle_days,
+            creator_user_id=creator_user_id,
+        )
     wanted = (team_id or "").strip()
     if wanted:
         keys = [key for key in keys if str(getattr(key, "team_id", None) or "") == wanted]
@@ -279,7 +294,7 @@ def keys_inventory(
             pricing=pricing,
             fallback_per_1k=fallback_per_1k,
         )
-        rows.append(redact_key(key, spend=spend))
+        rows.append(redact_key(key, spend=spend, include_creator=include_creator))
     return {"keys": rows, **_page_meta(total, limit=lim, offset=off, returned=len(rows))}
 
 
