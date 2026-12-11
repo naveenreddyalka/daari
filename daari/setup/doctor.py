@@ -195,6 +195,9 @@ def run_doctor(
     provider_floor_tip = _check_provider_floor(cfg)
     if provider_floor_tip is not None:
         results.append(provider_floor_tip)
+    zdr_sr_tip = _check_zdr_safety_retention_openai(cfg)
+    if zdr_sr_tip is not None:
+        results.append(zdr_sr_tip)
     frontier_egress_tip = _check_frontier_egress_hosts(cfg)
     if frontier_egress_tip is not None:
         results.append(frontier_egress_tip)
@@ -3200,6 +3203,44 @@ def _check_provider_floor(settings: Settings) -> CheckResult | None:
             f"OpenRouter slot(s) have no provider_floor ({named}) — marketplace "
             "default data policy applies; set frontier.providers[].provider_floor "
             "(zdr / data_collection / only / ignore) to enforce an operator floor"
+        ),
+    )
+
+
+def _check_zdr_safety_retention_openai(settings: Settings) -> CheckResult | None:
+    """Tip when a slot enforces provider_floor.zdr and allow_safety_retention_openai is unset (#2540)."""
+    from daari.gateway.provider_prefs import configured_frontier_slots
+
+    frontier = getattr(settings, "frontier", None)
+    global_dial = (
+        getattr(frontier, "allow_safety_retention_openai", None)
+        if frontier is not None
+        else None
+    )
+    if global_dial is not None:
+        return None
+    unset_slots: list[str] = []
+    for slot in configured_frontier_slots(settings):
+        floor = getattr(slot, "provider_floor", None)
+        if floor is None or getattr(floor, "zdr", None) is not True:
+            continue
+        if getattr(floor, "allow_safety_retention_openai", None) is not None:
+            continue
+        sid = (getattr(slot, "id", "") or "").strip() or "frontier"
+        unset_slots.append(sid)
+    if not unset_slots:
+        return None
+    named = ", ".join(unset_slots)
+    return CheckResult(
+        name="zdr_safety_retention_openai",
+        ok=False,
+        optional=True,
+        detail=(
+            f"L6 slot(s) enforce provider_floor.zdr with allow_safety_retention_openai "
+            f"unset ({named}) — OpenAI Safety Retention endpoints remain eligible by "
+            "default; set frontier.allow_safety_retention_openai or "
+            "provider_floor.allow_safety_retention_openai (false for full-ZDR only, "
+            "true to acknowledge)"
         ),
     )
 

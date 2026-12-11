@@ -10637,6 +10637,21 @@ Covered by `tests/unit/test_anthropic_tool_call_id_validation.py` and
 conversation snapshots, compact MLX Engram history buffers, `llama-server` bump, and the
 Metal-only short-history caveat. Covered by `tests/unit/test_ollama_04019_floor_docs.py`.
 
+### Routing: `allow_safety_retention_openai` dial for ZDR marketplace / `openai/*` legs ([#2540](https://github.com/naveenreddyalka/daari/issues/2540))
+
+<!-- tracking:#2540 -->
+**Status:** Done (2026-12-11). Added `allow_safety_retention_openai` across
+`ProviderPreferences`, `ProviderFloorConfig`, `frontier`, `guardrails` / profiles, and
+per-key/team metadata plus `safety_retention` slot tagging on `FrontierProviderConfig` /
+`ProviderSlot` / `openrouter_slot`. Under ZDR for `openai/*` or OpenAI-hosted targets,
+`false` excludes Safety Retention endpoints and fails closed with HTTP 400
+(`ZdrSafetyRetentionUnavailable`) while forwarding
+`provider.allow_safety_retention_openai: false` on OpenRouter legs; `true` or unset keeps
+prior ZDR slot selection. Operator floors may tighten but never weaken stricter client/key
+preferences; `daari doctor` tips when `provider_floor.zdr` is enabled with the dial unset.
+Covered by `tests/unit/test_allow_safety_retention_openai.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

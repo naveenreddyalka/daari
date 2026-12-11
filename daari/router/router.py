@@ -1232,6 +1232,8 @@ class Router:
         if guardrails is not None and getattr(guardrails, "enabled", False):
             if getattr(guardrails, "allow_provisional_providers", True) is False:
                 request.meta.allow_provisional_providers = False
+            if getattr(guardrails, "allow_safety_retention_openai", None) is False:
+                request.meta.allow_safety_retention_openai = False
             input_text = "\n".join(m.content or "" for m in request.messages if m.role != "system")
             check_input = getattr(guardrails, "check_input_async", None)
             if check_input is not None:

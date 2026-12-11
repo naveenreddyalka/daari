@@ -114,6 +114,8 @@ class RequestMeta(BaseModel):
     guardrail_profile: str | None = None
     # Operator / guardrail-profile floor for OpenRouter provisional providers (#2513).
     allow_provisional_providers: bool | None = None
+    # Key/team/guardrail floor for OpenAI Safety Retention under ZDR (#2540).
+    allow_safety_retention_openai: bool | None = None
     # L6 residency pin from virtual key / team (#466).
     region_pin: str | None = None
     # Expanded model allowlist (#708). None = that side does not restrict.

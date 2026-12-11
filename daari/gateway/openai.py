@@ -45,9 +45,11 @@ from daari.gateway.provider_prefs import (
     ProvisionalProvidersUnavailable,
     RegionUnavailable,
     ZdrRetentionConflict,
+    ZdrSafetyRetentionUnavailable,
     ZdrUnavailable,
     note_zdr_retention_conflict,
     require_zdr_retention_ok,
+    require_zdr_safety_retention_ok,
 )
 from daari.gateway.sampling import SamplingParams
 from daari.gateway.cost_headers import (
@@ -1456,13 +1458,29 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             internal = await inject_inline_audio_transcripts(internal, ctx.settings)
             if internal.provider and internal.provider.zdr and ctx.settings.frontier.enabled:
                 try:
-                    require_zdr_slot(internal.provider, configured_frontier_slots(ctx.settings))
+                    slots = configured_frontier_slots(ctx.settings)
+                    require_zdr_slot(internal.provider, slots)
                     require_zdr_retention_ok(
                         internal.provider,
                         internal.model,
                         authorized=ctx.settings.models.retention_authorized,
                     )
-                except (ZdrUnavailable, ZdrRetentionConflict) as exc:
+                    require_zdr_safety_retention_ok(
+                        internal.provider,
+                        slots,
+                        model=internal.model,
+                        pool_allow_safety_retention_openai=getattr(
+                            ctx.settings.frontier, "allow_safety_retention_openai", None
+                        ),
+                        meta_allow_safety_retention_openai=getattr(
+                            internal.meta, "allow_safety_retention_openai", None
+                        ),
+                    )
+                except (
+                    ZdrUnavailable,
+                    ZdrRetentionConflict,
+                    ZdrSafetyRetentionUnavailable,
+                ) as exc:
                     note_zdr_retention_conflict(ctx.metrics, exc)
                     raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc
 
@@ -1568,7 +1586,12 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         }
                     },
                 )
-            except (ZdrUnavailable, ZdrRetentionConflict, ProvisionalProvidersUnavailable) as exc:
+            except (
+                ZdrUnavailable,
+                ZdrRetentionConflict,
+                ZdrSafetyRetentionUnavailable,
+                ProvisionalProvidersUnavailable,
+            ) as exc:
                 if idem_slot is not None:
                     idem_slot.abandon()
                 note_zdr_retention_conflict(ctx.metrics, exc)
