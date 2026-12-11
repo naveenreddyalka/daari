@@ -11,34 +11,38 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-11)
+## Where daari stands (verified in-tree, 2026-12-11 pm)
 
-**Loop velocity.** Three merges since the 12-10 pm scan: `creator_user_id`
-filter on `GET /v1/daari/keys` (515), LiteLLM LTS 1.108.20 compare floor
-(516), and Ollama 0.40.19 GA setup floor (517) — the **513–517 band is
-now fully drained**. Eligible `auto-dev` backlog is **76** (≥20 cap) —
-this run files **zero** new issues so the drain can continue.
+**Loop velocity.** Second same-day run; delta-only (07:04→17:00 UTC).
+Zero merges and zero open PRs since the morning scan drained the
+513–517 band. Eligible `auto-dev` backlog is **76** (≥20 cap) — this
+run files **zero** new issues so the drain can continue.
 
-**Outward (delta since 2026-12-10 pm).** LiteLLM cut **1.113.2** GA
-(Fireworks router spend logs served-model/cost fix), LTS **1.108.30**
-(`gpt-transcribe` without `response_format`, Discovery Engine rank +
-Lyria pass-through spend, streamed TPM rate-limit accounting,
-`meteorjson` replacing `orjson` in `[proxy]`), and **1.114.0-rc.2**
-(hold until GA); watch 533 retargeted to LTS **1.108.30** / stable
-**1.113.2** / hold **1.114.0-rc.2**. All other gateways flat: Portkey
-**2.35.0**; Kong AI Gateway **2.3.3**; Ollama **0.40.21** GA +
-**0.40.22** pre-release hold; vLLM **0.35.0**; llama.cpp daily builds
-only. Anthropic Messages async tools stays watch 541.
+**Outward (delta since the 12-11 morning scan).** Portkey cut
+**2.36.0** (12-10): outbound SSRF checks now cover IP-literal targets,
+blocked non-HTTP ports (9000/9200/5432/6379) need exact `host:port`
+allowlist entries, MCP OAuth URLs on other origins must be https +
+checked; Gemini on the Messages API (thought signatures in thinking
+blocks, `count_tokens`, stop-reason mapping); guardrail `failOnError`
+honesty; Inworld/AssemblyAI providers → watch 537 retargeted. Ollama
+**0.40.22 promoted to GA** (MLX conversation paging, DeepSeek V4.1
+Flash, MLX stop sequences) → watch 539 retargeted, hold cleared.
+Anthropic appended a **12-10** note: Admin API project tags beta
+(console) and `anthropic.messages.create` spans emitted per Message
+Batch item with a `traceparent` sampled-off opt-out (telemetry plane).
+Flat: LiteLLM (1.113.2 / LTS 1.108.30 / 1.114.0-rc.2 hold;
+1.115.0-dev.1 ignore); Kong **2.3.3**; OpenRouter; OpenAI; vLLM
+**0.35.0**; llama.cpp daily builds; MCP blog.
 
 **Inward theme: drain + compare freshness.** FinOps/BYOK/retention bands
 still open under the cap; next compare bumps retarget to LTS
-**1.108.30** / stable **1.113.2** (533), plus Ollama 0.40.21 GA docs
-(539) and vLLM **0.35.0** (540) behind backlog. Portkey 2.35 MCP
-auth-URL / Decisions Gemini and OR TEE / STT-rerank discovery /
-batch-image `id` stay Watch. Pre-auth spend silence and Carbon cliff
-pins remain open from the 12-01 filing band. BYOK triad now
-`is_exclusive` **Shipped** with `is_byok_only` / `is_required` still
-open; healthcare night fence and the 499 overnight fence still open.
+**1.108.30** / stable **1.113.2** (533), plus Ollama 0.40.22 GA docs
+(539) and vLLM **0.35.0** (540) behind backlog. Portkey 2.36 ports/OAuth
+parity and OR TEE / STT-rerank discovery / batch-image `id` stay Watch.
+Pre-auth spend silence and Carbon cliff pins remain open from the 12-01
+filing band. BYOK triad now `is_exclusive` **Shipped** with
+`is_byok_only` / `is_required` still open; healthcare night fence and
+the 499 overnight fence still open.
 
 ---
 
@@ -49,11 +53,11 @@ open; healthcare night fence and the 499 overnight fence still open.
 | 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | Watch (cap) |
 | 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Watch (cap) |
 | 533 | Compare LTS floor → 1.108.30; stable → 1.113.2; hold 1.114.0-rc.2 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
-| 539 | Docs/setup: Ollama floor → 0.40.21 GA; hold 0.40.22-rc0 | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
+| 539 | Docs/setup: Ollama floor → 0.40.22 GA (MLX conversation paging, DeepSeek V4.1 Flash) | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
 | 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | Watch (cap) |
 | 535 | Honor `provider.tee` on marketplace / OpenRouter legs | 3 | 2 | OpenRouter ProviderPreferences | Local TEE preference without cloud OR console | Watch (cap) |
 | 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) | 3 | 2 | OpenRouter 12-01 discovery | Local catalog honesty for ASR/rerank clients | Watch (cap) |
-| 537 | Portkey 2.35: Decisions Gemini + MCP auth-URL https/`TRUSTED_CUSTOM_HOSTS` honesty | 3 | 2 | Portkey 2.35.0 | Local MCP SSRF floor + Decisions door parity | Watch (cap) |
+| 537 | Portkey 2.36 egress parity: blocked non-HTTP ports + exact `host:port` allowlist entries + MCP OAuth-URL https floor; Decisions Gemini | 3 | 2 | Portkey 2.36.0 | daari already blocks IP-literal egress; allowlist is hostname-only today | Watch (cap) |
 | 538 | OR SCIM-group guardrail assignments + capacity policies | 2 | 3 | OpenRouter Guardrails 12-03 | Demand-triggered cloud IdP / capacity plane | Watch (cap) |
 | 528 | Skip usage/spend rows for pre-authentication refusals | 4 | 2 | LiteLLM 1.111.1 / 1.108.21 | On-box ledger matches invoice without \$0 auth noise | Filed [#2563](https://github.com/naveenreddyalka/daari/issues/2563) |
 | 529 | Preserve `BatchImageGeneration*` on batch create + `/results` | 3 | 2 | OpenRouter Batches 11-30 | Overnight image jobs without hosted batch plane | Filed [#2564](https://github.com/naveenreddyalka/daari/issues/2564) |
@@ -92,7 +96,9 @@ queues / gpt-live WebRTC / Redis-shared cooldowns / Meta Muse / Live Avatar /
 FOCUS 1.5 dashboards / Rust forwarding-policy; full OpenRouter alignment
 plugin; SCIM org-role mappings; OR capacity / SCIM-group guardrails; TEE
 catalog rates until `provider.tee` ships; `SpeechOutputModality.languages`
-until speech-model discovery; Ollama **0.40.22-rc1** until GA; vLLM
+until speech-model discovery; Portkey 2.36 Gemini-on-Messages thought
+signatures (daari's Messages ingress is model-agnostic — revisit if local
+Gemini tiers emit signatures) + Realtime forward-headers (row 8); vLLM
 `/v1/realtime` and `connex`/`sparse_disk` weight-transfer planes until
 gateway-shaped; OpenAI org Admin API + Health alerts + image-edit
 moderation / subagent token-usage SDK surface + Java SDK 5.0 — console/SDK
@@ -102,23 +108,27 @@ Centralized Management GA + Compliance Connectors API + MIP labels +
 Security posture GA + Managed Agents pause + workload authorization
 grants + IP-allowlist Admin API + custom-tool permission policies +
 Managed Agents async tools + telemetry-destination key limits
-(12-08/12-09) — org-resource/console/compliance plane; Astra/Sol
+(12-08/12-09) + project-tags Admin API + per-item Message Batch
+`anthropic.messages.create` spans w/ `traceparent` sampled-off opt-out
+(12-10) — org-resource/console/compliance/telemetry plane; Astra/Sol
 for Law + Rosalind (row 8); Kong
 Cedar / Token Vault / semantic-router / A2A / SCIM / Web IQ —
 demand-triggered.
 
-Verified this run: Anthropic Messages async tools (watch 541) is a real
-in-tree gap — `anthropic_message_to_internal` (gateway/anthropic.py)
-converts `tool_result` to role=tool dropping `status`, and the
-chat→Messages bridge (router/anthropic_messages.py) rebuilds
-`tool_result` without it; nothing declares a `wait` tool and models
-discovery has no `async_tools` capability. Verified fine — don't
-re-audit: the rest of the 12-09 Anthropic expansion is console plane;
-earlier 12-08/12-09 items (Admin API keys, Compliance API reads, MIP
-labels, Managed Agents ops) stay console/compliance plane — the
-workload-grant OAuth shape is Anthropic-hosted agent identity, not a
-gateway door; daari's own `secret://oauth` mint already carries
-`extra_token_params`.
+Verified this run: Portkey 2.36's headline SSRF change is parity daari
+already has — `validate_egress_url` (security/egress_url.py) runs the
+blocked-IP check on IP-literal hosts directly (no DNS bypass), and
+`is_trusted_custom_host` matches IP literals too. The real 537 surface:
+the allowlist is hostname-only (`parsed.hostname`, ports ignored), there
+is no blocked non-HTTP-port concept, and MCP OAuth/JWKS URLs accept
+`http` (ALLOWED_SCHEMES) — port-granular entries + an https floor for
+auth URLs are the parity gap. Prior: Anthropic Messages async tools
+(watch 541) verified in-tree — ingress and chat→Messages bridge both
+drop `tool_result.status`, no `wait` tool, no `async_tools` capability
+on models discovery; the rest of the 12-08/12-09 Anthropic expansion
+stays console/compliance plane (workload-grant OAuth is Anthropic-hosted
+agent identity, not a gateway door; daari's `secret://oauth` mint
+already carries `extra_token_params`).
 Prior: LiteLLM 1.113.0 GA scan —
 Scalar/ReDoc swap, Helm KEDA, Terraform MCP OAuth, and UI layout-frame
 moves are control-plane; gateway-shaped remainder folds into watch 533
@@ -165,7 +175,7 @@ profiles; nested multi-agent usage; global `server.header_policy`
    Shipped.
 2. **Compare freshness (when cap allows)** — LTS 1.108.30 (533) after
    1.108.21 (530); promote stable floor to 1.113.2; hold 1.114.0-rc.2;
-   Ollama 0.40.21 GA docs (539); vLLM 0.35.0 GA docs (540).
+   Ollama 0.40.22 GA docs (539); vLLM 0.35.0 GA docs (540).
 3. **Retention honesty** — Safety Retention openai (518) + google/other
    (524); data-policy floor (Shipped); zero_retention (Shipped); EFS /
    image ZDR; `provider.tee` (535) when TEE catalog matters.
@@ -181,6 +191,20 @@ profiles; nested multi-agent usage; global `server.header_policy`
 ---
 
 ## Changelog
+
+- **2026-12-11 pm (Portkey 2.36.0; Ollama 0.40.22 GA; Anthropic 12-10
+  batch spans; backlog cap)** — Second same-day run; delta-only
+  (07:04→17:00 UTC). Outward: Portkey **2.36.0** (IP-literal SSRF
+  checks, blocked non-HTTP ports + exact `host:port` allowlist, MCP
+  OAuth https floor, Gemini on Messages w/ thought signatures,
+  guardrail `failOnError` honesty) → watch 537 retargeted; verified
+  in-tree that daari already blocks IP-literal egress but the allowlist
+  is hostname-only with no https floor on MCP auth URLs. Ollama
+  **0.40.22 promoted to GA** → watch 539 retargeted, hold cleared.
+  Anthropic 12-10 append: project-tags Admin API + per-item Message
+  Batch spans w/ `traceparent` opt-out — console/telemetry watch. All
+  else flat. Inward: zero merges since the morning scan. Eligible
+  backlog 76 → filed **zero**.
 
 - **2026-12-11 (513–517 band fully drained; LiteLLM 1.113.2 / LTS
   1.108.30 / 1.114.0-rc.2 hold; backlog cap)** — Inward: `creator_user_id`
@@ -215,49 +239,20 @@ profiles; nested multi-agent usage; global `server.header_policy`
   Inward: no new feature merges since 12-09 pm (provisional PR still red
   + DIRTY on `pr_watch`). Eligible backlog 80 → filed **zero**.
 
-- **2026-12-09 pm (508 band drained to provisional; TRUSTED_CUSTOM_HOSTS
-  Shipped; Anthropic compliance-plane watches; backlog cap)** — Second
-  same-day run; delta-only (00:39→17:04 UTC). Outward: all gateways flat;
-  one new signal — Anthropic 12-08/12-09 release notes (Centralized
-  Management GA, Compliance Connectors API beta, MIP labels, Security
-  posture GA, Managed Agents pause, workload authorization grants beta)
-  → console/compliance watch, nothing gateway-shaped. Inward: per-key/
-  team `required_headers` (509), OAuth `extra_token_params` (510),
-  Codex `compaction_trigger` (512), and `TRUSTED_CUSTOM_HOSTS` (513) all
-  Shipped since the morning scan; 508 band open only on the provisional
-  dial whose in-flight PR is red + DIRTY (pr_watch stall path). Eligible
-  backlog 80 → filed **zero**.
-
-- **2026-12-09 (LiteLLM 1.113.0 GA / LTS 1.108.28; BYOK is_exclusive
-  Shipped; backlog cap)** — Outward: LiteLLM stable **1.113.0** GA + LTS
-  **1.108.28** (both 12-08 evening after prior scan); 1.114-dev ignore;
-  Portkey/Kong/OR/vLLM flat; Ollama hold advances to **0.40.22-rc1**.
-  Watch 533 retargeted to 1.108.28 / 1.113.0; 1.113 GA remainder
-  (ITPM/OTPM, LDAP, Lens tracing, Presidio tool-call PII,
-  per-tenant semantic-cache) stays Watch. Inward: BYOK
-  `frontier_is_exclusive` Shipped — 508 band open on headers / OAuth /
-  provisional / `compaction_trigger` only. Eligible backlog 85 → filed
-  **zero**.
-
-- **2026-12-08 pm (vLLM 0.35.0 GA Release; 505 band fully drained; stale
-  499 row corrected; backlog cap)** — Second same-day run; delta-only.
-  Outward: vLLM **0.35.0** GitHub Release published (`/health_generate`,
+- **2026-12-09 → 12-08 (cap-zero band; four runs)** — Outward across the
+  band: LiteLLM 1.112.3 → **1.113.0 GA** / LTS 1.108.27 → **1.108.28**;
+  vLLM **0.35.0** GitHub Release published (`/health_generate`,
   decisions/scoring Rust routes, Responses client tool search,
-  `diarized_json` ASR streaming, Py3.14 images, 24 security PRs) → new
-  watch 540; all other gateways flat; OpenAI 12-06 Java SDK 5.0 is SDK
-  packaging only. Inward: 505 evening fence Shipped — band fully drained;
-  499 compare confirmed shipped 11-27 (stale open marker removed, fence
-  only). Eligible backlog 86 → filed **zero**.
-
-- **2026-12-08 (LiteLLM 1.112.3 / LTS 1.108.27; 505 speech/batches
-  Shipped; backlog cap)** — Outward: LiteLLM stable 1.112.3 + LTS
-  1.108.27; 1.113-rc.2 + 0.40.22-rc0 hold; Portkey/Kong/OR flat; vLLM
-  0.34.0 GA (0.35.0 tag, no Release). New watches: OpenAI image-edit
-  moderation / subagent token-usage SDK surface; Anthropic policy
-  attestations + eligibility lists. Inward: speech `output_delivery` +
-  batches `/results` Shipped — 505 band open only on the evening fence.
-  Eligible backlog 87 → filed **zero**; watch 533 retargeted to
-  1.108.27 / 1.112.3.
+  `diarized_json` ASR, Py3.14 images → watch 540); Ollama hold advanced
+  to 0.40.22-rc1; Anthropic 12-08/12-09 notes (Centralized Management
+  GA, Compliance Connectors API beta, MIP labels, Security posture GA,
+  Managed Agents pause, workload authorization grants beta) →
+  console/compliance watch; OpenAI 12-06 Java SDK 5.0 = SDK packaging.
+  Inward Shipped: speech `output_delivery` + batches `/results` (505
+  band drained), BYOK `frontier_is_exclusive`, per-key/team
+  `required_headers`, OAuth `extra_token_params`, Codex
+  `compaction_trigger`, `TRUSTED_CUSTOM_HOSTS`; stale 499 compare row
+  corrected. Eligible backlog 80–87 → filed **zero** each run.
 
 - **2026-12-07 → 12-06 (weekend-flat band)** — Outward: no new gateway
   releases either day (1.114.0-dev.2 ignore; 1.113-rc.2 + 0.40.22-rc0
