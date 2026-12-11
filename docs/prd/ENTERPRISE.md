@@ -11,35 +11,28 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-10 pm)
+## Where daari stands (verified in-tree, 2026-12-11)
 
-**Loop velocity.** Two merges since the 12-10 morning scan: the
-provisional-providers dial (511) — yesterday's red + DIRTY PR recovered
-and landed, so the **508 band is fully drained** — and app groups with
-shared budgets/usage (514). Eligible `auto-dev` backlog is **79**
-(≥20 cap) — this run files **zero** new issues so the drain can
-continue.
+**Loop velocity.** Three merges since the 12-10 pm scan: `creator_user_id`
+filter on `GET /v1/daari/keys` (515), LiteLLM LTS 1.108.20 compare floor
+(516), and Ollama 0.40.19 GA setup floor (517) — the **513–517 band is
+now fully drained**. Eligible `auto-dev` backlog is **76** (≥20 cap) —
+this run files **zero** new issues so the drain can continue.
 
-**Outward (delta since 2026-12-10 morning).** All gateways flat: LiteLLM
-**1.113.1** GA / LTS **1.108.29** / **1.114.0-rc.1** hold / **1.112.4**
-patch; Portkey **2.35.0**; Kong AI Gateway **2.3.3**; Ollama **0.40.21**
-GA + **0.40.22-rc1** hold; vLLM **0.35.0**; llama.cpp daily builds only;
-OpenRouter quiet past 12-03; OpenAI quiet past 12-06. One new signal:
-**Anthropic's 12-09 release note gained items the prior scans did not
-record**, headlined by **async tools on the Messages API** — a gateway
-wire shape (`tool_result` blocks carrying `status: "running"`, a new
-`wait` tool, and `capabilities.async_tools.supported` on the Models
-API). Verified in-tree: daari's Anthropic ingress drops the `status`
-field (a running tool would read as a completed empty result on local
-tiers) and the chat→Messages bridge rebuilds `tool_result` without it;
-no `wait` tool, no `async_tools` capability surfaced → new watch 541.
-The rest of the expansion (IP-allowlist Admin API, Managed Agents
-custom-tool permission policies + async tools, telemetry-destination
-key limits) is console plane.
+**Outward (delta since 2026-12-10 pm).** LiteLLM cut **1.113.2** GA
+(Fireworks router spend logs served-model/cost fix), LTS **1.108.30**
+(`gpt-transcribe` without `response_format`, Discovery Engine rank +
+Lyria pass-through spend, streamed TPM rate-limit accounting,
+`meteorjson` replacing `orjson` in `[proxy]`), and **1.114.0-rc.2**
+(hold until GA); watch 533 retargeted to LTS **1.108.30** / stable
+**1.113.2** / hold **1.114.0-rc.2**. All other gateways flat: Portkey
+**2.35.0**; Kong AI Gateway **2.3.3**; Ollama **0.40.21** GA +
+**0.40.22** pre-release hold; vLLM **0.35.0**; llama.cpp daily builds
+only. Anthropic Messages async tools stays watch 541.
 
 **Inward theme: drain + compare freshness.** FinOps/BYOK/retention bands
 still open under the cap; next compare bumps retarget to LTS
-**1.108.29** / stable **1.113.1** (533), plus Ollama 0.40.21 GA docs
+**1.108.30** / stable **1.113.2** (533), plus Ollama 0.40.21 GA docs
 (539) and vLLM **0.35.0** (540) behind backlog. Portkey 2.35 MCP
 auth-URL / Decisions Gemini and OR TEE / STT-rerank discovery /
 batch-image `id` stay Watch. Pre-auth spend silence and Carbon cliff
@@ -55,7 +48,7 @@ open; healthcare night fence and the 499 overnight fence still open.
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
 | 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | Watch (cap) |
 | 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Watch (cap) |
-| 533 | Compare LTS floor → 1.108.29; stable → 1.113.1; hold 1.114.0-rc.1 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
+| 533 | Compare LTS floor → 1.108.30; stable → 1.113.2; hold 1.114.0-rc.2 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
 | 539 | Docs/setup: Ollama floor → 0.40.21 GA; hold 0.40.22-rc0 | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
 | 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | Watch (cap) |
 | 535 | Honor `provider.tee` on marketplace / OpenRouter legs | 3 | 2 | OpenRouter ProviderPreferences | Local TEE preference without cloud OR console | Watch (cap) |
@@ -69,7 +62,7 @@ open; healthcare night fence and the 499 overnight fence still open.
 | 532 | Fence 11-29→12-01 pre-auth spend / batch-image / LTS / Carbon wave | 2 | 2 | — (hermetic gate) | Catch fallthrough before next drain | Filed [#2567](https://github.com/naveenreddyalka/daari/issues/2567) |
 | 523–527 | BYOK `is_required`; Safety Retention google/other; `tool_search_call`; cancelled Responses bill; 11-28→11-29 fence | 2–4 | 1–2 | OR / LiteLLM | Triad + retention + wire-shape | Open [#2552](https://github.com/naveenreddyalka/daari/issues/2552)–[#2556](https://github.com/naveenreddyalka/daari/issues/2556) |
 | 518–522 | Safety Retention openai; `is_byok_only`; ChatAnnotation batches; Seed-TTS 3.0; 11-26→11-28 fence | 2–4 | 1–2 | OR / — | Retention + FinOps + hermetic | Open [#2540](https://github.com/naveenreddyalka/daari/issues/2540)–[#2544](https://github.com/naveenreddyalka/daari/issues/2544) |
-| 513–517 | TRUSTED_CUSTOM_HOSTS; app groups; `creator_user_id`; LTS 1.108.20; Ollama 0.40.19 GA | 2–4 | 1–2 | Portkey / LiteLLM / OR / Ollama | SSRF + CM + compare floors | TRUSTED_CUSTOM_HOSTS + app groups **Shipped**; open [#2531](https://github.com/naveenreddyalka/daari/issues/2531)–[#2533](https://github.com/naveenreddyalka/daari/issues/2533) |
+| 513–517 | TRUSTED_CUSTOM_HOSTS; app groups; `creator_user_id`; LTS 1.108.20; Ollama 0.40.19 GA | 2–4 | 1–2 | Portkey / LiteLLM / OR / Ollama | SSRF + CM + compare floors | All **Shipped** (drained 12-11) |
 | 508–512 | BYOK `is_exclusive`; per-key headers; OAuth `extra_token_params`; provisional dial; `compaction_trigger` | 3–4 | 1–2 | OR / LiteLLM / Portkey | Tenancy + IdP + Codex wire | All **Shipped** (provisional landed 12-10) |
 | 505–507 | Speech `output_delivery`; batches `/results`; evening fence | 2–3 | 2 | OpenRouter TTS/Batches | Local FileStore + hermetic pins | All **Shipped** |
 | 499–502 | Tenant-BYOK breaker; `context_management`; compare 1.111.0; overnight fence | 2–4 | 1–2 | LiteLLM / OpenRouter | Credential blast radius + wire-shape | Breaker + `context_management` + compare **Shipped** (compare landed 11-27); fence open [#2466](https://github.com/naveenreddyalka/daari/issues/2466) |
@@ -170,8 +163,8 @@ profiles; nested multi-agent usage; global `server.header_policy`
    remainder (`is_required` / `is_byok_only`; `is_exclusive` Shipped
    12-08); linked billing (incl. batch `user_profile` refuse) already
    Shipped.
-2. **Compare freshness (when cap allows)** — LTS 1.108.29 (533) after
-   1.108.21 (530); promote stable floor to 1.113.1; hold 1.114.0-rc.1;
+2. **Compare freshness (when cap allows)** — LTS 1.108.30 (533) after
+   1.108.21 (530); promote stable floor to 1.113.2; hold 1.114.0-rc.2;
    Ollama 0.40.21 GA docs (539); vLLM 0.35.0 GA docs (540).
 3. **Retention honesty** — Safety Retention openai (518) + google/other
    (524); data-policy floor (Shipped); zero_retention (Shipped); EFS /
@@ -188,6 +181,17 @@ profiles; nested multi-agent usage; global `server.header_policy`
 ---
 
 ## Changelog
+
+- **2026-12-11 (513–517 band fully drained; LiteLLM 1.113.2 / LTS
+  1.108.30 / 1.114.0-rc.2 hold; backlog cap)** — Inward: `creator_user_id`
+  key filter (515), LiteLLM LTS 1.108.20 compare floor (516), and Ollama
+  0.40.19 GA setup floor (517) all Shipped — **513–517 band fully
+  drained**. Outward: LiteLLM cut stable **1.113.2** (Fireworks router
+  spend logs served-model/cost fix), LTS **1.108.30** (`gpt-transcribe`
+  without `response_format`, Discovery Engine rank + Lyria pass-through
+  spend, streamed TPM rate-limit accounting, `meteorjson` in `[proxy]`),
+  and **1.114.0-rc.2** (hold); watch 533 retargeted. Other gateways flat.
+  Eligible backlog 76 → filed **zero**.
 
 - **2026-12-10 pm (508 band fully drained; app groups Shipped; Anthropic
   Messages async tools → watch 541; backlog cap)** — Second same-day
