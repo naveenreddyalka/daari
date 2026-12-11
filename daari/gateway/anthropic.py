@@ -216,10 +216,13 @@ def anthropic_message_to_internal(
         if block_type in {"thinking", "redacted_thinking"}:
             continue
         if block_type == "tool_use":
+            raw_id = block.get("id")
+            if raw_id is not None and not isinstance(raw_id, str):
+                raise HTTPException(status_code=400, detail="tool_use.id must be a string")
             arguments = block.get("input")
             tool_calls.append(
                 {
-                    "id": block.get("id") or f"toolu_{uuid.uuid4().hex[:24]}",
+                    "id": raw_id or f"toolu_{uuid.uuid4().hex[:24]}",
                     "type": "function",
                     "function": {
                         "name": block.get("name", ""),
@@ -228,13 +231,16 @@ def anthropic_message_to_internal(
                 }
             )
         elif block_type == "tool_result":
+            raw_tool_use_id = block.get("tool_use_id")
+            if raw_tool_use_id is not None and not isinstance(raw_tool_use_id, str):
+                raise HTTPException(status_code=400, detail="tool_use_id must be a string")
             raw = block.get("content")
             result_text = content_to_text(raw) or ""
             tool_results.append(
                 Message(
                     role="tool",
                     content=result_text,
-                    tool_call_id=block.get("tool_use_id"),
+                    tool_call_id=raw_tool_use_id,
                     images=extract_images(raw),
                 )
             )

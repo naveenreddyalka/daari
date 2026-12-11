@@ -100,7 +100,7 @@ PyPI quarantined the version; the Docker image was removed from Docker Hub /
 GHCR. Indicators include `/tmp/.pc_once_*` and `/tmp/remote_code_loader.lock`.
 
 **Do not** `pip install litellm==1.107.0` or pull `litellm/litellm:1.107.0`.
-Stay on LiteLLM **1.111.0** stable or **1.108.17** LTS (or skip LiteLLM
+Stay on LiteLLM **1.111.0** stable or **1.108.20** LTS (or skip LiteLLM
 entirely). Treat 1.107.0 as
 unsafe / do-not-install — not a feature comparison bar. Do **not** advertise
 compromised 1.107 watchables as safe.
@@ -120,10 +120,14 @@ LTS GA cut was
 **[v1.108.0](https://github.com/BerriAI/litellm/releases/tag/v1.108.0)**
 (2026-11-04); **1.108.2** was the fixes-only LTS patch (including spend/key
 401s while Postgres restarts). The **live LTS patch** is now
+**[v1.108.20](https://github.com/BerriAI/litellm/releases/tag/v1.108.20)**
+(2026-11-27; Anthropic non-string `tool_call_id` 400, cancelled OpenAI/Azure
+`/v1/responses` streams billed from provider usage, `GET /audit` 500 fix after
+team/key updates). Prior LTS patches retained for history:
 **[v1.108.17](https://github.com/BerriAI/litellm/releases/tag/v1.108.17)**
 (2026-11-24; streamed tool calls with end-only arguments, `chat-latest`
 first-prompt 400, FLAC duration billing, OpenAI Agents session $0-logging
-fix). Prior LTS patches retained for history:
+fix),
 **[v1.108.16](https://github.com/BerriAI/litellm/releases/tag/v1.108.16)**
 (2026-11-23; MCP DCR opt-in backport, `anthropic-version: 2026-10-21`
 sampling, Gradium TTS),
@@ -148,9 +152,23 @@ fixes onto the 1.108 train — not a feature ship — and is superseded by the
 stable tags. **1.106.7** remains the final 1.106.x patch; do **not** treat
 compromised **1.107.0** as a support window. The **stable comparison floor**
 moved to **[1.111.0](https://github.com/BerriAI/litellm/releases/tag/v1.111.0)**
-(see below); keep **1.108.17** for LTS-pin buyers only.
+(see below); keep **1.108.20** for LTS-pin buyers only (**1.112** and **1.113**
+remain pre-release holds, not promoted floors).
 
-**1.108.17 LTS highlights:** streamed tool calls whose arguments arrive only
+**1.108.20 LTS highlights:** Anthropic requests with a non-string
+`tool_call_id` now return HTTP 400 instead of forwarding; cancelled
+OpenAI/Azure `/v1/responses` streams bill provider-reported usage instead of
+$0/estimate; `GET /audit` no longer 500s after team/key updates. daari's
+stance: `/v1/messages` rejects non-string `tool_use_id` / `tool_use.id` with
+HTTP 400 (`tests/unit/test_anthropic_tool_call_id_validation.py`, never
+forwarded), and `/v1/chat/completions` validates `tool_call_id: str | None` at
+the request schema boundary; cancelled `/v1/responses` streams settle partial
+usage on the SQLite/Postgres ledger via `stream_openai_chunks` (provider usage
+when already received before disconnect, else a character-based estimate rather
+than $0; local tiers remain $0); `GET /v1/daari/audit` reads append-only JSON
+rows so team/key updates never 500 audit queries.
+
+**1.108.17 LTS highlights (history):** streamed tool calls whose arguments arrive only
 on the final chunk are now assembled instead of dropped; the
 `chat-latest` alias returns a 400 on the first prompt instead of a silent
 fallback; FLAC audio is billed from real duration; OpenAI Agents sessions no
@@ -278,8 +296,8 @@ comparison floor is now **1.111.0** (see below). Prior
 and
 [v1.109.0-dev.1](https://github.com/BerriAI/litellm/releases/tag/v1.109.0-dev.1)
 builds are superseded. The live LTS patch on the prior line is
-**[1.108.17](https://github.com/BerriAI/litellm/releases/tag/v1.108.17)**
-(2026-11-24). Feature notes and daari's stance:
+**[1.108.20](https://github.com/BerriAI/litellm/releases/tag/v1.108.20)**
+(2026-11-27; prior **1.108.17** retained in history). Feature notes and daari's stance:
 
 - **Client credential-field hygiene** — LiteLLM #51254 blocked client bodies
   from overriding admin deployment credential fields (`tenant_id`,
@@ -442,9 +460,9 @@ largest architectural cut of the year; daari's stance, stated factually:
 LiteLLM promoted
 **[v1.111.0](https://github.com/BerriAI/litellm/releases/tag/v1.111.0)** to
 **stable** on 2026-11-25; it is **GA** and the current **stable comparison
-floor**. The live LTS patch is
-**[1.108.17](https://github.com/BerriAI/litellm/releases/tag/v1.108.17)**
-(2026-11-24; see the 1.108 LTS section). The earlier
+floor** (**1.112** and **1.113** stay pre-release holds). The live LTS patch is
+**[1.108.20](https://github.com/BerriAI/litellm/releases/tag/v1.108.20)**
+(2026-11-27; prior **1.108.17** in history — see the 1.108 LTS section). The earlier
 [v1.111.0-rc.1](https://docs.litellm.ai/release_notes/v1.111.0rc1/v1-111-0-rc-1)
 (2026-11-18) watch row is folded here — the GA promotion supersedes the
 RC-watch posture. Feature set mapped to daari parity / non-goals:

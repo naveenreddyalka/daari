@@ -10615,6 +10615,18 @@ HTTP 403 when filtering by `creator_user_id` and see `creator_user_id` omitted f
 and patch responses. Covered by `tests/unit/test_keys_creator_filter.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Docs: promote LiteLLM LTS floor to 1.108.20 and validate Anthropic tool_use_id ([#2532](https://github.com/naveenreddyalka/daari/issues/2532))
+
+<!-- tracking:#2532 -->
+**Status:** Done (2026-12-11). Promoted the live LiteLLM LTS comparison floor to
+**1.108.20** (2026-11-27) in `docs/developer/resources/compare-litellm.md` and
+`docs/developer/resources/compare.md` (with `1.108.17` retained in history, stable GA
+floor kept at **1.111.0**, and **1.112** / **1.113** noted as pre-release holds).
+Hardened `daari/gateway/anthropic.py` so non-string `tool_use_id` / `tool_use.id` on
+`POST /v1/messages` returns HTTP 400 instead of raising a 500 `ValidationError`.
+Covered by `tests/unit/test_anthropic_tool_call_id_validation.py` and
+`tests/unit/test_compare_litellm_1104.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
