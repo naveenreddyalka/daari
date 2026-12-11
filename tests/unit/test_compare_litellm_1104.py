@@ -97,7 +97,13 @@ def test_compare_litellm_pins_1108_ga_lts_floor() -> None:
     assert "1.108.0" in section
     assert "releases/tag/v1.108.0" in text
     assert "2026-11-04" in section
-    # Live LTS patch 1.108.17 (#2465) with 1.108.16 retained (#2442).
+    # Live LTS patch 1.108.20 (#2532) with 1.108.17 (#2465) and 1.108.16 (#2442) retained.
+    assert "1.108.20" in section
+    assert "releases/tag/v1.108.20" in text
+    assert "2026-11-27" in section
+    assert "tool_call_id" in section
+    assert "cancelled" in lower and "/v1/responses" in section
+    assert "audit" in lower
     assert "1.108.17" in section
     assert "releases/tag/v1.108.17" in text
     assert "2026-11-24" in section
@@ -329,8 +335,14 @@ def test_compare_litellm_pins_1111_ga_floor() -> None:
     assert "ga" in lower
     assert "stable comparison floor" in lower
     assert "do not promote" not in lower and "do **not** promote" not in lower
+    assert "1.108.20" in section
+    assert "releases/tag/v1.108.20" in text
+    assert "1.112" in section and "1.113" in section
     assert "1.108.17" in section
     assert "releases/tag/v1.108.17" in text
+    compare_short = (DOC.parent / "compare.md").read_text(encoding="utf-8")
+    assert "1.108.20" in compare_short
+    assert "1.111.0" in compare_short
     # GA feature set mapped to daari parity / non-goals (#2465).
     assert "per-model" in lower and ("tpm" in lower or "rpm" in lower)
     assert "rate_limit.models" in section or "model_rpm" in section
