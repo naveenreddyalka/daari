@@ -41,6 +41,7 @@ from daari.router.http_pool import pool_limits_from_settings
 from daari.auth.frontier_binding import (
     FrontierBindingError,
     credential_source_for_meta,
+    raise_byok_only_miss,
     raise_exclusive_miss,
     record_frontier_binding,
     resolve_bound_key,
@@ -57,6 +58,66 @@ def _pool_metrics(slots: list[ProviderSlot]) -> Any:
     return None
 
 
+_KNOWN_PROVIDER_FAMILIES: tuple[tuple[str, str], ...] = (
+    ("api.anthropic.com", "anthropic"),
+    ("api.openai.com", "openai"),
+    ("chatgpt.com/backend-api/codex", "openai"),
+    ("openrouter.ai", "openrouter"),
+    ("generativelanguage.googleapis.com", "google"),
+    ("api.groq.com", "groq"),
+    ("api.together.xyz", "together"),
+    ("api.fireworks.ai", "fireworks"),
+    ("api.mistral.ai", "mistral"),
+    ("api.x.ai", "xai"),
+    ("api.deepseek.com", "deepseek"),
+)
+
+_KNOWN_PROVIDER_PREFIXES: tuple[str, ...] = (
+    "anthropic",
+    "openai",
+    "openrouter",
+    "google",
+    "gemini",
+    "groq",
+    "together",
+    "fireworks",
+    "mistral",
+    "xai",
+    "deepseek",
+)
+
+
+def _provider_family_for_slot(slot: ProviderSlot) -> str:
+    """Normalize a slot to its frontier provider lab for is_byok_only skips (#2541)."""
+    from urllib.parse import urlparse
+
+    executor = getattr(slot, "executor", None)
+    base = str(getattr(executor, "base_url", "") or getattr(slot, "base_url", "") or "").lower()
+    for needle, family in _KNOWN_PROVIDER_FAMILIES:
+        if needle in base:
+            return family
+    for raw in (
+        getattr(executor, "provider", "") if executor is not None else "",
+        getattr(slot, "id", ""),
+    ):
+        text = str(raw or "").strip().lower()
+        for prefix in _KNOWN_PROVIDER_PREFIXES:
+            if text == prefix or text.startswith(f"{prefix}-") or text.startswith(f"{prefix}_"):
+                return prefix
+    if base:
+        host = (urlparse(base).netloc or "").strip().lower()
+        if host:
+            return host
+    return str(getattr(slot, "id", "") or "").strip().lower() or "unknown"
+
+
+def _binding_source_for_request(request: InternalRequest) -> str | None:
+    return (
+        getattr(request.meta, "frontier_api_key_source", None)
+        or getattr(request.meta, "frontier_pool_source", None)
+    )
+
+
 def _slots_for_request(request: InternalRequest, slots: list[ProviderSlot]) -> list[ProviderSlot]:
     """Apply optional named frontier_pool pin from team/key BYOK (#2216)."""
     pin = getattr(request.meta, "frontier_pool", None)
@@ -68,6 +129,12 @@ def _slots_for_request(request: InternalRequest, slots: list[ProviderSlot]) -> l
         source = getattr(request.meta, "frontier_pool_source", None)
         if getattr(request.meta, "frontier_is_exclusive", False):
             raise_exclusive_miss(
+                reason=f"frontier_pool {wanted!r} is not a configured provider slot",
+                source=source,
+                metrics=_pool_metrics(slots),
+            )
+        if getattr(request.meta, "frontier_is_byok_only", False):
+            raise_byok_only_miss(
                 reason=f"frontier_pool {wanted!r} is not a configured provider slot",
                 source=source,
                 metrics=_pool_metrics(slots),
@@ -396,8 +463,29 @@ class FrontierPool:
 
         errors: list[str] = []
         prior_refusal_cost = 0.0
+        byok_only_active = bool(getattr(request.meta, "frontier_is_byok_only", False)) and bool(
+            getattr(request.meta, "frontier_api_key", None)
+            or getattr(request.meta, "frontier_pool", None)
+        )
+        blocked_providers: set[str] = set()
         for index, slot in enumerate(slots):
+            family = _provider_family_for_slot(slot)
+            if byok_only_active and family in blocked_providers:
+                add_step(
+                    "frontier_skip",
+                    provider=slot.id,
+                    reason="byok_only_provider_blocked",
+                    provider_family=family,
+                )
+                record_frontier_binding(
+                    getattr(slot.executor, "metrics", None) or _pool_metrics(self.slots),
+                    outcome="byok_only_skip",
+                    source=_binding_source_for_request(request),
+                )
+                continue
             if not slot.breaker.allow():
+                if byok_only_active:
+                    blocked_providers.add(family)
                 add_step(
                     "frontier_skip",
                     provider=slot.id,
@@ -535,12 +623,11 @@ class FrontierPool:
                 ):
                     raise_exclusive_miss(
                         reason=", ".join(errors) or f"{slot.id} failed",
-                        source=(
-                            getattr(request.meta, "frontier_api_key_source", None)
-                            or getattr(request.meta, "frontier_pool_source", None)
-                        ),
+                        source=_binding_source_for_request(request),
                         metrics=getattr(slot.executor, "metrics", None),
                     )
+                if byok_only_active:
+                    blocked_providers.add(family)
                 continue
             finally:
                 if regional_base != original_base and hasattr(slot.executor, "base_url"):
@@ -552,10 +639,13 @@ class FrontierPool:
         ):
             raise_exclusive_miss(
                 reason=", ".join(errors) or "none tried",
-                source=(
-                    getattr(request.meta, "frontier_api_key_source", None)
-                    or getattr(request.meta, "frontier_pool_source", None)
-                ),
+                source=_binding_source_for_request(request),
+                metrics=_pool_metrics(self.slots),
+            )
+        if byok_only_active:
+            raise_byok_only_miss(
+                reason=", ".join(errors) or "none tried",
+                source=_binding_source_for_request(request),
                 metrics=_pool_metrics(self.slots),
             )
         raise RuntimeError(
@@ -595,8 +685,29 @@ class FrontierPool:
         )
 
         errors: list[str] = []
+        byok_only_active = bool(getattr(request.meta, "frontier_is_byok_only", False)) and bool(
+            getattr(request.meta, "frontier_api_key", None)
+            or getattr(request.meta, "frontier_pool", None)
+        )
+        blocked_providers: set[str] = set()
         for slot in slots:
+            family = _provider_family_for_slot(slot)
+            if byok_only_active and family in blocked_providers:
+                add_step(
+                    "frontier_skip",
+                    provider=slot.id,
+                    reason="byok_only_provider_blocked",
+                    provider_family=family,
+                )
+                record_frontier_binding(
+                    getattr(slot.executor, "metrics", None) or _pool_metrics(self.slots),
+                    outcome="byok_only_skip",
+                    source=_binding_source_for_request(request),
+                )
+                continue
             if not slot.breaker.allow():
+                if byok_only_active:
+                    blocked_providers.add(family)
                 continue
             try:
                 key = _key_for_slot(slot, request)
@@ -659,12 +770,11 @@ class FrontierPool:
                 ):
                     raise_exclusive_miss(
                         reason=", ".join(errors) or f"{slot.id} failed",
-                        source=(
-                            getattr(request.meta, "frontier_api_key_source", None)
-                            or getattr(request.meta, "frontier_pool_source", None)
-                        ),
+                        source=_binding_source_for_request(request),
                         metrics=getattr(slot.executor, "metrics", None),
                     )
+                if byok_only_active:
+                    blocked_providers.add(family)
                 continue
 
         if getattr(request.meta, "frontier_is_exclusive", False) and (
@@ -673,10 +783,13 @@ class FrontierPool:
         ):
             raise_exclusive_miss(
                 reason=", ".join(errors) or "none tried",
-                source=(
-                    getattr(request.meta, "frontier_api_key_source", None)
-                    or getattr(request.meta, "frontier_pool_source", None)
-                ),
+                source=_binding_source_for_request(request),
+                metrics=_pool_metrics(self.slots),
+            )
+        if byok_only_active:
+            raise_byok_only_miss(
+                reason=", ".join(errors) or "none tried",
+                source=_binding_source_for_request(request),
                 metrics=_pool_metrics(self.slots),
             )
         raise RuntimeError(

@@ -3893,13 +3893,14 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 "frontier_api_key",
                 "frontier_pool",
                 "frontier_is_exclusive",
+                "frontier_is_byok_only",
             }
             if not isinstance(body, dict) or not patchable.intersection(body):
                 raise HTTPException(
                     status_code=400,
                     detail=(
                         "allowed_ips, frontier_api_key, frontier_pool, "
-                        "or frontier_is_exclusive is required"
+                        "frontier_is_exclusive, or frontier_is_byok_only is required"
                     ),
                 )
             store = getattr(request.app.state, "virtual_key_store", None) or getattr(
@@ -3929,6 +3930,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     "frontier_api_key" in body
                     or "frontier_pool" in body
                     or "frontier_is_exclusive" in body
+                    or "frontier_is_byok_only" in body
                 ):
                     bind_kwargs: dict[str, Any] = {}
                     if "frontier_api_key" in body:
@@ -3937,6 +3939,8 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         bind_kwargs["frontier_pool"] = body.get("frontier_pool")
                     if "frontier_is_exclusive" in body:
                         bind_kwargs["frontier_is_exclusive"] = body.get("frontier_is_exclusive")
+                    if "frontier_is_byok_only" in body:
+                        bind_kwargs["frontier_is_byok_only"] = body.get("frontier_is_byok_only")
                     if not store.update_frontier_binding(key_id, **bind_kwargs):
                         raise HTTPException(status_code=404, detail=f"key {key_id} not found")
                     updated = True
@@ -3971,6 +3975,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         "frontier_api_key": row.get("frontier_api_key"),
                         "frontier_pool": row.get("frontier_pool"),
                         "frontier_is_exclusive": row.get("frontier_is_exclusive"),
+                        "frontier_is_byok_only": row.get("frontier_is_byok_only"),
                     },
                 )
             return row
@@ -4031,13 +4036,14 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 "frontier_api_key",
                 "frontier_pool",
                 "frontier_is_exclusive",
+                "frontier_is_byok_only",
             }
             if not isinstance(body, dict) or not patchable.intersection(body):
                 raise HTTPException(
                     status_code=400,
                     detail=(
                         "allowed_ips, frontier_api_key, frontier_pool, "
-                        "or frontier_is_exclusive is required"
+                        "frontier_is_exclusive, or frontier_is_byok_only is required"
                     ),
                 )
             store = getattr(request.app.state, "virtual_key_store", None) or getattr(
@@ -4067,6 +4073,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     "frontier_api_key" in body
                     or "frontier_pool" in body
                     or "frontier_is_exclusive" in body
+                    or "frontier_is_byok_only" in body
                 ):
                     bind_kwargs: dict[str, Any] = {}
                     if "frontier_api_key" in body:
@@ -4075,6 +4082,8 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         bind_kwargs["frontier_pool"] = body.get("frontier_pool")
                     if "frontier_is_exclusive" in body:
                         bind_kwargs["frontier_is_exclusive"] = body.get("frontier_is_exclusive")
+                    if "frontier_is_byok_only" in body:
+                        bind_kwargs["frontier_is_byok_only"] = body.get("frontier_is_byok_only")
                     if not store.update_team_frontier_binding(team_id, **bind_kwargs):
                         raise HTTPException(status_code=404, detail=f"team {team_id} not found")
                     updated = True
@@ -4109,6 +4118,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         "frontier_api_key": row.get("frontier_api_key"),
                         "frontier_pool": row.get("frontier_pool"),
                         "frontier_is_exclusive": row.get("frontier_is_exclusive"),
+                        "frontier_is_byok_only": row.get("frontier_is_byok_only"),
                     },
                 )
             return row

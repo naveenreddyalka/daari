@@ -10637,6 +10637,19 @@ Covered by `tests/unit/test_anthropic_tool_call_id_validation.py` and
 conversation snapshots, compact MLX Engram history buffers, `llama-server` bump, and the
 Metal-only short-history caveat. Covered by `tests/unit/test_ollama_04019_floor_docs.py`.
 
+### Auth: BYOK `frontier_is_byok_only` — block shared capacity for the whole frontier provider ([#2541](https://github.com/naveenreddyalka/daari/issues/2541))
+
+<!-- tracking:#2541 -->
+**Status:** Done (2026-12-11). Added `frontier_is_byok_only` across `frontier_binding`,
+`VirtualKeyStore` / `PostgresVirtualKeyStore`, `AuthClaims` / `RequestMeta`, admin read
+redaction, and `/v1/daari/keys/{id}` / `/v1/daari/teams/{id}` PATCH (rejecting `true`
+without a bound credential/pool or with fallback-only credentials with HTTP 400). In
+`FrontierPool.execute` and `stream`, once a bound credential fails or exhausts a provider
+family, remaining shared slots for that same provider are skipped (`byok_only_skip`) while
+unrelated providers may continue; if none remain, the pool fails closed with HTTP 404
+(`byok_only_miss`) and `credential_source` attribution. Covered by
+`tests/unit/test_frontier_is_byok_only.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
