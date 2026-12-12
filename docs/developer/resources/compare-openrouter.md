@@ -141,6 +141,16 @@ have:
   rather than across HF providers. See
   [Session affinity](../concepts/routing-tiers.md#session-affinity).
 
+## Batch ChatAnnotation citations (2026-11-27)
+
+OpenRouter's 2026-11-27 API changelog added batch-facing annotation schemas
+(`ChatAnnotation` / `ChatFileAnnotation` / `ChatUrlCitationAnnotation` /
+`ChatWebSearchCitationAnnotation`) on `POST /batches` and
+`GET /batches/{id}/results`. daari keeps those objects on-box through batch
+create → status → `/results` JSONL (including unknown `type` values) and emits
+`annotations: []` for local legs that never produced citations. See
+[Batches — Chat annotations](../guides/features/batches.md#chat-annotations-citations).
+
 ## Scoped management keys (2026-11-16)
 
 OpenRouter's

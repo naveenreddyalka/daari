@@ -10670,6 +10670,16 @@ Covered by `tests/unit/test_allow_safety_retention_openai.py` and
 <!-- tracking:v1.5.0 -->
 **Status:** Done (2026-12-11). Package version, Helm `appVersion` / `image.tag`, changelog, and [RELEASE-v1.5.0.md](RELEASE-v1.5.0.md) move the installable release from v1.4.0 (2026-09-08) to the tree on main. Maintainer directed the tag and GitHub release, which publishes PyPI (`publish.yml`) and the ghcr image (`docker.yml`).
 
+### Batches: preserve ChatAnnotation citation variants on create and /results ([#2542](https://github.com/naveenreddyalka/daari/issues/2542))
+
+<!-- tracking:#2542 -->
+**Status:** Done (2026-12-12). `ChatMessage.annotations` and `InternalResponse.annotations`
+plus `normalize_chat_annotations()` keep OpenRouter `file` / `url_citation` /
+`web_search_citation` (and unknown `type` values) through chat completion payloads and
+batch create → `/results` JSONL. Local legs emit `annotations: []` (not `null`). Documented
+in `docs/developer/guides/features/batches.md` and
+`docs/developer/resources/compare-openrouter.md`. Covered by
+`tests/unit/test_batch_chat_annotations.py`.
 
 ## How to update
 
