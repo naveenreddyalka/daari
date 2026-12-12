@@ -26,7 +26,7 @@ REPORT = ROOT / "docs" / "gtm" / "REPORT.md"
 DEFAULT_SHIPPED = (
     "Repo listing live (description, topics, docs homepage, Discussions)",
     "Relicensed to Apache 2.0 (#293, ADR-0016); public copy says open source",
-    "v1.4.0 on PyPI and Homebrew (2026-09-03); v1.3.0 stays PolyForm NC as tagged",
+    "v1.5.0 on PyPI (2026-12-11); prior tag v1.4.0 (2026-09-08); v1.3.0 stays PolyForm NC as tagged",
     "Docs site builds and deploys green (#1210)",
     "Launch drafts ready: Show HN, r/LocalLLaMA, r/cursor, Product Hunt (docs/gtm/launches/)",
 )
@@ -34,7 +34,7 @@ DEFAULT_WAITING = (
     "First public post: r/LocalLLaMA and r/cursor (docs/gtm/launches/)",
     "Show HN Tue-Thu morning ET (docs/gtm/launches/show-hn.md)",
     "Product Hunt after the HN thread settles (docs/gtm/launches/product-hunt.md)",
-    "v1.4.0 shipping note published (docs/gtm/drafts/shipping-note.md)",
+    "Public posts still unsent (docs/gtm/launches/)",
 )
 
 
