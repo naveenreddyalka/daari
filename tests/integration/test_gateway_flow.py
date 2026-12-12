@@ -6497,6 +6497,103 @@ async def test_gateway_sso_mint_and_keys_creator_user_id_filter(settings, tmp_pa
 
 
 @pytest.mark.asyncio
+async def test_gateway_byok_only_skips_same_provider_shared_slot(
+    settings, tmp_path, monkeypatch
+):
+    import httpx
+
+    from daari.auth.virtual_keys import VirtualKeyStore
+    from daari.config.settings import FrontierProviderConfig
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-org-anth")
+    settings.server.api_key = "master-secret"
+    settings.server.virtual_keys.enabled = True
+    settings.server.virtual_keys.path = str(tmp_path / "vk.sqlite3")
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.frontier.providers = [
+        FrontierProviderConfig(
+            id="anthropic-byok",
+            base_url="https://api.anthropic.com",
+            model="claude-sonnet-4",
+            keys=["sk-org-anth"],
+        ),
+        FrontierProviderConfig(
+            id="anthropic-shared",
+            base_url="https://api.anthropic.com",
+            model="claude-opus-4",
+            keys=["sk-org-anth"],
+        ),
+    ]
+    store = VirtualKeyStore(settings.virtual_keys_path)
+    created = store.create(
+        "byok-user",
+        frontier_api_key="sk-tenant-revoked",
+        frontier_is_byok_only=True,
+    )
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.virtual_key_store = store
+    application.state.ctx.virtual_key_store = store
+
+    async def low_conf_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, low_conf_execute)
+
+    seen: list[str] = []
+    pool = application.state.ctx.router.frontier
+
+    async def fail_401(request, *, escalated_from, local_confidence):
+        seen.append("anthropic-byok")
+        req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+        raise httpx.HTTPStatusError("401", request=req, response=httpx.Response(401, request=req))
+
+    async def should_not_run(request, *, escalated_from, local_confidence):
+        seen.append("anthropic-shared")
+        return InternalResponse(
+            content="leaked org shared slot",
+            model="claude-opus-4",
+            daari_meta=DaariMeta(tier="L6", executor="frontier", provider_id="anthropic-shared"),
+        )
+
+    pool.slots[0].executor.execute = fail_401  # type: ignore[method-assign]
+    pool.slots[1].executor.execute = should_not_run  # type: ignore[method-assign]
+
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "daari",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": (
+                            "Provide a thorough architectural comparison of Raft and Paxos "
+                            "consensus protocols with failure mode analysis."
+                        ),
+                    }
+                ],
+            },
+            headers={**META_HEADERS, "Authorization": f"Bearer {created.plaintext}"},
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["daari_meta"]["tier"] == "L3"
+    assert seen == ["anthropic-byok"]
+    snap = application.state.ctx.metrics.snapshot(include_histograms=True)["frontier_binding"]
+    assert snap.get("key:byok_only_skip") == 1
+    assert snap.get("key:byok_only_miss") == 1
+
+
+@pytest.mark.asyncio
 async def test_gateway_zdr_allow_safety_retention_openai_fail_closed_400(settings, monkeypatch):
     from daari.config.settings import FrontierProviderConfig
 
@@ -6540,6 +6637,5 @@ async def test_gateway_zdr_allow_safety_retention_openai_fail_closed_400(setting
         )
     assert response.status_code == 400, response.text
     assert "safety retention" in response.text.lower()
-
 
 
