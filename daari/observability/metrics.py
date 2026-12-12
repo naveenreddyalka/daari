@@ -985,9 +985,10 @@ class Metrics:
             )
 
     def record_frontier_binding(self, *, outcome: str, source: str | None) -> None:
-        """Team/key BYOK binding consumed at L6 (#2316 / #2510).
+        """Team/key BYOK binding consumed at L6 (#2316 / #2510 / #2541).
 
-        Outcomes: ``signed``, ``pin_unmatched``, ``unresolvable``, ``exclusive_miss``.
+        Outcomes: ``signed``, ``pin_unmatched``, ``unresolvable``, ``exclusive_miss``,
+        ``byok_only_skip``, ``byok_only_miss``.
         ``source`` is the layer that supplied the binding side (``key`` | ``team``);
         anything else buckets as ``-``. Unknown outcomes bucket as ``unresolvable``.
         """
@@ -997,6 +998,8 @@ class Metrics:
             "pin_unmatched",
             "unresolvable",
             "exclusive_miss",
+            "byok_only_skip",
+            "byok_only_miss",
         }:
             outcome_label = "unresolvable"
         source_label = (source or "").strip().lower()

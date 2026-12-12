@@ -556,8 +556,8 @@ def render_prometheus(
     lines.append(
         "# HELP daari_frontier_binding_total Team/key BYOK frontier bindings "
         "consumed at L6 (source=key|team, outcome=signed|pin_unmatched|"
-        "unresolvable|exclusive_miss). Global-key traffic does not count; "
-        "no tenant labels."
+        "unresolvable|exclusive_miss|byok_only_skip|byok_only_miss). "
+        "Global-key traffic does not count; no tenant labels."
     )
     lines.append("# TYPE daari_frontier_binding_total counter")
     bindings = snap.get("frontier_binding") or {}
