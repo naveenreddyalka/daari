@@ -48,8 +48,10 @@ from daari.gateway.provider_prefs import (
     require_zdr_slot,
     note_zdr_retention_conflict,
     require_zdr_retention_ok,
+    require_zdr_safety_retention_ok,
     ProvisionalProvidersUnavailable,
     ZdrRetentionConflict,
+    ZdrSafetyRetentionUnavailable,
     ZdrUnavailable,
 )
 from daari.gateway.sampling import SamplingParams
@@ -794,15 +796,29 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 and ctx.settings.frontier.enabled
             ):
                 try:
-                    require_zdr_slot(
-                        internal.provider, configured_frontier_slots(ctx.settings)
-                    )
+                    slots = configured_frontier_slots(ctx.settings)
+                    require_zdr_slot(internal.provider, slots)
                     require_zdr_retention_ok(
                         internal.provider,
                         internal.model,
                         authorized=ctx.settings.models.retention_authorized,
                     )
-                except (ZdrUnavailable, ZdrRetentionConflict) as exc:
+                    require_zdr_safety_retention_ok(
+                        internal.provider,
+                        slots,
+                        model=internal.model,
+                        pool_allow_safety_retention_openai=getattr(
+                            ctx.settings.frontier, "allow_safety_retention_openai", None
+                        ),
+                        meta_allow_safety_retention_openai=getattr(
+                            internal.meta, "allow_safety_retention_openai", None
+                        ),
+                    )
+                except (
+                    ZdrUnavailable,
+                    ZdrRetentionConflict,
+                    ZdrSafetyRetentionUnavailable,
+                ) as exc:
                     note_zdr_retention_conflict(ctx.metrics, exc)
                     raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc
 
@@ -909,7 +925,12 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                         }
                     },
                 )
-            except (ZdrUnavailable, ZdrRetentionConflict, ProvisionalProvidersUnavailable) as exc:
+            except (
+                ZdrUnavailable,
+                ZdrRetentionConflict,
+                ZdrSafetyRetentionUnavailable,
+                ProvisionalProvidersUnavailable,
+            ) as exc:
                 note_zdr_retention_conflict(ctx.metrics, exc)
                 raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc
             except LegacyComputerToolRejected as exc:

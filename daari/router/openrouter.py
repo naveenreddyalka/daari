@@ -43,6 +43,7 @@ def openrouter_slot(
     zdr: bool = False,
     region: str = "",
     provisional: bool = False,
+    safety_retention: bool = False,
 ) -> FrontierProviderConfig:
     """Documented default slot. BYOK via OPENROUTER_API_KEY."""
     return FrontierProviderConfig(
@@ -53,6 +54,7 @@ def openrouter_slot(
         zdr=zdr,
         region=region,
         provisional=provisional,
+        safety_retention=safety_retention,
     )
 
 

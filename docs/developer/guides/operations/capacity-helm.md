@@ -60,7 +60,7 @@ on if you still want the chart's CPU HPA beside it.
 
 ### Bumping `image.tag` / `appVersion`
 
-After a tagged release (e.g. `v1.4.0`), update **both** in the same change — do **not** create git tags from routine chart PRs:
+After a tagged release (e.g. `v1.5.0`), update **both** in the same change — do **not** create git tags from routine chart PRs:
 
 1. `deploy/helm/daari/Chart.yaml` → `appVersion: "X.Y.Z"`
 2. `deploy/helm/daari/values.yaml` → `image.tag: "X.Y.Z"`
@@ -75,7 +75,7 @@ verified:
 ```yaml
 image:
   repository: ghcr.io/naveenreddyalka/daari
-  tag: "1.4.0"   # kept for Chart sync / docs; ignored when digest is set
+  tag: "1.5.0"   # kept for Chart sync / docs; ignored when digest is set
   digest: "sha256:…"  # Deployment + backup CronJob render repository@sha256:…
 ```
 

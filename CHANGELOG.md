@@ -4,6 +4,10 @@ All notable changes to daari. Format loosely follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-11 · [notes](docs/RELEASE-v1.5.0.md)
+
+**Customer install of main** — about 1,150 commits since v1.4.0. `pip install daari` was still 1.4.0 from 2026-09-08. This tag is that tree: gateway surface (speech, batches, extractions, Ollama tools), tenancy (BYOK, app groups, zero retention), frontier pricing and the flex gate, and the observability added on main since September. See [RELEASE-v1.5.0.md](docs/RELEASE-v1.5.0.md).
+
 ## [1.4.0] — 2026-09-03 · [notes](docs/RELEASE-v1.4.0.md)
 
 **Apache 2.0, supply chain & enterprise gateway** — ~70 commits since v1.3.0: Apache 2.0 relicense, cosign-signed ghcr images with SBOM/provenance, MCP governance/guardrails/Tasks, `secret://` (+ oauth), OpenAI-compat local backends, FinOps headers, fleet upgrade guide. See [RELEASE-v1.4.0.md](docs/RELEASE-v1.4.0.md).

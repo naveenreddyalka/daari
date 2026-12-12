@@ -81,7 +81,7 @@ additive PG column batch after a bad bump use `daari migrate --downgrade`
 
 ```bash
 helm upgrade daari deploy/helm/daari \
-  --reuse-values --set image.tag=1.4.0 \
+  --reuse-values --set image.tag=1.5.0 \
   --atomic --timeout 5m
 ```
 

@@ -10650,6 +10650,27 @@ unrelated providers may continue; if none remain, the pool fails closed with HTT
 (`byok_only_miss`) and `credential_source` attribution. Covered by
 `tests/unit/test_frontier_is_byok_only.py` and `tests/integration/test_gateway_flow.py`.
 
+### Routing: `allow_safety_retention_openai` dial for ZDR marketplace / `openai/*` legs ([#2540](https://github.com/naveenreddyalka/daari/issues/2540))
+
+<!-- tracking:#2540 -->
+**Status:** Done (2026-12-11). Added `allow_safety_retention_openai` across
+`ProviderPreferences`, `ProviderFloorConfig`, `frontier`, `guardrails` / profiles, and
+per-key/team metadata plus `safety_retention` slot tagging on `FrontierProviderConfig` /
+`ProviderSlot` / `openrouter_slot`. Under ZDR for `openai/*` or OpenAI-hosted targets,
+`false` excludes Safety Retention endpoints and fails closed with HTTP 400
+(`ZdrSafetyRetentionUnavailable`) while forwarding
+`provider.allow_safety_retention_openai: false` on OpenRouter legs; `true` or unset keeps
+prior ZDR slot selection. Operator floors may tighten but never weaken stricter client/key
+preferences; `daari doctor` tips when `provider_floor.zdr` is enabled with the dial unset.
+Covered by `tests/unit/test_allow_safety_retention_openai.py` and
+`tests/integration/test_gateway_flow.py`.
+
+### Release v1.5.0 — publish current main to PyPI
+
+<!-- tracking:v1.5.0 -->
+**Status:** Done (2026-12-11). Package version, Helm `appVersion` / `image.tag`, changelog, and [RELEASE-v1.5.0.md](RELEASE-v1.5.0.md) move the installable release from v1.4.0 (2026-09-08) to the tree on main. Maintainer directed the tag and GitHub release, which publishes PyPI (`publish.yml`) and the ghcr image (`docker.yml`).
+
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

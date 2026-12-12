@@ -19,6 +19,7 @@ class ProviderPreferences(BaseModel):
     max_price: dict[str, Any] | None = None
     allow_fallbacks: bool | None = None
     allow_provisional_providers: bool | None = None
+    allow_safety_retention_openai: bool | None = None
 
 
 class ProvisionalProvidersUnavailable(Exception):
@@ -36,6 +37,18 @@ class ZdrUnavailable(Exception):
 
     def __init__(self) -> None:
         super().__init__("no configured L6 provider declares zdr; refusing to drop the constraint")
+
+
+class ZdrSafetyRetentionUnavailable(Exception):
+    """`zdr: true` + `allow_safety_retention_openai: false` left only Safety Retention slots (#2540)."""
+
+    def __init__(self, model: str | None = None) -> None:
+        self.model = model
+        suffix = f" for {model!r}" if model else ""
+        super().__init__(
+            f"only Safety Retention OpenAI endpoint(s) match under provider.zdr{suffix} "
+            "and allow_safety_retention_openai is false; refusing to drop the ZDR constraint"
+        )
 
 
 class ZdrRetentionConflict(Exception):
@@ -116,6 +129,8 @@ def merge_provider_floor(
     floor_ignore = list(getattr(floor, "ignore", None) or []) or None
     floor_allow_provisional = getattr(floor, "allow_provisional_providers", None)
     deny_provisional = floor_allow_provisional is False
+    floor_allow_sr = getattr(floor, "allow_safety_retention_openai", None)
+    deny_sr = floor_allow_sr is False
     prov_ignore = (
         [str(item).strip() for item in (provisional_providers or ()) if str(item).strip()]
         if deny_provisional
@@ -135,6 +150,7 @@ def merge_provider_floor(
             only=floor_only,
             ignore=merged_ignore or None,
             allow_provisional_providers=False if deny_provisional else None,
+            allow_safety_retention_openai=False if deny_sr else None,
         )
 
     zdr = True if floor_zdr else bool(client.zdr)
@@ -147,6 +163,11 @@ def merge_provider_floor(
         allow_provisional: bool | None = False
     else:
         allow_provisional = client.allow_provisional_providers
+
+    if deny_sr:
+        allow_sr: bool | None = False
+    else:
+        allow_sr = client.allow_safety_retention_openai
 
     only: list[str] | None
     if floor_only is not None and client.only is not None:
@@ -176,6 +197,7 @@ def merge_provider_floor(
             "only": only,
             "ignore": ignore,
             "allow_provisional_providers": allow_provisional,
+            "allow_safety_retention_openai": allow_sr,
         }
     )
 
@@ -259,6 +281,91 @@ def require_zdr_slot(prefs: ProviderPreferences | None, slots: list[Any]) -> Non
         return
     if not any(bool(getattr(slot, "zdr", False)) for slot in slots):
         raise ZdrUnavailable()
+
+
+def _is_openai_model_id(model: str | None) -> bool:
+    blob = (model or "").strip().lower()
+    return blob.startswith("openai/") or blob.startswith("openai.")
+
+
+def is_openai_target(model: str | None, slot: Any | None = None) -> bool:
+    """True when the request model or slot targets an openai/* or OpenAI-hosted endpoint (#2540)."""
+    if _is_openai_model_id(model):
+        return True
+    if slot is None:
+        return False
+    slot_id = str(getattr(slot, "id", "") or "").strip().lower()
+    if slot_id == "openai":
+        return True
+    executor = getattr(slot, "executor", None)
+    if executor is not None:
+        if _is_openai_model_id(str(getattr(executor, "default_model", "") or "")):
+            return True
+        if str(getattr(executor, "provider", "") or "").strip().lower() == "openai":
+            return True
+        exec_base = str(getattr(executor, "base_url", "") or "").lower()
+        if "api.openai.com" in exec_base or "chatgpt.com/backend-api/codex" in exec_base:
+            return True
+    if _is_openai_model_id(str(getattr(slot, "model", "") or "")):
+        return True
+    base = str(getattr(slot, "base_url", "") or "").lower()
+    return "api.openai.com" in base or "chatgpt.com/backend-api/codex" in base
+
+
+def apply_safety_retention_policy(
+    prefs: ProviderPreferences | None,
+    *,
+    allow_safety_retention_openai: bool | None,
+) -> ProviderPreferences | None:
+    """Propagate allow_safety_retention_openai=False on ZDR OpenRouter legs (#2540)."""
+    if prefs is None or not prefs.zdr:
+        return prefs
+    deny = (
+        allow_safety_retention_openai is False
+        or prefs.allow_safety_retention_openai is False
+    )
+    if not deny or prefs.allow_safety_retention_openai is False:
+        return prefs
+    return prefs.model_copy(update={"allow_safety_retention_openai": False})
+
+
+def require_zdr_safety_retention_ok(
+    prefs: ProviderPreferences | None,
+    slots: list[Any],
+    *,
+    model: str | None = None,
+    pool_allow_safety_retention_openai: bool | None = None,
+    meta_allow_safety_retention_openai: bool | None = None,
+) -> None:
+    """Fail closed when ZDR + allow_safety_retention_openai=False leaves only Safety Retention slots (#2540)."""
+    if prefs is None or not prefs.zdr:
+        return
+    zdr_slots = [slot for slot in slots if bool(getattr(slot, "zdr", False))]
+    if not zdr_slots:
+        return
+    kept = 0
+    skipped_sr = False
+    for slot in zdr_slots:
+        floor = getattr(slot, "provider_floor", None)
+        deny = (
+            pool_allow_safety_retention_openai is False
+            or meta_allow_safety_retention_openai is False
+            or prefs.allow_safety_retention_openai is False
+            or (
+                floor is not None
+                and getattr(floor, "allow_safety_retention_openai", None) is False
+            )
+        )
+        if (
+            deny
+            and bool(getattr(slot, "safety_retention", False))
+            and is_openai_target(model, slot)
+        ):
+            skipped_sr = True
+            continue
+        kept += 1
+    if kept == 0 and skipped_sr:
+        raise ZdrSafetyRetentionUnavailable(model)
 
 
 def require_zdr_retention_ok(

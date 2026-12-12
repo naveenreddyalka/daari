@@ -741,6 +741,7 @@ class ProviderFloorConfig(BaseModel):
     only: list[str] | None = None
     ignore: list[str] | None = None
     allow_provisional_providers: bool | None = None
+    allow_safety_retention_openai: bool | None = None
 
     def is_set(self) -> bool:
         return any(
@@ -750,6 +751,7 @@ class ProviderFloorConfig(BaseModel):
                 bool(self.only),
                 bool(self.ignore),
                 self.allow_provisional_providers is False,
+                self.allow_safety_retention_openai is False,
             )
         )
 
@@ -768,6 +770,9 @@ class FrontierProviderConfig(BaseModel):
     cooldown_seconds: float = 30.0
     # Zero-data-retention. Required when the client sends `provider.zdr`.
     zdr: bool = False
+    # True when this ZDR-capable OpenAI / OpenRouter slot uses OpenAI Safety
+    # Retention (abuse-prevention retention, no training) rather than full ZDR (#2540).
+    safety_retention: bool = False
     # True when this marketplace / OpenRouter slot targets a provisional provider (#2513).
     provisional: bool = False
     # Free-form residency label (e.g. us, eu). Matched against virtual-key /
@@ -952,6 +957,15 @@ class FrontierSettings(RuntimeSettings):
             "Additional OpenRouter provider slugs treated as provisional and "
             "unioned into provider.ignore when allow_provisional_providers is "
             "false (#2513)."
+        ),
+    )
+    allow_safety_retention_openai: bool | None = Field(
+        default=None,
+        description=(
+            "When false and ZDR is enforced for openai/* or OpenAI-hosted models, "
+            "exclude Safety Retention endpoints (only full ZDR slots are eligible; "
+            "fails closed on miss) and forward provider.allow_safety_retention_openai=false "
+            "on OpenRouter legs. True or unset keeps today's ZDR slot selection (#2540)."
         ),
     )
     # Operator overrides merged over the builtin gpt-6-astra table (#1173).
@@ -2914,6 +2928,15 @@ class GuardrailSettings(BaseModel):
             "under this guardrail block or profile exclude provisional providers "
             "(floor: clients cannot override false to true). Non-OpenRouter L6 "
             "slots are unaffected. Default true (#2513)."
+        ),
+    )
+    allow_safety_retention_openai: bool | None = Field(
+        default=None,
+        description=(
+            "When false and ZDR is enforced for openai/* or OpenAI-hosted models, "
+            "requests under this guardrail block or profile exclude OpenAI Safety "
+            "Retention endpoints (floor: may tighten, never weaken a stricter "
+            "client/key preference). Default unset (#2540)."
         ),
     )
     profiles: dict[str, "GuardrailProfileSettings"] = Field(
