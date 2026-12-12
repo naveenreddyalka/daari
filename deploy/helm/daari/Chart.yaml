@@ -6,4 +6,4 @@ type: application
 version: 0.2.0
 # Must match pyproject.toml / daari.__version__ / values image.tag after each release.
 # Agents/humans: bump appVersion + values.yaml image.tag together; do not create git tags here.
-appVersion: "1.4.0"
+appVersion: "1.5.0"

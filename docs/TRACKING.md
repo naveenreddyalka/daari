@@ -10652,6 +10652,11 @@ preferences; `daari doctor` tips when `provider_floor.zdr` is enabled with the d
 Covered by `tests/unit/test_allow_safety_retention_openai.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Release v1.5.0 — publish current main to PyPI
+
+<!-- tracking:v1.5.0 -->
+**Status:** Done (2026-12-11). Package version, Helm `appVersion` / `image.tag`, changelog, and [RELEASE-v1.5.0.md](RELEASE-v1.5.0.md) move the installable release from v1.4.0 (2026-09-08) to the tree on main. Maintainer directed the tag and GitHub release, which publishes PyPI (`publish.yml`) and the ghcr image (`docker.yml`).
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

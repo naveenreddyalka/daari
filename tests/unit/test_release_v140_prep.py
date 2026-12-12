@@ -22,15 +22,10 @@ def _pyproject_version() -> str:
     return match.group(1)
 
 
-def test_package_version_is_140():
-    assert _pyproject_version() == VERSION
-    assert daari.__version__ == VERSION
-
-
-def test_readme_status_points_at_140():
-    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert f"v{VERSION}" in readme
-    assert f"RELEASE-v{VERSION}.md" in readme
+def test_v140_release_notes_remain():
+    assert (REPO_ROOT / "docs/RELEASE-v1.4.0.md").is_file()
+    assert _pyproject_version() != ""
+    assert daari.__version__ != ""
 
 
 def test_release_notes_exist_and_lead_with_license_and_supply_chain():
