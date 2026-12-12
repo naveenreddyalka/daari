@@ -335,3 +335,5 @@ class InternalResponse(BaseModel):
     # Ordered Responses `output` items when the frontier path must not flatten
     # interleaved reasoning / function_call / message turns (#2298).
     output_items: list[dict[str, Any]] | None = None
+    # OpenRouter/OpenAI chat message annotations (citations) for batch results (#2542).
+    annotations: list[Any] | None = None

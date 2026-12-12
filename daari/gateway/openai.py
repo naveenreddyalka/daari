@@ -130,6 +130,26 @@ NO_TOOLS_HINT = (
 PLAIN_TEXT_HINT = NO_TOOLS_HINT
 
 
+def normalize_chat_annotations(raw: Any) -> list[Any]:
+    """Preserve OpenRouter/OpenAI chat annotations for batch round-trip (#2542).
+
+    Known ``type`` values (``file``, ``url_citation``, ``web_search_citation``)
+    and unknown future types are kept opaquely. ``None`` becomes ``[]`` so the
+    wire shape never emits ``null`` where clients expect a list.
+    """
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return []
+    out: list[Any] = []
+    for item in raw:
+        if isinstance(item, dict):
+            out.append(dict(item))
+        else:
+            out.append(item)
+    return out
+
+
 class ChatMessage(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -140,6 +160,8 @@ class ChatMessage(BaseModel):
     reasoning: str | None = None
     # OpenAI / DeepSeek / llama.cpp assistant reasoning channel (#2299).
     reasoning_content: str | None = None
+    # OpenRouter ChatAnnotation variants on assistant messages (#2542).
+    annotations: list[Any] | None = None
 
 
 class EmbeddingsRequest(BaseModel):
@@ -830,6 +852,8 @@ def build_chat_completion_payload(
         reasoning_text = None
     tool_calls = list(response.tool_calls) if response.tool_calls else None
     finish = response.finish_reason or ("tool_calls" if tool_calls else "stop")
+    # Always emit a list (never null) so batch /results JSONL stays wire-shaped (#2542).
+    annotations = normalize_chat_annotations(getattr(response, "annotations", None))
     payload = ChatCompletionResponse(
         id=f"chatcmpl-{uuid.uuid4().hex[:12]}",
         created=int(time.time()),
@@ -842,6 +866,7 @@ def build_chat_completion_payload(
                     tool_calls=tool_calls,
                     reasoning=reasoning_text,
                     reasoning_content=reasoning_text,
+                    annotations=annotations,
                 ),
                 finish_reason=finish,
             )
@@ -853,7 +878,13 @@ def build_chat_completion_payload(
         },
         daari_meta=meta if include_daari_meta else None,
     )
-    return payload.model_dump(exclude_none=True)
+    dumped = payload.model_dump(exclude_none=True)
+    # model_dump(exclude_none=True) would drop annotations=[] — force the field.
+    try:
+        dumped["choices"][0]["message"]["annotations"] = annotations
+    except (KeyError, IndexError, TypeError):
+        pass
+    return dumped
 
 
 def _openai_completion_body(

@@ -146,6 +146,9 @@ class OpenAICompatExecutor:
             if isinstance(raw_reasoning, str) and raw_reasoning.strip()
             else None
         )
+        from daari.gateway.openai import normalize_chat_annotations
+
+        annotations = normalize_chat_annotations(message.get("annotations"))
         latency_ms = int((time.perf_counter() - started) * 1000)
         return InternalResponse(
             content=content,
@@ -154,6 +157,7 @@ class OpenAICompatExecutor:
             tool_calls=tool_calls,
             reasoning_content=reasoning_content,
             daari_meta=self._meta(model, latency_ms),
+            annotations=annotations if annotations else None,
         )
 
     async def stream(self, request: InternalRequest) -> AsyncIterator[dict]:

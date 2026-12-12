@@ -1006,6 +1006,7 @@ class FrontierExecutor:
         )
         reasoning_encrypted = None
         output_items = None
+        chat_annotations = None
         finish_reason = "stop"
         if anthropic:
             content = text_from_anthropic_content(data.get("content"))
@@ -1034,6 +1035,9 @@ class FrontierExecutor:
             content = message.get("content", "") or ""
             tool_calls = message.get("tool_calls")
             finish_reason = "tool_calls" if tool_calls else (choice.get("finish_reason") or "stop")
+            from daari.gateway.openai import normalize_chat_annotations
+
+            chat_annotations = normalize_chat_annotations(message.get("annotations"))
         latency_ms = int((time.perf_counter() - started) * 1000)
         prompt_chars = sum(len(message.content or "") for message in request.messages)
         input_tokens, output_tokens, estimated = openai_token_usage(data, prompt_chars, content)
@@ -1115,4 +1119,5 @@ class FrontierExecutor:
             daari_meta=meta,
             reasoning_encrypted=reasoning_encrypted,
             output_items=output_items,
+            annotations=chat_annotations if chat_annotations else None,
         )
