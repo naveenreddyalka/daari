@@ -125,7 +125,8 @@ grant fail-closed; BYOK `is_exclusive` + headers + OAuth
 `context_management` via compact-to-fit; data-policy / zero_retention /
 EFS / ZDR metrics; healthcare catalog + PHI/BAA tip; image provider
 prefs + priority/cached billing; omit-`X-Daari-*`; flex gate; facade
-tools; tenant-BYOK breaker; 513–517 band.
+tools; tenant-BYOK breaker; Sol promo end-date honesty (gpt-5.6 →
+baseline 2026-11-30, pinned by CI); 513–517 band.
 
 ---
 
