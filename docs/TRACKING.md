@@ -10692,6 +10692,24 @@ streaming TTS, `mp3`/`pcm`/`wav`, and voice count. Documented in
 `compare-openrouter.md` and `budgets-frontier.md`. Covered by
 `tests/unit/test_seed_tts_pricing.py`.
 
+### Auth: BYOK `frontier_is_required` — block shared capacity for covered models ([#2552](https://github.com/naveenreddyalka/daari/issues/2552))
+
+<!-- tracking:#2552 -->
+**Status:** Done (2026-12-13). Added `frontier_is_required` and optional
+`frontier_allowed_models` across `frontier_binding`, `VirtualKeyStore` /
+`PostgresVirtualKeyStore`, `AuthClaims` / `RequestMeta`, admin read redaction,
+and `/v1/daari/keys/{id}` / `/v1/daari/teams/{id}` PATCH. Coverage is the
+explicit list when set, otherwise the binding layer's `allowed_models`; unset
+means every model. In `FrontierPool.execute` and `stream`, after a bound
+credential fails, shared slots for that provider are skipped only when their
+model is covered (`is_required_skip`); uncovered models keep today's
+fallthrough, and unrelated providers still continue. If nothing remains, the
+pool fails closed (`is_required_miss`, HTTP 404) with `credential_source`
+attribution. Precedence: `frontier_is_exclusive` fails closed first;
+`frontier_is_byok_only` wins over `frontier_is_required` and blocks the whole
+provider family. Covered by `tests/unit/test_frontier_is_required.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
