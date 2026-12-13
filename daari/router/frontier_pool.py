@@ -45,6 +45,7 @@ from daari.auth.frontier_binding import (
     FrontierBindingError,
     credential_source_for_meta,
     raise_byok_only_miss,
+    raise_required_miss,
     raise_exclusive_miss,
     record_frontier_binding,
     resolve_bound_key,
@@ -121,6 +122,48 @@ def _binding_source_for_request(request: InternalRequest) -> str | None:
     )
 
 
+def _binding_present(request: InternalRequest) -> bool:
+    return bool(
+        getattr(request.meta, "frontier_api_key", None)
+        or getattr(request.meta, "frontier_pool", None)
+    )
+
+
+def _byok_only_active(request: InternalRequest) -> bool:
+    return bool(getattr(request.meta, "frontier_is_byok_only", False)) and _binding_present(
+        request
+    )
+
+
+def _is_required_active(request: InternalRequest) -> bool:
+    """Model-scoped shared-capacity block. byok_only wins when both are set (#2552)."""
+    if _byok_only_active(request):
+        return False
+    return bool(getattr(request.meta, "frontier_is_required", False)) and _binding_present(
+        request
+    )
+
+
+def _slot_covered_by_required(request: InternalRequest, slot: ProviderSlot) -> bool:
+    from daari.auth.frontier_binding import credential_covers_model
+
+    model = str(getattr(getattr(slot, "executor", None), "default_model", "") or "")
+    return credential_covers_model(
+        getattr(request.meta, "frontier_allowed_models", None),
+        model,
+    )
+
+
+def _note_required_block(
+    request: InternalRequest,
+    slot: ProviderSlot,
+    family: str,
+    blocked: set[str],
+) -> None:
+    if _slot_covered_by_required(request, slot):
+        blocked.add(family)
+
+
 def _slots_for_request(request: InternalRequest, slots: list[ProviderSlot]) -> list[ProviderSlot]:
     """Apply optional named frontier_pool pin from team/key BYOK (#2216)."""
     pin = getattr(request.meta, "frontier_pool", None)
@@ -138,6 +181,12 @@ def _slots_for_request(request: InternalRequest, slots: list[ProviderSlot]) -> l
             )
         if getattr(request.meta, "frontier_is_byok_only", False):
             raise_byok_only_miss(
+                reason=f"frontier_pool {wanted!r} is not a configured provider slot",
+                source=source,
+                metrics=_pool_metrics(slots),
+            )
+        if _is_required_active(request):
+            raise_required_miss(
                 reason=f"frontier_pool {wanted!r} is not a configured provider slot",
                 source=source,
                 metrics=_pool_metrics(slots),
@@ -541,11 +590,10 @@ class FrontierPool:
 
         errors: list[str] = []
         prior_refusal_cost = 0.0
-        byok_only_active = bool(getattr(request.meta, "frontier_is_byok_only", False)) and bool(
-            getattr(request.meta, "frontier_api_key", None)
-            or getattr(request.meta, "frontier_pool", None)
-        )
+        byok_only_active = _byok_only_active(request)
+        required_active = _is_required_active(request)
         blocked_providers: set[str] = set()
+        required_blocked: set[str] = set()
         for index, slot in enumerate(slots):
             family = _provider_family_for_slot(slot)
             if byok_only_active and family in blocked_providers:
@@ -561,9 +609,28 @@ class FrontierPool:
                     source=_binding_source_for_request(request),
                 )
                 continue
+            if (
+                required_active
+                and family in required_blocked
+                and _slot_covered_by_required(request, slot)
+            ):
+                add_step(
+                    "frontier_skip",
+                    provider=slot.id,
+                    reason="is_required_provider_blocked",
+                    provider_family=family,
+                )
+                record_frontier_binding(
+                    getattr(slot.executor, "metrics", None) or _pool_metrics(self.slots),
+                    outcome="is_required_skip",
+                    source=_binding_source_for_request(request),
+                )
+                continue
             if not slot.breaker.allow():
                 if byok_only_active:
                     blocked_providers.add(family)
+                elif required_active:
+                    _note_required_block(request, slot, family, required_blocked)
                 add_step(
                     "frontier_skip",
                     provider=slot.id,
@@ -707,6 +774,8 @@ class FrontierPool:
                     )
                 if byok_only_active:
                     blocked_providers.add(family)
+                elif required_active:
+                    _note_required_block(request, slot, family, required_blocked)
                 continue
             finally:
                 if regional_base != original_base and hasattr(slot.executor, "base_url"):
@@ -723,6 +792,12 @@ class FrontierPool:
             )
         if byok_only_active:
             raise_byok_only_miss(
+                reason=", ".join(errors) or "none tried",
+                source=_binding_source_for_request(request),
+                metrics=_pool_metrics(self.slots),
+            )
+        if required_active and required_blocked:
+            raise_required_miss(
                 reason=", ".join(errors) or "none tried",
                 source=_binding_source_for_request(request),
                 metrics=_pool_metrics(self.slots),
@@ -769,11 +844,10 @@ class FrontierPool:
         )
 
         errors: list[str] = []
-        byok_only_active = bool(getattr(request.meta, "frontier_is_byok_only", False)) and bool(
-            getattr(request.meta, "frontier_api_key", None)
-            or getattr(request.meta, "frontier_pool", None)
-        )
+        byok_only_active = _byok_only_active(request)
+        required_active = _is_required_active(request)
         blocked_providers: set[str] = set()
+        required_blocked: set[str] = set()
         for slot in slots:
             family = _provider_family_for_slot(slot)
             if byok_only_active and family in blocked_providers:
@@ -789,9 +863,28 @@ class FrontierPool:
                     source=_binding_source_for_request(request),
                 )
                 continue
+            if (
+                required_active
+                and family in required_blocked
+                and _slot_covered_by_required(request, slot)
+            ):
+                add_step(
+                    "frontier_skip",
+                    provider=slot.id,
+                    reason="is_required_provider_blocked",
+                    provider_family=family,
+                )
+                record_frontier_binding(
+                    getattr(slot.executor, "metrics", None) or _pool_metrics(self.slots),
+                    outcome="is_required_skip",
+                    source=_binding_source_for_request(request),
+                )
+                continue
             if not slot.breaker.allow():
                 if byok_only_active:
                     blocked_providers.add(family)
+                elif required_active:
+                    _note_required_block(request, slot, family, required_blocked)
                 continue
             try:
                 key = _key_for_slot(slot, request)
@@ -860,6 +953,8 @@ class FrontierPool:
                     )
                 if byok_only_active:
                     blocked_providers.add(family)
+                elif required_active:
+                    _note_required_block(request, slot, family, required_blocked)
                 continue
 
         if getattr(request.meta, "frontier_is_exclusive", False) and (
@@ -873,6 +968,12 @@ class FrontierPool:
             )
         if byok_only_active:
             raise_byok_only_miss(
+                reason=", ".join(errors) or "none tried",
+                source=_binding_source_for_request(request),
+                metrics=_pool_metrics(self.slots),
+            )
+        if required_active and required_blocked:
+            raise_required_miss(
                 reason=", ".join(errors) or "none tried",
                 source=_binding_source_for_request(request),
                 metrics=_pool_metrics(self.slots),
