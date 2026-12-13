@@ -103,6 +103,17 @@ _LIVE_CATALOG_MODELS: tuple[str, ...] = ("gpt-live-1.1", "gpt-live-1")
 for _live_model in _LIVE_CATALOG_MODELS:
     _FRONTIER_CAPABILITIES[_live_model] = _LIVE_CAPABILITIES
 
+# OpenRouter Seed-TTS 3.0 — streaming text→audio; discovery + FinOps (#2543).
+_TTS_CAPABILITIES: frozenset[str] = frozenset({"audio", "speech", "streaming_tts"})
+_TTS_CATALOG_MODELS: tuple[str, ...] = (
+    "bytedance-seed/seed-tts-3-0",
+    "seed-tts-3-0",
+)
+_TTS_RESPONSE_FORMATS: tuple[str, ...] = ("mp3", "pcm", "wav")
+_TTS_VOICE_COUNT = 502
+for _tts_model in _TTS_CATALOG_MODELS:
+    _FRONTIER_CAPABILITIES[_tts_model] = _TTS_CAPABILITIES
+
 # OpenAI healthcare model configurations — same multimodal set as parent
 # Astra/Sol; always listed on /v1/models for discovery honesty (#2453).
 _HEALTHCARE_CATALOG_MODELS: tuple[str, ...] = (
@@ -275,6 +286,11 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
             card["modalities"] = {"input": ["audio"], "output": ["audio"]}
             # Catalog honesty only — do not claim a working Live WS route.
             card["live_route"] = False
+        if model_id in _TTS_CATALOG_MODELS or "speech" in set(caps):
+            card["modalities"] = {"input": ["text"], "output": ["audio"]}
+            card["streaming"] = True
+            card["response_formats"] = list(_TTS_RESPONSE_FORMATS)
+            card["voices"] = {"count": _TTS_VOICE_COUNT}
         cards.append(card)
 
     local_union: set[str] = set()
@@ -344,6 +360,10 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
     # OpenAI Live duration catalog — discovery honesty only (#2394).
     for model_id in _LIVE_CATALOG_MODELS:
         add(model_id, "openai", _LIVE_CAPABILITIES)
+
+    # OpenRouter Seed-TTS 3.0 — discovery honesty for speech filters (#2543).
+    for model_id in _TTS_CATALOG_MODELS:
+        add(model_id, "openrouter", _TTS_CAPABILITIES)
 
     # OpenAI healthcare configs — discovery honesty (#2453).
     for model_id in _HEALTHCARE_CATALOG_MODELS:

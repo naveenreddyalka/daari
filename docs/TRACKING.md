@@ -10681,6 +10681,17 @@ in `docs/developer/guides/features/batches.md` and
 `docs/developer/resources/compare-openrouter.md`. Covered by
 `tests/unit/test_batch_chat_annotations.py`.
 
+### Pricing: Seed-TTS 3.0 catalog rates and speech capabilities ([#2543](https://github.com/naveenreddyalka/daari/issues/2543))
+
+<!-- tracking:#2543 -->
+**Status:** Done (2026-12-13). Shipped `bytedance-seed/seed-tts-3-0` (alias
+`seed-tts-3-0`) at OpenRouter day-one **$20/M characters** with
+`han_character_weight: 2`; `price_speech` bills frontier legs from billable
+input characters (Han×2), not audio-byte token math. `/v1/models` cards mark
+streaming TTS, `mp3`/`pcm`/`wav`, and voice count. Documented in
+`compare-openrouter.md` and `budgets-frontier.md`. Covered by
+`tests/unit/test_seed_tts_pricing.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
