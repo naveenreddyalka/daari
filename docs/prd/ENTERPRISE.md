@@ -13,31 +13,34 @@
 
 ## Where daari stands (verified in-tree, 2026-12-13)
 
-**Loop velocity.** First scan of the day after the 12-12 pm GPT-6.3
-watch landed. Eligible `auto-dev` backlog is **72** (≥20 cap) — this
-run files **zero** new issues so the drain can continue. Keep the
-CI-pinned Sol promo cue (`test_sol_promo_end_date`: gpt-5.6 → baseline
-**2026-11-30**).
+**Loop velocity.** Second scan of the day — the morning PRD landed
+05:35 UTC; this is a delta-only pass over 05:35→17:01. Eligible
+`auto-dev` backlog is **72** (≥20 cap) — this run files **zero** new
+issues so the drain can continue. Keep the CI-pinned Sol promo cue
+(`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
 
-**Outward (delta since the 12-12 pm scan).** LiteLLM same-day triple:
-stable **1.113.4** (spend-ledger delivery single-pod; FIPS image always
-runs `fips_mode` and seals session/MCP state tokens), LTS **1.108.31**
-(Bedrock-hosted OpenAI chat keeps `prompt_cache_breakpoint` when
-`drop_params` is on), and **1.114.0-rc.3** still the hold — retarget
-watch **533**. Flat elsewhere: Portkey **2.36.0**; Kong **2.3.3**;
-OpenRouter (latest API changelog 12-03); Anthropic (12-11 Compliance
-API project deletion still newest); OpenAI (no post–GPT-6.3 Astra
-API changelog); Ollama **0.40.22**; vLLM **0.35.0**; llama.cpp daily
-builds; MCP spec. GPT-6.3 Astra watch **542** unchanged (still absent
-from catalog).
+**Outward (delta since the 12-13 morning scan).** LiteLLM **1.112.6**
+backports single-pod spend-ledger delivery (with the
+`LITELLM_ACCOUNTING_DELIVERY_ENABLED` per-pod opt-out) to the 1.112
+line — folds into watch **533**; **1.115.0-dev.2** is a dev cut
+(ignore until rc). OpenRouter's generated Python SDK **1.3.285**
+(12-13) adds a **`3d` `api_type`** enum on `GET /generations` — first
+wire sign of a 3D-generation modality in the ledger; the docs
+changelog still ends at 12-03 and daari has zero `api_type`/`3d`
+handling → OR watch note, file only when 3D endpoints/models render.
+semantic-router **v1.4.0** (12-08) is SDK-side typed decision answers
+— not gateway-shaped. Flat elsewhere: Portkey **2.36.0**; Kong OSS
+**3.9.5**; OpenAI (12-11 GPT-6.3 still newest); Anthropic (12-11);
+Ollama **0.40.22**; vLLM **0.35.0**; llama.cpp daily builds; MCP spec
+2026-07-28; RouteLLM / OptiLLM / GPTCache dormant. GPT-6.3 Astra
+watch **542** unchanged (still absent from catalog).
 
-**Inward theme: 518–522 drained to fence.** Seed-TTS 3.0 catalog rates
-+ Han×2 speech billing **Shipped** (12-13) — 518–522 now open only on
-the 11-26→11-28 hermetic fence. BYOK triad remainder is still
-`is_required` only; Safety Retention google/other (524), compare bumps
-(533), Ollama/vLLM docs (539/540), Portkey 2.36 ports/OAuth parity
-(537), pre-auth spend silence, Carbon cliff pins, and prior fences
-remain open under the cap.
+**Inward: zero merges in window.** Seed-TTS 3.0 **Shipped** this
+morning — 518–522 open only on the 11-26→11-28 hermetic fence. BYOK
+triad remainder is still `is_required` only; Safety Retention
+google/other (524), compare bumps (533), Ollama/vLLM docs (539/540),
+Portkey 2.36 ports/OAuth parity (537), pre-auth spend silence, Carbon
+cliff pins, and prior fences remain open under the cap.
 
 ---
 
@@ -94,7 +97,8 @@ gpt-live WebRTC / Redis-shared cooldowns / Meta Muse / Live Avatar /
 FOCUS 1.5 dashboards / Rust forwarding-policy; full OpenRouter alignment
 plugin; SCIM org-role mappings; OR capacity / SCIM-group guardrails; TEE
 catalog rates until `provider.tee` ships; `SpeechOutputModality.languages`
-until speech-model discovery; Portkey 2.36 Gemini-on-Messages thought
+until speech-model discovery; OR `3d` generation `api_type` (python-sdk
+1.3.285) until 3D endpoints/models render on the changelog; Portkey 2.36 Gemini-on-Messages thought
 signatures (daari's Messages ingress is model-agnostic — revisit if local
 Gemini tiers emit signatures) + Realtime forward-headers (row 8); vLLM
 `/v1/realtime` and `connex`/`sparse_disk` weight-transfer planes until
@@ -112,12 +116,15 @@ org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
 Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
 SCIM / Web IQ — demand-triggered.
 
-Verified this run: LiteLLM GitHub tags `v1.113.4` / `v1.108.31` /
-`v1.114.0-rc.3` (no newer rc); Seed-TTS rates in
-`_DEFAULT_MODEL_PRICES` + Han weight speech billing; zero `gpt-6.3` in
-catalog (stops at the 11-17 gpt-6.2-astra/sol wave) and zero
-`video_read` / persistent-reasoning handling in `daari/` — watch 542
-still covers catalog + doors. Prior (12-12 pm): GPT-6.3 Astra watch
+Verified this run (pm): LiteLLM tags `v1.112.6` (spend-ledger backport
+only) + `v1.115.0-dev.2` (dev, ignore) — `v1.113.4` / `v1.108.31`
+floors and `v1.114.0-rc.3` hold unchanged; OpenRouter python-sdk
+`v1.3.285` release body (sole diff = `api_type.enum(3d)` on
+generations); zero `api_type` / `3d` in `daari/`. Prior (12-13 am):
+Seed-TTS rates in `_DEFAULT_MODEL_PRICES` + Han weight speech billing;
+zero `gpt-6.3` in catalog and zero `video_read` /
+persistent-reasoning handling — watch 542 still covers catalog +
+doors. Prior (12-12 pm): GPT-6.3 Astra watch
 opened. Prior (12-12 am): Safety Retention openai dial in-tree;
 compare floors still cite older pins until watch 533 lands (stable
 bump target **1.113.4**, LTS **1.108.31**, hold **1.114.0-rc.3**).
@@ -164,6 +171,16 @@ promo end-date honesty (gpt-5.6 → baseline 2026-11-30, pinned by CI);
 ---
 
 ## Changelog
+
+- **2026-12-13 pm (delta scan; LiteLLM 1.112.6 backport; OR `3d`
+  `api_type`; backlog cap)** — Second scan of the day (morning PRD
+  landed 05:35 UTC). Outward: LiteLLM **1.112.6** backports single-pod
+  spend-ledger delivery to the 1.112 line (folds into watch 533);
+  **1.115.0-dev.2** dev cut ignored; OpenRouter python-sdk **1.3.285**
+  adds a `3d` `api_type` on `GET /generations` (3D-modality leading
+  indicator → OR watch note); semantic-router v1.4.0 SDK-only typing.
+  Flat elsewhere. Inward: zero merges in window. Eligible backlog 72 →
+  filed **zero**.
 
 - **2026-12-13 (LiteLLM 1.113.4 / LTS 1.108.31; Seed-TTS Shipped;
   backlog cap)** — Outward: LiteLLM stable **1.113.4** (single-pod
