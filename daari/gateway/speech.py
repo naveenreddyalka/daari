@@ -248,13 +248,32 @@ def estimate_audio_duration_seconds(
 
 
 def _tts_catalog_entry(model: str, pricing: Any) -> Any | None:
+    """Resolve a speech pricing row, following ``alias_of`` / ``pricing_provider``."""
     from daari.pricing import matching_model_key
 
     table = getattr(pricing, "models", None) or {}
     key = matching_model_key(model, table)
     if key is None:
         return None
-    return table[key]
+    entry = table[key]
+    seen: set[str] = {key}
+    while True:
+        alias = None
+        for name in ("alias_of", "pricing_provider"):
+            raw = (
+                entry.get(name) if isinstance(entry, dict) else getattr(entry, name, None)
+            )
+            text = str(raw or "").strip()
+            if text:
+                alias = text
+                break
+        if not alias:
+            return entry
+        next_key = matching_model_key(alias, table)
+        if next_key is None or next_key in seen:
+            return entry
+        seen.add(next_key)
+        entry = table[next_key]
 
 
 def _catalog_billing_unit(entry: Any) -> str | None:
@@ -270,6 +289,38 @@ def _catalog_rate(entry: Any, field: str) -> float | None:
     if raw is None:
         return None
     return float(raw)
+
+
+def _is_han_character(ch: str) -> bool:
+    """True for CJK ideographs billed at Han weight on Seed-TTS (#2543)."""
+    if not ch:
+        return False
+    code = ord(ch)
+    return (
+        0x3400 <= code <= 0x4DBF  # CJK Extension A
+        or 0x4E00 <= code <= 0x9FFF  # CJK Unified
+        or 0xF900 <= code <= 0xFAFF  # Compatibility Ideographs
+        or 0x20000 <= code <= 0x2A6DF  # Extension B
+        or 0x2A700 <= code <= 0x2B73F  # Extension C
+        or 0x2B740 <= code <= 0x2B81F  # Extension D
+        or 0x2B820 <= code <= 0x2CEAF  # Extension E
+        or 0x2CEB0 <= code <= 0x2EBEF  # Extension F
+        or 0x30000 <= code <= 0x3134F  # Extension G
+        or 0x2F800 <= code <= 0x2FA1F  # Compatibility Supplement
+    )
+
+
+def billable_speech_characters(text: str, *, han_weight: float = 1.0) -> int:
+    """Count input characters for per-character TTS; Han may weigh >1 (#2543)."""
+    if not text:
+        return 0
+    weight = float(han_weight) if han_weight and han_weight > 0 else 1.0
+    if weight == 1.0:
+        return len(text)
+    total = 0.0
+    for ch in text:
+        total += weight if _is_han_character(ch) else 1.0
+    return int(round(total))
 
 
 def price_speech(
@@ -288,7 +339,9 @@ def price_speech(
     Local legs always return ``cost_usd=0`` while still recording duration-based
     output tokens for metrics. Token-priced models (``gpt-4o-mini-tts``) use
     20 audio tokens/s; ``billing_unit=per_character`` models (``tts-1`` /
-    ``tts-1-hd``) bill input characters at ``input_per_1m``.
+    ``tts-1-hd`` / Seed-TTS) bill input characters at ``input_per_1m``. When
+    the catalog sets ``han_character_weight`` (Seed-TTS 3.0), Han ideographs
+    count as that many billable characters (#2543).
     """
     from daari.pricing import cost_usd
 
@@ -299,7 +352,8 @@ def price_speech(
     billing_unit = _catalog_billing_unit(entry) if entry is not None else None
 
     if billing_unit == "per_character":
-        chars = len(text)
+        han_weight = _catalog_rate(entry, "han_character_weight") if entry is not None else None
+        chars = billable_speech_characters(text, han_weight=han_weight or 1.0)
         rate = _catalog_rate(entry, "input_per_1m") if entry is not None else None
         cost = 0.0 if rate is None else (chars / 1_000_000.0) * float(rate)
         charge = SpeechCharge(

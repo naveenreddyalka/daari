@@ -459,6 +459,16 @@ remains an enterprise watch (PRD row 8), not a shipped route. Backend
 model/tool token usage still bills separately from duration. Local TTS/ASR
 paths stay $0.
 
+### Seed-TTS 3.0 (OpenRouter)
+
+`bytedance-seed/seed-tts-3-0` (alias `seed-tts-3-0`) ships **per-character**
+rates from OpenRouter's 2026-11-25 listing: **$20 / 1M input characters**,
+with `han_character_weight: 2` so each Han ideograph counts as two billable
+characters on the speech ledger. `/v1/models` advertises streaming TTS,
+`mp3` / `pcm` / `wav` response formats, and voice count for modality
+filters. Point `tts.base_url` at an OpenRouter-compatible speech endpoint
+to bill frontier Seed-TTS legs; local Phonon / `lfm3-audio` stays $0.
+
 ### Context-threshold pricing
 
 Optional fields on a `pricing.models` entry switch the **entire** request to a

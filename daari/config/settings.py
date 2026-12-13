@@ -1810,6 +1810,9 @@ class ModelPrice(BaseModel):
     usd_per_page: float | None = None
     # Duration catalog unit when usd_per_minute* applies (e.g. "per_minute").
     billing_unit: str | None = None
+    # When set (e.g. 2.0), Han / CJK ideographs count as this many billable
+    # characters for ``billing_unit=per_character`` speech legs (#2543).
+    han_character_weight: float | None = None
     # Promo / intro window end (ISO 8601 date or datetime, UTC). On or after
     # this instant, ``baseline`` rates bill instead of the top-level rates (#2297).
     effective_to: str | None = None
@@ -2336,6 +2339,19 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
     "gpt-4o-mini-tts": {
         "input_per_1m": 0.60,
         "output_per_1m": 12.00,
+    },
+    # ByteDance Seed-TTS 3.0 on OpenRouter (2026-11-25): $20/M input characters;
+    # Han characters count as 2 (#2543). https://openrouter.ai/bytedance-seed/seed-tts-3-0
+    "bytedance-seed/seed-tts-3-0": {
+        "input_per_1m": 20.00,
+        "output_per_1m": 0.0,
+        "billing_unit": "per_character",
+        "han_character_weight": 2.0,
+        "launched": "2026-11-25",
+        "supports_flex": False,
+    },
+    "seed-tts-3-0": {
+        "alias_of": "bytedance-seed/seed-tts-3-0",
     },
     # OpenAI speech-to-text (#2250). Minute rates for duration-billed models;
     # gpt-4o-* transcribe family also ships token rates when ``usage`` is present.
