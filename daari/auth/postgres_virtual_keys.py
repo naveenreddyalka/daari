@@ -274,6 +274,9 @@ class PostgresVirtualKeyStore:
         frontier_api_key: str | None = None,
         frontier_pool: str | None = None,
         frontier_is_exclusive: bool = False,
+        frontier_is_byok_only: bool = False,
+        frontier_is_required: bool = False,
+        frontier_allowed_models: list[str] | tuple[str, ...] | None = None,
     ) -> Team:
         if self._inner is not None:
             return self._inner.create_team(
@@ -301,6 +304,9 @@ class PostgresVirtualKeyStore:
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
                 frontier_is_exclusive=frontier_is_exclusive,
+                frontier_is_byok_only=frontier_is_byok_only,
+                frontier_is_required=frontier_is_required,
+                frontier_allowed_models=frontier_allowed_models,
             )
         if not self.enabled:
             raise RuntimeError("virtual key store is disabled")
@@ -354,8 +360,11 @@ class PostgresVirtualKeyStore:
         ips = coerce_ips(allowed_ips)
         meta = write_ips_to_meta(meta, allowed_ips=ips)
         from daari.auth.frontier_binding import (
+            allowed_models_from_meta,
             binding_from_meta,
+            byok_only_from_meta,
             exclusive_from_meta,
+            required_from_meta,
             write_binding_to_meta,
         )
 
@@ -363,15 +372,24 @@ class PostgresVirtualKeyStore:
             frontier_api_key is not None
             or frontier_pool is not None
             or frontier_is_exclusive
+            or frontier_is_byok_only
+            or frontier_is_required
+            or frontier_allowed_models is not None
         ):
             meta = write_binding_to_meta(
                 meta,
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
                 frontier_is_exclusive=frontier_is_exclusive,
+                frontier_is_byok_only=frontier_is_byok_only,
+                frontier_is_required=frontier_is_required,
+                frontier_allowed_models=frontier_allowed_models,
             )
         bound_key, bound_pool = binding_from_meta(meta)
         bound_exclusive = exclusive_from_meta(meta)
+        bound_byok_only = byok_only_from_meta(meta)
+        bound_required = required_from_meta(meta)
+        bound_coverage = allowed_models_from_meta(meta)
         team_id = secrets.token_hex(8)
         created = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as conn:
@@ -410,6 +428,9 @@ class PostgresVirtualKeyStore:
                         frontier_api_key=existing_key,
                         frontier_pool=existing_pool,
                         frontier_is_exclusive=exclusive_from_meta(existing_meta),
+                        frontier_is_byok_only=byok_only_from_meta(existing_meta),
+                        frontier_is_required=required_from_meta(existing_meta),
+                        frontier_allowed_models=allowed_models_from_meta(existing_meta),
                         metadata=existing_meta,
                     )
                 cur.execute(
@@ -453,6 +474,9 @@ class PostgresVirtualKeyStore:
             frontier_api_key=bound_key,
             frontier_pool=bound_pool,
             frontier_is_exclusive=bound_exclusive,
+            frontier_is_byok_only=bound_byok_only,
+            frontier_is_required=bound_required,
+            frontier_allowed_models=bound_coverage,
             metadata=meta,
         )
 
@@ -585,7 +609,13 @@ class PostgresVirtualKeyStore:
                 row = cur.fetchone()
         if row is None:
             return None
-        from daari.auth.frontier_binding import binding_from_meta, exclusive_from_meta
+        from daari.auth.frontier_binding import (
+            allowed_models_from_meta,
+            binding_from_meta,
+            byok_only_from_meta,
+            exclusive_from_meta,
+            required_from_meta,
+        )
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
 
@@ -610,6 +640,9 @@ class PostgresVirtualKeyStore:
             frontier_api_key=bound_key,
             frontier_pool=bound_pool,
             frontier_is_exclusive=exclusive_from_meta(team_meta),
+            frontier_is_byok_only=byok_only_from_meta(team_meta),
+            frontier_is_required=required_from_meta(team_meta),
+            frontier_allowed_models=allowed_models_from_meta(team_meta),
             metadata=team_meta,
         )
 
@@ -618,7 +651,13 @@ class PostgresVirtualKeyStore:
             return self._inner.list_teams()
         if not self.enabled:
             return []
-        from daari.auth.frontier_binding import binding_from_meta, exclusive_from_meta
+        from daari.auth.frontier_binding import (
+            allowed_models_from_meta,
+            binding_from_meta,
+            byok_only_from_meta,
+            exclusive_from_meta,
+            required_from_meta,
+        )
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
 
@@ -654,6 +693,9 @@ class PostgresVirtualKeyStore:
                     frontier_api_key=bound_key,
                     frontier_pool=bound_pool,
                     frontier_is_exclusive=exclusive_from_meta(team_meta),
+            frontier_is_byok_only=byok_only_from_meta(team_meta),
+            frontier_is_required=required_from_meta(team_meta),
+            frontier_allowed_models=allowed_models_from_meta(team_meta),
                     metadata=team_meta,
                 )
             )
@@ -1450,6 +1492,9 @@ class PostgresVirtualKeyStore:
         frontier_api_key: str | None | object = _UNSET,
         frontier_pool: str | None | object = _UNSET,
         frontier_is_exclusive: bool | object = _UNSET,
+        frontier_is_byok_only: bool | object = _UNSET,
+        frontier_is_required: bool | object = _UNSET,
+        frontier_allowed_models: Any = _UNSET,
     ) -> bool:
         if self._inner is not None:
             return self._inner.update_frontier_binding(
@@ -1457,6 +1502,9 @@ class PostgresVirtualKeyStore:
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
                 frontier_is_exclusive=frontier_is_exclusive,
+                frontier_is_byok_only=frontier_is_byok_only,
+                frontier_is_required=frontier_is_required,
+                frontier_allowed_models=frontier_allowed_models,
             )
         if not self.enabled:
             return False
@@ -1477,6 +1525,9 @@ class PostgresVirtualKeyStore:
                     frontier_api_key=frontier_api_key,
                     frontier_pool=frontier_pool,
                     frontier_is_exclusive=frontier_is_exclusive,
+                    frontier_is_byok_only=frontier_is_byok_only,
+                    frontier_is_required=frontier_is_required,
+                    frontier_allowed_models=frontier_allowed_models,
                     unset_sentinel=_UNSET,
                 )
                 cur.execute(
@@ -1495,6 +1546,9 @@ class PostgresVirtualKeyStore:
         frontier_api_key: str | None | object = _UNSET,
         frontier_pool: str | None | object = _UNSET,
         frontier_is_exclusive: bool | object = _UNSET,
+        frontier_is_byok_only: bool | object = _UNSET,
+        frontier_is_required: bool | object = _UNSET,
+        frontier_allowed_models: Any = _UNSET,
     ) -> bool:
         if self._inner is not None:
             return self._inner.update_team_frontier_binding(
@@ -1502,6 +1556,9 @@ class PostgresVirtualKeyStore:
                 frontier_api_key=frontier_api_key,
                 frontier_pool=frontier_pool,
                 frontier_is_exclusive=frontier_is_exclusive,
+                frontier_is_byok_only=frontier_is_byok_only,
+                frontier_is_required=frontier_is_required,
+                frontier_allowed_models=frontier_allowed_models,
             )
         if not self.enabled:
             return False
@@ -1521,6 +1578,9 @@ class PostgresVirtualKeyStore:
                     frontier_api_key=frontier_api_key,
                     frontier_pool=frontier_pool,
                     frontier_is_exclusive=frontier_is_exclusive,
+                    frontier_is_byok_only=frontier_is_byok_only,
+                    frontier_is_required=frontier_is_required,
+                    frontier_allowed_models=frontier_allowed_models,
                     unset_sentinel=_UNSET,
                 )
                 cur.execute(

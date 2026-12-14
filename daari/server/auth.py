@@ -66,6 +66,9 @@ class AuthClaims:
     team_frontier_api_key: str | None = None
     team_frontier_pool: str | None = None
     team_frontier_is_exclusive: bool = False
+    team_frontier_is_byok_only: bool = False
+    team_frontier_is_required: bool = False
+    team_frontier_allowed_models: tuple[str, ...] | None = None
     # True when claims came from resolve-grace cache during a PG blip (#2163).
     grace_served: bool = False
     # First matching app group id stamped during auth/budget resolution (#2530).
@@ -205,16 +208,23 @@ def apply_auth_claims_to_meta(
             binding_credential_source,
             binding_source,
             effective_binding,
+            effective_byok_only,
             effective_exclusive,
+            effective_required,
+            resolve_coverage_patterns,
         )
 
         vk = getattr(claims, "virtual_key", None)
         key_api = getattr(vk, "frontier_api_key", None) if vk is not None else None
         key_pool = getattr(vk, "frontier_pool", None) if vk is not None else None
         key_exclusive = bool(getattr(vk, "frontier_is_exclusive", False)) if vk is not None else False
+        key_byok_only = bool(getattr(vk, "frontier_is_byok_only", False)) if vk is not None else False
+        key_required = bool(getattr(vk, "frontier_is_required", False)) if vk is not None else False
         team_api = getattr(claims, "team_frontier_api_key", None)
         team_pool = getattr(claims, "team_frontier_pool", None)
         team_exclusive = bool(getattr(claims, "team_frontier_is_exclusive", False))
+        team_byok_only = bool(getattr(claims, "team_frontier_is_byok_only", False))
+        team_required = bool(getattr(claims, "team_frontier_is_required", False))
         bound_key, bound_pool = effective_binding(
             key_api_key=key_api,
             key_pool=key_pool,
@@ -239,6 +249,32 @@ def apply_auth_claims_to_meta(
                 team_api_key=team_api,
                 team_pool=team_pool,
                 team_exclusive=team_exclusive,
+            )
+            meta.frontier_is_byok_only = effective_byok_only(
+                key_api_key=key_api,
+                key_pool=key_pool,
+                key_byok_only=key_byok_only,
+                team_api_key=team_api,
+                team_pool=team_pool,
+                team_byok_only=team_byok_only,
+            )
+            meta.frontier_is_required = effective_required(
+                key_api_key=key_api,
+                key_pool=key_pool,
+                key_required=key_required,
+                team_api_key=team_api,
+                team_pool=team_pool,
+                team_required=team_required,
+            )
+            if key_api or key_pool:
+                explicit = getattr(vk, "frontier_allowed_models", None) if vk is not None else None
+                access = getattr(vk, "allowed_models", None) if vk is not None else None
+            else:
+                explicit = getattr(claims, "team_frontier_allowed_models", None)
+                access = getattr(claims, "team_allowed_models", None)
+            meta.frontier_allowed_models = resolve_coverage_patterns(
+                explicit=explicit,
+                access=access,
             )
     # Key / team signal_overrides (#2050). Empty list is intentional clear.
     if getattr(meta, "key_signal_overrides", None) is None:
@@ -336,6 +372,9 @@ def apply_selected_team(
     claims.team_frontier_api_key = getattr(team, "frontier_api_key", None)
     claims.team_frontier_pool = getattr(team, "frontier_pool", None)
     claims.team_frontier_is_exclusive = bool(getattr(team, "frontier_is_exclusive", False))
+    claims.team_frontier_is_byok_only = bool(getattr(team, "frontier_is_byok_only", False))
+    claims.team_frontier_is_required = bool(getattr(team, "frontier_is_required", False))
+    claims.team_frontier_allowed_models = getattr(team, "frontier_allowed_models", None)
     from daari.gateway.guardrails import resolve_profile_name
 
     key_meta = getattr(claims.virtual_key, "metadata", None) if claims.virtual_key else None
@@ -384,6 +423,9 @@ def _claims_from_virtual_key(
     team_frontier_api_key = None
     team_frontier_pool = None
     team_frontier_is_exclusive = False
+    team_frontier_is_byok_only = False
+    team_frontier_is_required = False
+    team_frontier_allowed_models = None
     team_metadata = None
     team_scope = "global"
     team_row = None
@@ -404,6 +446,9 @@ def _claims_from_virtual_key(
             team_frontier_api_key = getattr(team, "frontier_api_key", None)
             team_frontier_pool = getattr(team, "frontier_pool", None)
             team_frontier_is_exclusive = bool(getattr(team, "frontier_is_exclusive", False))
+            team_frontier_is_byok_only = bool(getattr(team, "frontier_is_byok_only", False))
+            team_frontier_is_required = bool(getattr(team, "frontier_is_required", False))
+            team_frontier_allowed_models = getattr(team, "frontier_allowed_models", None)
     return AuthClaims(
         kind="virtual",
         key_id=key.key_id,
@@ -426,6 +471,9 @@ def _claims_from_virtual_key(
         team_frontier_api_key=team_frontier_api_key,
         team_frontier_pool=team_frontier_pool,
         team_frontier_is_exclusive=team_frontier_is_exclusive,
+        team_frontier_is_byok_only=team_frontier_is_byok_only,
+        team_frontier_is_required=team_frontier_is_required,
+        team_frontier_allowed_models=team_frontier_allowed_models,
         grace_served=grace_served,
     )
 

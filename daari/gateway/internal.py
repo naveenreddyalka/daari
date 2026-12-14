@@ -180,6 +180,12 @@ class RequestMeta(BaseModel):
     frontier_credential_source: str | None = None
     # OpenRouter-shaped exclusive BYOK: no shared-pool fallthrough (#2510).
     frontier_is_exclusive: bool = False
+    # OpenRouter-shaped is_byok_only: block shared capacity for the failed provider (#2541).
+    frontier_is_byok_only: bool = False
+    # OpenRouter-shaped is_required: block shared capacity for covered models (#2552).
+    # byok_only wins when both are true. None coverage means every model.
+    frontier_is_required: bool = False
+    frontier_allowed_models: list[str] | None = None
     # Per-turn Responses ``instructions`` kept off the cacheable input prefix (#2376).
     responses_instructions: str | None = None
     # Background Responses ``completion_window`` (``2h`` / ``8h``) for ledger (#2377).
@@ -333,3 +339,5 @@ class InternalResponse(BaseModel):
     # Ordered Responses `output` items when the frontier path must not flatten
     # interleaved reasoning / function_call / message turns (#2298).
     output_items: list[dict[str, Any]] | None = None
+    # OpenRouter/OpenAI chat message annotations (citations) for batch results (#2542).
+    annotations: list[Any] | None = None

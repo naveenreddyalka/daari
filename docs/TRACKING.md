@@ -10637,6 +10637,19 @@ Covered by `tests/unit/test_anthropic_tool_call_id_validation.py` and
 conversation snapshots, compact MLX Engram history buffers, `llama-server` bump, and the
 Metal-only short-history caveat. Covered by `tests/unit/test_ollama_04019_floor_docs.py`.
 
+### Auth: BYOK `frontier_is_byok_only` — block shared capacity for the whole frontier provider ([#2541](https://github.com/naveenreddyalka/daari/issues/2541))
+
+<!-- tracking:#2541 -->
+**Status:** Done (2026-12-11). Added `frontier_is_byok_only` across `frontier_binding`,
+`VirtualKeyStore` / `PostgresVirtualKeyStore`, `AuthClaims` / `RequestMeta`, admin read
+redaction, and `/v1/daari/keys/{id}` / `/v1/daari/teams/{id}` PATCH (rejecting `true`
+without a bound credential/pool or with fallback-only credentials with HTTP 400). In
+`FrontierPool.execute` and `stream`, once a bound credential fails or exhausts a provider
+family, remaining shared slots for that same provider are skipped (`byok_only_skip`) while
+unrelated providers may continue; if none remain, the pool fails closed with HTTP 404
+(`byok_only_miss`) and `credential_source` attribution. Covered by
+`tests/unit/test_frontier_is_byok_only.py` and `tests/integration/test_gateway_flow.py`.
+
 ### Routing: `allow_safety_retention_openai` dial for ZDR marketplace / `openai/*` legs ([#2540](https://github.com/naveenreddyalka/daari/issues/2540))
 
 <!-- tracking:#2540 -->
@@ -10656,6 +10669,46 @@ Covered by `tests/unit/test_allow_safety_retention_openai.py` and
 
 <!-- tracking:v1.5.0 -->
 **Status:** Done (2026-12-11). Package version, Helm `appVersion` / `image.tag`, changelog, and [RELEASE-v1.5.0.md](RELEASE-v1.5.0.md) move the installable release from v1.4.0 (2026-09-08) to the tree on main. Maintainer directed the tag and GitHub release, which publishes PyPI (`publish.yml`) and the ghcr image (`docker.yml`).
+
+### Batches: preserve ChatAnnotation citation variants on create and /results ([#2542](https://github.com/naveenreddyalka/daari/issues/2542))
+
+<!-- tracking:#2542 -->
+**Status:** Done (2026-12-12). `ChatMessage.annotations` and `InternalResponse.annotations`
+plus `normalize_chat_annotations()` keep OpenRouter `file` / `url_citation` /
+`web_search_citation` (and unknown `type` values) through chat completion payloads and
+batch create → `/results` JSONL. Local legs emit `annotations: []` (not `null`). Documented
+in `docs/developer/guides/features/batches.md` and
+`docs/developer/resources/compare-openrouter.md`. Covered by
+`tests/unit/test_batch_chat_annotations.py`.
+
+### Pricing: Seed-TTS 3.0 catalog rates and speech capabilities ([#2543](https://github.com/naveenreddyalka/daari/issues/2543))
+
+<!-- tracking:#2543 -->
+**Status:** Done (2026-12-13). Shipped `bytedance-seed/seed-tts-3-0` (alias
+`seed-tts-3-0`) at OpenRouter day-one **$20/M characters** with
+`han_character_weight: 2`; `price_speech` bills frontier legs from billable
+input characters (Han×2), not audio-byte token math. `/v1/models` cards mark
+streaming TTS, `mp3`/`pcm`/`wav`, and voice count. Documented in
+`compare-openrouter.md` and `budgets-frontier.md`. Covered by
+`tests/unit/test_seed_tts_pricing.py`.
+
+### Auth: BYOK `frontier_is_required` — block shared capacity for covered models ([#2552](https://github.com/naveenreddyalka/daari/issues/2552))
+
+<!-- tracking:#2552 -->
+**Status:** Done (2026-12-13). Added `frontier_is_required` and optional
+`frontier_allowed_models` across `frontier_binding`, `VirtualKeyStore` /
+`PostgresVirtualKeyStore`, `AuthClaims` / `RequestMeta`, admin read redaction,
+and `/v1/daari/keys/{id}` / `/v1/daari/teams/{id}` PATCH. Coverage is the
+explicit list when set, otherwise the binding layer's `allowed_models`; unset
+means every model. In `FrontierPool.execute` and `stream`, after a bound
+credential fails, shared slots for that provider are skipped only when their
+model is covered (`is_required_skip`); uncovered models keep today's
+fallthrough, and unrelated providers still continue. If nothing remains, the
+pool fails closed (`is_required_miss`, HTTP 404) with `credential_source`
+attribution. Precedence: `frontier_is_exclusive` fails closed first;
+`frontier_is_byok_only` wins over `frontier_is_required` and blocks the whole
+provider family. Covered by `tests/unit/test_frontier_is_required.py` and
+`tests/integration/test_gateway_flow.py`.
 
 ## How to update
 

@@ -141,6 +141,33 @@ have:
   rather than across HF providers. See
   [Session affinity](../concepts/routing-tiers.md#session-affinity).
 
+## Seed-TTS 3.0 day-one rates (2026-11-25)
+
+OpenRouter listed ByteDance Seed **Seed-TTS 3.0**
+(`bytedance-seed/seed-tts-3-0`) on 2026-11-25: streaming TTS billed
+**$20 per million input characters**, with **Han characters counted as 2**
+billable units (so a million Hanzi is effectively $40). Outputs include
+MP3, PCM, and WAV; the marketplace advertises hundreds of voices plus
+inline audio tags / delivery controls.
+
+daari ships those rates in `pricing.models` (plus the short alias
+`seed-tts-3-0`) and bills `/v1/audio/speech` frontier legs from **input
+characters** with the same Han×2 accounting — not from audio-byte token
+fantasy. `/v1/models` cards mark text→audio modalities, streaming TTS,
+`mp3`/`pcm`/`wav` response formats, and voice count for discovery filters.
+Local Phonon / `lfm3-audio` speech stays $0 on the ledger. See
+[Budgets & frontier](../guides/configuration/budgets-frontier.md#seed-tts-30-openrouter).
+
+## Batch ChatAnnotation citations (2026-11-27)
+
+OpenRouter's 2026-11-27 API changelog added batch-facing annotation schemas
+(`ChatAnnotation` / `ChatFileAnnotation` / `ChatUrlCitationAnnotation` /
+`ChatWebSearchCitationAnnotation`) on `POST /batches` and
+`GET /batches/{id}/results`. daari keeps those objects on-box through batch
+create → status → `/results` JSONL (including unknown `type` values) and emits
+`annotations: []` for local legs that never produced citations. See
+[Batches — Chat annotations](../guides/features/batches.md#chat-annotations-citations).
+
 ## Scoped management keys (2026-11-16)
 
 OpenRouter's

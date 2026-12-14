@@ -185,6 +185,11 @@ def redact_key(
         "frontier_api_key": _redact_frontier_binding(getattr(key, "frontier_api_key", None)),
         "frontier_pool": getattr(key, "frontier_pool", None) or None,
         "frontier_is_exclusive": bool(getattr(key, "frontier_is_exclusive", False)),
+        "frontier_is_byok_only": bool(getattr(key, "frontier_is_byok_only", False)),
+        "frontier_is_required": bool(getattr(key, "frontier_is_required", False)),
+        "frontier_allowed_models": list(getattr(key, "frontier_allowed_models", None) or ())
+        if getattr(key, "frontier_allowed_models", None) is not None
+        else None,
         "signal_overrides": [
             rule.model_dump() if hasattr(rule, "model_dump") else dict(rule)
             for rule in (getattr(key, "signal_overrides", None) or ())
@@ -233,6 +238,11 @@ def redact_team(
         "frontier_api_key": _redact_frontier_binding(getattr(team, "frontier_api_key", None)),
         "frontier_pool": getattr(team, "frontier_pool", None) or None,
         "frontier_is_exclusive": bool(getattr(team, "frontier_is_exclusive", False)),
+        "frontier_is_byok_only": bool(getattr(team, "frontier_is_byok_only", False)),
+        "frontier_is_required": bool(getattr(team, "frontier_is_required", False)),
+        "frontier_allowed_models": list(getattr(team, "frontier_allowed_models", None) or ())
+        if getattr(team, "frontier_allowed_models", None) is not None
+        else None,
         "signal_overrides": [
             rule.model_dump() if hasattr(rule, "model_dump") else dict(rule)
             for rule in (getattr(team, "signal_overrides", None) or ())

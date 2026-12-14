@@ -13,6 +13,24 @@ batch drain items stay **platform-paid**: an item (or creating-request snapshot)
 with `bill_to=user_profile` fails closed as `invalid_request_error` (sibling
 items still run). Use `bill_to=self` or omit `billing_policy` on batch work.
 
+## Chat annotations (citations)
+
+OpenRouter's batch schemas (`ChatAnnotation`, `ChatFileAnnotation`,
+`ChatUrlCitationAnnotation`, `ChatWebSearchCitationAnnotation`) attach citation
+metadata to assistant messages. daari preserves those objects on batch create
+and through `/v1/batches/{id}/results` JSONL:
+
+| `type` | Meaning |
+|--------|---------|
+| `file` | Parsed file annotation (`file.hash` / `content`) |
+| `url_citation` | URL span citation (`url_citation.url` / indices) |
+| `web_search_citation` | Browse / web-search cite (`web_search_citation.*`) |
+| *(other)* | Kept opaquely for forward compatibility |
+
+Local / non-frontier batch legs that never produced citations still emit
+`annotations: []` (not `null`) on the assistant message so clients can treat
+the field as always present.
+
 ## Durability
 
 Jobs, items, and results persist to SQLite at `batches.path` (default
