@@ -397,6 +397,13 @@ def _estimate_tokens(text: str) -> int:
     return max(1, len(text) // 4)
 
 
+def _is_tool_search_function_name(name: str | None) -> bool:
+    from daari.gateway.deferred_tools import SEARCH_FUNCTION_NAMES
+
+    token = (name or "").strip()
+    return token in SEARCH_FUNCTION_NAMES
+
+
 def _tool_calls_to_output_items(tool_calls: list[Any]) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for call in tool_calls:
@@ -406,12 +413,27 @@ def _tool_calls_to_output_items(tool_calls: list[Any]) -> list[dict[str, Any]]:
         arguments = function.get("arguments") or "{}"
         if not isinstance(arguments, str):
             arguments = json.dumps(arguments)
+        name = function.get("name") or ""
+        call_id = call.get("id") or f"call_{uuid.uuid4().hex[:8]}"
+        if _is_tool_search_function_name(name):
+            # OpenRouter OutputItemToolSearchCall — on-box deferred search is server (#2554).
+            items.append(
+                {
+                    "type": "tool_search_call",
+                    "id": f"tsc_{uuid.uuid4().hex[:12]}",
+                    "call_id": call_id,
+                    "execution": "server",
+                    "arguments": arguments,
+                    "status": "completed",
+                }
+            )
+            continue
         items.append(
             {
                 "type": "function_call",
                 "id": f"fc_{uuid.uuid4().hex[:12]}",
-                "call_id": call.get("id") or f"call_{uuid.uuid4().hex[:8]}",
-                "name": function.get("name") or "",
+                "call_id": call_id,
+                "name": name,
                 "arguments": arguments,
                 "status": "completed",
             }
@@ -898,7 +920,32 @@ def _replay_events_from_stored(
                     "item": {**item, "status": item.get("status") or "completed"},
                 },
             )
+        elif item_type == "tool_search_call":
+            emit(
+                "response.output_item.added",
+                {
+                    "type": "response.output_item.added",
+                    "output_index": output_index,
+                    "item": {
+                        "type": "tool_search_call",
+                        "id": item_id,
+                        "call_id": item.get("call_id") or "",
+                        "execution": item.get("execution") or "server",
+                        "arguments": "",
+                        "status": "in_progress",
+                    },
+                },
+            )
+            emit(
+                "response.output_item.done",
+                {
+                    "type": "response.output_item.done",
+                    "output_index": output_index,
+                    "item": {**item, "status": item.get("status") or "completed"},
+                },
+            )
         else:
+            # Preserve unknown / future output-item types (incl. alignment metadata) (#2554).
             emit(
                 "response.output_item.done",
                 {
@@ -2083,23 +2130,42 @@ class ResponsesGatewayAdapter(GatewayAdapter):
                         continue
                     slot["arguments"] += str(piece)
                     if index not in tool_item_ids:
-                        item_id = f"fc_{uuid.uuid4().hex[:12]}"
+                        is_search = _is_tool_search_function_name(slot["name"])
+                        item_id = (
+                            f"tsc_{uuid.uuid4().hex[:12]}"
+                            if is_search
+                            else f"fc_{uuid.uuid4().hex[:12]}"
+                        )
                         tool_item_ids[index] = item_id
+                        added_item: dict[str, Any]
+                        if is_search:
+                            added_item = {
+                                "type": "tool_search_call",
+                                "id": item_id,
+                                "call_id": slot["id"],
+                                "execution": "server",
+                                "arguments": "",
+                                "status": "in_progress",
+                            }
+                        else:
+                            added_item = {
+                                "type": "function_call",
+                                "id": item_id,
+                                "call_id": slot["id"],
+                                "name": slot["name"],
+                                "arguments": "",
+                                "status": "in_progress",
+                            }
                         yield emit(
                             "response.output_item.added",
                             {
                                 "type": "response.output_item.added",
                                 "output_index": index + 1,
-                                "item": {
-                                    "type": "function_call",
-                                    "id": item_id,
-                                    "call_id": slot["id"],
-                                    "name": slot["name"],
-                                    "arguments": "",
-                                    "status": "in_progress",
-                                },
+                                "item": added_item,
                             },
                         )
+                    if _is_tool_search_function_name(slot["name"]):
+                        continue
                     yield emit(
                         "response.function_call_arguments.delta",
                         {
@@ -2177,24 +2243,38 @@ class ResponsesGatewayAdapter(GatewayAdapter):
         )
         output.append(completed_item)
         for index, slot in sorted(tool_acc.items()):
-            item_id = tool_item_ids.get(index, f"fc_{uuid.uuid4().hex[:12]}")
-            yield emit(
-                "response.function_call_arguments.done",
-                {
-                    "type": "response.function_call_arguments.done",
-                    "item_id": item_id,
-                    "output_index": index + 1,
-                    "arguments": slot["arguments"],
-                },
+            is_search = _is_tool_search_function_name(slot["name"])
+            item_id = tool_item_ids.get(
+                index,
+                f"tsc_{uuid.uuid4().hex[:12]}" if is_search else f"fc_{uuid.uuid4().hex[:12]}",
             )
-            done_item = {
-                "type": "function_call",
-                "id": item_id,
-                "call_id": slot["id"],
-                "name": slot["name"],
-                "arguments": slot["arguments"],
-                "status": "completed",
-            }
+            if not is_search:
+                yield emit(
+                    "response.function_call_arguments.done",
+                    {
+                        "type": "response.function_call_arguments.done",
+                        "item_id": item_id,
+                        "output_index": index + 1,
+                        "arguments": slot["arguments"],
+                    },
+                )
+                done_item = {
+                    "type": "function_call",
+                    "id": item_id,
+                    "call_id": slot["id"],
+                    "name": slot["name"],
+                    "arguments": slot["arguments"],
+                    "status": "completed",
+                }
+            else:
+                done_item = {
+                    "type": "tool_search_call",
+                    "id": item_id,
+                    "call_id": slot["id"],
+                    "execution": "server",
+                    "arguments": slot["arguments"],
+                    "status": "completed",
+                }
             yield emit(
                 "response.output_item.done",
                 {"type": "response.output_item.done", "output_index": index + 1, "item": done_item},

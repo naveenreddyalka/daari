@@ -116,6 +116,8 @@ class RequestMeta(BaseModel):
     allow_provisional_providers: bool | None = None
     # Key/team/guardrail floor for OpenAI Safety Retention under ZDR (#2540).
     allow_safety_retention_openai: bool | None = None
+    allow_safety_retention_google: bool | None = None
+    allow_safety_retention_other: bool | None = None
     # L6 residency pin from virtual key / team (#466).
     region_pin: str | None = None
     # Expanded model allowlist (#708). None = that side does not restrict.
@@ -182,6 +184,10 @@ class RequestMeta(BaseModel):
     frontier_is_exclusive: bool = False
     # OpenRouter-shaped is_byok_only: block shared capacity for the failed provider (#2541).
     frontier_is_byok_only: bool = False
+    # OpenRouter-shaped is_required: block shared capacity for covered models (#2552).
+    # byok_only wins when both are true. None coverage means every model.
+    frontier_is_required: bool = False
+    frontier_allowed_models: list[str] | None = None
     # Per-turn Responses ``instructions`` kept off the cacheable input prefix (#2376).
     responses_instructions: str | None = None
     # Background Responses ``completion_window`` (``2h`` / ``8h``) for ledger (#2377).

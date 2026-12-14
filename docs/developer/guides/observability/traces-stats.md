@@ -84,8 +84,11 @@ frontier bindings consumed at L6: `source` is `key` or `team` (whichever
 layer supplied that binding side; key wins), `outcome` is `signed` (an L6
 attempt signed with the bound credential), `pin_unmatched` (`frontier_pool`
 names no configured slot → 502), `unresolvable` (`secret://` ref failed
-or resolved empty → 502), or `exclusive_miss` (`frontier_is_exclusive` and
-the bound credential cannot serve → 404). Global-key traffic never
+or resolved empty → 502), `exclusive_miss` (`frontier_is_exclusive` and
+the bound credential cannot serve → 404), `byok_only_skip` / `byok_only_miss`
+(shared capacity blocked for the whole provider; byok-only wins when
+`frontier_is_required` is also set), or `is_required_skip` / `is_required_miss`
+(shared capacity blocked only for models the credential covers). Global-key traffic never
 increments; the map is empty until the first bound request. The Prometheus
 counterpart is `daari_frontier_binding_total{source,outcome}`.
 `http_5xx_failover` maps HTTP status → count of retries taken only because

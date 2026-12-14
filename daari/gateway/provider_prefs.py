@@ -20,6 +20,8 @@ class ProviderPreferences(BaseModel):
     allow_fallbacks: bool | None = None
     allow_provisional_providers: bool | None = None
     allow_safety_retention_openai: bool | None = None
+    allow_safety_retention_google: bool | None = None
+    allow_safety_retention_other: bool | None = None
 
 
 class ProvisionalProvidersUnavailable(Exception):
@@ -40,14 +42,20 @@ class ZdrUnavailable(Exception):
 
 
 class ZdrSafetyRetentionUnavailable(Exception):
-    """`zdr: true` + `allow_safety_retention_openai: false` left only Safety Retention slots (#2540)."""
+    """`zdr: true` + a Safety Retention dial false left only Safety Retention slots (#2540, #2553)."""
 
-    def __init__(self, model: str | None = None) -> None:
+    def __init__(self, model: str | None = None, *, dial: str | None = None) -> None:
         self.model = model
+        self.dial = dial or "allow_safety_retention_openai"
         suffix = f" for {model!r}" if model else ""
+        class_label = {
+            "allow_safety_retention_openai": "OpenAI",
+            "allow_safety_retention_google": "Google",
+            "allow_safety_retention_other": "non-OpenAI/Google",
+        }.get(self.dial, "provider")
         super().__init__(
-            f"only Safety Retention OpenAI endpoint(s) match under provider.zdr{suffix} "
-            "and allow_safety_retention_openai is false; refusing to drop the ZDR constraint"
+            f"only Safety Retention {class_label} endpoint(s) match under provider.zdr{suffix} "
+            f"and {self.dial} is false; refusing to drop the ZDR constraint"
         )
 
 
@@ -131,6 +139,10 @@ def merge_provider_floor(
     deny_provisional = floor_allow_provisional is False
     floor_allow_sr = getattr(floor, "allow_safety_retention_openai", None)
     deny_sr = floor_allow_sr is False
+    floor_allow_sr_google = getattr(floor, "allow_safety_retention_google", None)
+    deny_sr_google = floor_allow_sr_google is False
+    floor_allow_sr_other = getattr(floor, "allow_safety_retention_other", None)
+    deny_sr_other = floor_allow_sr_other is False
     prov_ignore = (
         [str(item).strip() for item in (provisional_providers or ()) if str(item).strip()]
         if deny_provisional
@@ -151,6 +163,8 @@ def merge_provider_floor(
             ignore=merged_ignore or None,
             allow_provisional_providers=False if deny_provisional else None,
             allow_safety_retention_openai=False if deny_sr else None,
+            allow_safety_retention_google=False if deny_sr_google else None,
+            allow_safety_retention_other=False if deny_sr_other else None,
         )
 
     zdr = True if floor_zdr else bool(client.zdr)
@@ -168,6 +182,14 @@ def merge_provider_floor(
         allow_sr: bool | None = False
     else:
         allow_sr = client.allow_safety_retention_openai
+    if deny_sr_google:
+        allow_sr_google: bool | None = False
+    else:
+        allow_sr_google = client.allow_safety_retention_google
+    if deny_sr_other:
+        allow_sr_other: bool | None = False
+    else:
+        allow_sr_other = client.allow_safety_retention_other
 
     only: list[str] | None
     if floor_only is not None and client.only is not None:
@@ -198,6 +220,8 @@ def merge_provider_floor(
             "ignore": ignore,
             "allow_provisional_providers": allow_provisional,
             "allow_safety_retention_openai": allow_sr,
+            "allow_safety_retention_google": allow_sr_google,
+            "allow_safety_retention_other": allow_sr_other,
         }
     )
 
@@ -288,6 +312,19 @@ def _is_openai_model_id(model: str | None) -> bool:
     return blob.startswith("openai/") or blob.startswith("openai.")
 
 
+def _is_google_model_id(model: str | None) -> bool:
+    blob = (model or "").strip().lower()
+    return blob.startswith("google/") or blob.startswith("google.")
+
+
+def _is_google_host(url: str) -> bool:
+    base = (url or "").lower()
+    return (
+        "generativelanguage.googleapis.com" in base
+        or "aiplatform.googleapis.com" in base
+    )
+
+
 def is_openai_target(model: str | None, slot: Any | None = None) -> bool:
     """True when the request model or slot targets an openai/* or OpenAI-hosted endpoint (#2540)."""
     if _is_openai_model_id(model):
@@ -312,21 +349,83 @@ def is_openai_target(model: str | None, slot: Any | None = None) -> bool:
     return "api.openai.com" in base or "chatgpt.com/backend-api/codex" in base
 
 
+def is_google_target(model: str | None, slot: Any | None = None) -> bool:
+    """True when the request model or slot targets a google/* or Google-hosted endpoint (#2553)."""
+    if _is_google_model_id(model):
+        return True
+    if slot is None:
+        return False
+    slot_id = str(getattr(slot, "id", "") or "").strip().lower()
+    if slot_id in {"google", "gemini"}:
+        return True
+    executor = getattr(slot, "executor", None)
+    if executor is not None:
+        if _is_google_model_id(str(getattr(executor, "default_model", "") or "")):
+            return True
+        provider = str(getattr(executor, "provider", "") or "").strip().lower()
+        if provider in {"google", "gemini"}:
+            return True
+        if _is_google_host(str(getattr(executor, "base_url", "") or "")):
+            return True
+    if _is_google_model_id(str(getattr(slot, "model", "") or "")):
+        return True
+    return _is_google_host(str(getattr(slot, "base_url", "") or ""))
+
+
+def is_other_target(model: str | None, slot: Any | None = None) -> bool:
+    """True when the target is neither OpenAI- nor Google-class (#2553)."""
+    return not is_openai_target(model, slot) and not is_google_target(model, slot)
+
+
+def _dial_denied(
+    *,
+    prefs: ProviderPreferences | None,
+    floor: Any,
+    pool_dial: bool | None,
+    meta_dial: bool | None,
+    prefs_attr: str,
+    floor_attr: str,
+) -> bool:
+    if pool_dial is False or meta_dial is False:
+        return True
+    if prefs is not None and getattr(prefs, prefs_attr, None) is False:
+        return True
+    if floor is not None and getattr(floor, floor_attr, None) is False:
+        return True
+    return False
+
+
+def safety_retention_dial_for(model: str | None, slot: Any | None = None) -> str:
+    """Named OpenRouter Safety Retention dial for this model/slot class (#2540, #2553)."""
+    if is_openai_target(model, slot):
+        return "allow_safety_retention_openai"
+    if is_google_target(model, slot):
+        return "allow_safety_retention_google"
+    return "allow_safety_retention_other"
+
+
 def apply_safety_retention_policy(
     prefs: ProviderPreferences | None,
     *,
-    allow_safety_retention_openai: bool | None,
+    allow_safety_retention_openai: bool | None = None,
+    allow_safety_retention_google: bool | None = None,
+    allow_safety_retention_other: bool | None = None,
 ) -> ProviderPreferences | None:
-    """Propagate allow_safety_retention_openai=False on ZDR OpenRouter legs (#2540)."""
+    """Propagate Safety Retention dial=false on ZDR OpenRouter legs (#2540, #2553)."""
     if prefs is None or not prefs.zdr:
         return prefs
-    deny = (
-        allow_safety_retention_openai is False
-        or prefs.allow_safety_retention_openai is False
-    )
-    if not deny or prefs.allow_safety_retention_openai is False:
+    updates: dict[str, bool] = {}
+    for attr, pool_val in (
+        ("allow_safety_retention_openai", allow_safety_retention_openai),
+        ("allow_safety_retention_google", allow_safety_retention_google),
+        ("allow_safety_retention_other", allow_safety_retention_other),
+    ):
+        deny = pool_val is False or getattr(prefs, attr, None) is False
+        if deny and getattr(prefs, attr, None) is not False:
+            updates[attr] = False
+    if not updates:
         return prefs
-    return prefs.model_copy(update={"allow_safety_retention_openai": False})
+    return prefs.model_copy(update=updates)
 
 
 def require_zdr_safety_retention_ok(
@@ -336,8 +435,12 @@ def require_zdr_safety_retention_ok(
     model: str | None = None,
     pool_allow_safety_retention_openai: bool | None = None,
     meta_allow_safety_retention_openai: bool | None = None,
+    pool_allow_safety_retention_google: bool | None = None,
+    meta_allow_safety_retention_google: bool | None = None,
+    pool_allow_safety_retention_other: bool | None = None,
+    meta_allow_safety_retention_other: bool | None = None,
 ) -> None:
-    """Fail closed when ZDR + allow_safety_retention_openai=False leaves only Safety Retention slots (#2540)."""
+    """Fail closed when ZDR + a Safety Retention dial=false leaves only SR slots (#2540, #2553)."""
     if prefs is None or not prefs.zdr:
         return
     zdr_slots = [slot for slot in slots if bool(getattr(slot, "zdr", False))]
@@ -345,27 +448,47 @@ def require_zdr_safety_retention_ok(
         return
     kept = 0
     skipped_sr = False
+    skipped_dial: str | None = None
     for slot in zdr_slots:
+        if not bool(getattr(slot, "safety_retention", False)):
+            kept += 1
+            continue
         floor = getattr(slot, "provider_floor", None)
-        deny = (
-            pool_allow_safety_retention_openai is False
-            or meta_allow_safety_retention_openai is False
-            or prefs.allow_safety_retention_openai is False
-            or (
-                floor is not None
-                and getattr(floor, "allow_safety_retention_openai", None) is False
+        dial = safety_retention_dial_for(model, slot)
+        if dial == "allow_safety_retention_openai":
+            deny = _dial_denied(
+                prefs=prefs,
+                floor=floor,
+                pool_dial=pool_allow_safety_retention_openai,
+                meta_dial=meta_allow_safety_retention_openai,
+                prefs_attr="allow_safety_retention_openai",
+                floor_attr="allow_safety_retention_openai",
             )
-        )
-        if (
-            deny
-            and bool(getattr(slot, "safety_retention", False))
-            and is_openai_target(model, slot)
-        ):
+        elif dial == "allow_safety_retention_google":
+            deny = _dial_denied(
+                prefs=prefs,
+                floor=floor,
+                pool_dial=pool_allow_safety_retention_google,
+                meta_dial=meta_allow_safety_retention_google,
+                prefs_attr="allow_safety_retention_google",
+                floor_attr="allow_safety_retention_google",
+            )
+        else:
+            deny = _dial_denied(
+                prefs=prefs,
+                floor=floor,
+                pool_dial=pool_allow_safety_retention_other,
+                meta_dial=meta_allow_safety_retention_other,
+                prefs_attr="allow_safety_retention_other",
+                floor_attr="allow_safety_retention_other",
+            )
+        if deny:
             skipped_sr = True
+            skipped_dial = dial
             continue
         kept += 1
     if kept == 0 and skipped_sr:
-        raise ZdrSafetyRetentionUnavailable(model)
+        raise ZdrSafetyRetentionUnavailable(model, dial=skipped_dial)
 
 
 def require_zdr_retention_ok(

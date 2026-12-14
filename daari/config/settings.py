@@ -742,6 +742,8 @@ class ProviderFloorConfig(BaseModel):
     ignore: list[str] | None = None
     allow_provisional_providers: bool | None = None
     allow_safety_retention_openai: bool | None = None
+    allow_safety_retention_google: bool | None = None
+    allow_safety_retention_other: bool | None = None
 
     def is_set(self) -> bool:
         return any(
@@ -752,6 +754,8 @@ class ProviderFloorConfig(BaseModel):
                 bool(self.ignore),
                 self.allow_provisional_providers is False,
                 self.allow_safety_retention_openai is False,
+                self.allow_safety_retention_google is False,
+                self.allow_safety_retention_other is False,
             )
         )
 
@@ -966,6 +970,24 @@ class FrontierSettings(RuntimeSettings):
             "exclude Safety Retention endpoints (only full ZDR slots are eligible; "
             "fails closed on miss) and forward provider.allow_safety_retention_openai=false "
             "on OpenRouter legs. True or unset keeps today's ZDR slot selection (#2540)."
+        ),
+    )
+    allow_safety_retention_google: bool | None = Field(
+        default=None,
+        description=(
+            "When false and ZDR is enforced for google/* or Google-hosted models, "
+            "exclude Safety Retention endpoints (only full ZDR slots are eligible; "
+            "fails closed on miss) and forward provider.allow_safety_retention_google=false "
+            "on OpenRouter legs. True or unset keeps today's ZDR slot selection (#2553)."
+        ),
+    )
+    allow_safety_retention_other: bool | None = Field(
+        default=None,
+        description=(
+            "When false and ZDR is enforced for models outside the named OpenAI/Google "
+            "classes, exclude Safety Retention endpoints (only full ZDR slots are eligible; "
+            "fails closed on miss) and forward provider.allow_safety_retention_other=false "
+            "on OpenRouter legs. True or unset keeps today's ZDR slot selection (#2553)."
         ),
     )
     # Operator overrides merged over the builtin gpt-6-astra table (#1173).
@@ -2953,6 +2975,24 @@ class GuardrailSettings(BaseModel):
             "requests under this guardrail block or profile exclude OpenAI Safety "
             "Retention endpoints (floor: may tighten, never weaken a stricter "
             "client/key preference). Default unset (#2540)."
+        ),
+    )
+    allow_safety_retention_google: bool | None = Field(
+        default=None,
+        description=(
+            "When false and ZDR is enforced for google/* or Google-hosted models, "
+            "requests under this guardrail block or profile exclude Google Safety "
+            "Retention endpoints (floor: may tighten, never weaken a stricter "
+            "client/key preference). Default unset (#2553)."
+        ),
+    )
+    allow_safety_retention_other: bool | None = Field(
+        default=None,
+        description=(
+            "When false and ZDR is enforced for models outside OpenAI/Google classes, "
+            "requests under this guardrail block or profile exclude Safety Retention "
+            "endpoints for those models (floor: may tighten, never weaken a stricter "
+            "client/key preference). Default unset (#2553)."
         ),
     )
     profiles: dict[str, "GuardrailProfileSettings"] = Field(

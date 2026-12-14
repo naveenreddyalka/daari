@@ -988,7 +988,7 @@ class Metrics:
         """Team/key BYOK binding consumed at L6 (#2316 / #2510 / #2541).
 
         Outcomes: ``signed``, ``pin_unmatched``, ``unresolvable``, ``exclusive_miss``,
-        ``byok_only_skip``, ``byok_only_miss``.
+        ``byok_only_skip``, ``byok_only_miss``, ``is_required_skip``, ``is_required_miss``.
         ``source`` is the layer that supplied the binding side (``key`` | ``team``);
         anything else buckets as ``-``. Unknown outcomes bucket as ``unresolvable``.
         """
@@ -1000,6 +1000,8 @@ class Metrics:
             "exclusive_miss",
             "byok_only_skip",
             "byok_only_miss",
+            "is_required_skip",
+            "is_required_miss",
         }:
             outcome_label = "unresolvable"
         source_label = (source or "").strip().lower()

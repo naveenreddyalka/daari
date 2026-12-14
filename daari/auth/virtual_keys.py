@@ -375,6 +375,10 @@ class Team:
     frontier_is_exclusive: bool = False
     # OpenRouter-shaped provider-scoped BYOK-only dial (#2541). Mirrored in metadata.
     frontier_is_byok_only: bool = False
+    # OpenRouter-shaped model-scoped is_required dial (#2552). Mirrored in metadata.
+    frontier_is_required: bool = False
+    # Explicit BYOK coverage. None = use allowed_models / every model. Mirrored in metadata.
+    frontier_allowed_models: tuple[str, ...] | None = None
     # Temporary budget boosts and other team-scoped extras (#936).
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -401,6 +405,18 @@ class Team:
     def allow_safety_retention_openai(self) -> bool | None:
         """Per-team OpenAI Safety Retention dial under ZDR (#2540)."""
         val = self.metadata.get("allow_safety_retention_openai")
+        return val if isinstance(val, bool) else None
+
+    @property
+    def allow_safety_retention_google(self) -> bool | None:
+        """Per-team Google Safety Retention dial under ZDR (#2553)."""
+        val = self.metadata.get("allow_safety_retention_google")
+        return val if isinstance(val, bool) else None
+
+    @property
+    def allow_safety_retention_other(self) -> bool | None:
+        """Per-team non-OpenAI/Google Safety Retention dial under ZDR (#2553)."""
+        val = self.metadata.get("allow_safety_retention_other")
         return val if isinstance(val, bool) else None
 
 
@@ -461,6 +477,10 @@ class VirtualKey:
     frontier_is_exclusive: bool = False
     # OpenRouter-shaped provider-scoped BYOK-only dial (#2541). Mirrored in metadata.
     frontier_is_byok_only: bool = False
+    # OpenRouter-shaped model-scoped is_required dial (#2552). Mirrored in metadata.
+    frontier_is_required: bool = False
+    # Explicit BYOK coverage. None = use allowed_models / every model. Mirrored in metadata.
+    frontier_allowed_models: tuple[str, ...] | None = None
     # Subject / user ID that minted this key (#2531). Mirrored in metadata.
     creator_user_id: str | None = None
 
@@ -489,6 +509,18 @@ class VirtualKey:
         val = self.metadata.get("allow_safety_retention_openai")
         return val if isinstance(val, bool) else None
 
+    @property
+    def allow_safety_retention_google(self) -> bool | None:
+        """Per-key Google Safety Retention dial under ZDR (#2553)."""
+        val = self.metadata.get("allow_safety_retention_google")
+        return val if isinstance(val, bool) else None
+
+    @property
+    def allow_safety_retention_other(self) -> bool | None:
+        """Per-key non-OpenAI/Google Safety Retention dial under ZDR (#2553)."""
+        val = self.metadata.get("allow_safety_retention_other")
+        return val if isinstance(val, bool) else None
+
     def is_expired(self, now: datetime | None = None) -> bool:
         return _is_past(self.expires_at, now)
 
@@ -510,6 +542,28 @@ def allow_safety_retention_openai_for(key: Any, team: Any) -> bool | None:
     """Either side false denies; neither can weaken a stricter false (#2540)."""
     k_val = getattr(key, "allow_safety_retention_openai", None)
     t_val = getattr(team, "allow_safety_retention_openai", None)
+    if k_val is False or t_val is False:
+        return False
+    if k_val is True or t_val is True:
+        return True
+    return None
+
+
+def allow_safety_retention_google_for(key: Any, team: Any) -> bool | None:
+    """Either side false denies; neither can weaken a stricter false (#2553)."""
+    k_val = getattr(key, "allow_safety_retention_google", None)
+    t_val = getattr(team, "allow_safety_retention_google", None)
+    if k_val is False or t_val is False:
+        return False
+    if k_val is True or t_val is True:
+        return True
+    return None
+
+
+def allow_safety_retention_other_for(key: Any, team: Any) -> bool | None:
+    """Either side false denies; neither can weaken a stricter false (#2553)."""
+    k_val = getattr(key, "allow_safety_retention_other", None)
+    t_val = getattr(team, "allow_safety_retention_other", None)
     if k_val is False or t_val is False:
         return False
     if k_val is True or t_val is True:
@@ -812,6 +866,8 @@ class VirtualKeyStore:
         frontier_pool: str | None = None,
         frontier_is_exclusive: bool = False,
         frontier_is_byok_only: bool = False,
+        frontier_is_required: bool = False,
+        frontier_allowed_models: list[str] | tuple[str, ...] | None = None,
         required_headers: list[str] | tuple[str, ...] | None = None,
     ) -> Team:
         if not self.enabled:
@@ -823,9 +879,11 @@ class VirtualKeyStore:
             windows_from_flat,
         )
         from daari.auth.frontier_binding import (
+            allowed_models_from_meta,
             binding_from_meta,
             byok_only_from_meta,
             exclusive_from_meta,
+            required_from_meta,
             write_binding_to_meta,
         )
         from daari.auth.ip_access import ips_from_meta, write_ips_to_meta
@@ -882,6 +940,8 @@ class VirtualKeyStore:
             or frontier_pool is not None
             or frontier_is_exclusive
             or frontier_is_byok_only
+            or frontier_is_required
+            or frontier_allowed_models is not None
         ):
             meta = write_binding_to_meta(
                 meta,
@@ -889,10 +949,14 @@ class VirtualKeyStore:
                 frontier_pool=frontier_pool,
                 frontier_is_exclusive=frontier_is_exclusive,
                 frontier_is_byok_only=frontier_is_byok_only,
+                frontier_is_required=frontier_is_required,
+                frontier_allowed_models=frontier_allowed_models,
             )
         bound_key, bound_pool = binding_from_meta(meta)
         bound_exclusive = exclusive_from_meta(meta)
         bound_byok_only = byok_only_from_meta(meta)
+        bound_required = required_from_meta(meta)
+        bound_coverage = allowed_models_from_meta(meta)
         team_id = secrets.token_hex(8)
         created = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as conn:
@@ -926,6 +990,8 @@ class VirtualKeyStore:
                     frontier_pool=existing_pool,
                     frontier_is_exclusive=exclusive_from_meta(existing_meta),
                     frontier_is_byok_only=byok_only_from_meta(existing_meta),
+                    frontier_is_required=required_from_meta(existing_meta),
+                    frontier_allowed_models=allowed_models_from_meta(existing_meta),
                     metadata=existing_meta,
                     tpd=int(existing[11] or 0) if len(existing) > 11 else 0,
                 )
@@ -972,6 +1038,8 @@ class VirtualKeyStore:
             frontier_pool=bound_pool,
             frontier_is_exclusive=bound_exclusive,
             frontier_is_byok_only=bound_byok_only,
+            frontier_is_required=bound_required,
+            frontier_allowed_models=bound_coverage,
             metadata=meta,
         )
 
@@ -1094,9 +1162,11 @@ class VirtualKeyStore:
         if row is None:
             return None
         from daari.auth.frontier_binding import (
+            allowed_models_from_meta,
             binding_from_meta,
             byok_only_from_meta,
             exclusive_from_meta,
+            required_from_meta,
         )
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
@@ -1123,6 +1193,8 @@ class VirtualKeyStore:
             frontier_pool=bound_pool,
             frontier_is_exclusive=exclusive_from_meta(team_meta),
             frontier_is_byok_only=byok_only_from_meta(team_meta),
+            frontier_is_required=required_from_meta(team_meta),
+            frontier_allowed_models=allowed_models_from_meta(team_meta),
             metadata=team_meta,
             tpd=int(row[12] or 0) if len(row) > 12 else 0,
         )
@@ -1132,9 +1204,11 @@ class VirtualKeyStore:
         if not self.enabled:
             return []
         from daari.auth.frontier_binding import (
+            allowed_models_from_meta,
             binding_from_meta,
             byok_only_from_meta,
             exclusive_from_meta,
+            required_from_meta,
         )
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
@@ -1171,6 +1245,8 @@ class VirtualKeyStore:
                     frontier_pool=bound_pool,
                     frontier_is_exclusive=exclusive_from_meta(team_meta),
             frontier_is_byok_only=byok_only_from_meta(team_meta),
+            frontier_is_required=required_from_meta(team_meta),
+            frontier_allowed_models=allowed_models_from_meta(team_meta),
                     metadata=team_meta,
                     tpd=int(row[12] or 0) if len(row) > 12 else 0,
                 )
@@ -1279,6 +1355,8 @@ class VirtualKeyStore:
         frontier_pool: str | None = None,
         frontier_is_exclusive: bool = False,
         frontier_is_byok_only: bool = False,
+        frontier_is_required: bool = False,
+        frontier_allowed_models: list[str] | tuple[str, ...] | None = None,
         required_headers: list[str] | tuple[str, ...] | None = None,
         creator_user_id: str | None = None,
     ) -> CreatedKey:
@@ -1290,9 +1368,11 @@ class VirtualKeyStore:
             windows_from_flat,
         )
         from daari.auth.frontier_binding import (
+            allowed_models_from_meta,
             binding_from_meta,
             byok_only_from_meta,
             exclusive_from_meta,
+            required_from_meta,
             write_binding_to_meta,
         )
         from daari.auth.ip_access import coerce_ips, write_ips_to_meta
@@ -1357,6 +1437,8 @@ class VirtualKeyStore:
             or frontier_pool is not None
             or frontier_is_exclusive
             or frontier_is_byok_only
+            or frontier_is_required
+            or frontier_allowed_models is not None
         ):
             meta = write_binding_to_meta(
                 meta,
@@ -1364,10 +1446,14 @@ class VirtualKeyStore:
                 frontier_pool=frontier_pool,
                 frontier_is_exclusive=frontier_is_exclusive,
                 frontier_is_byok_only=frontier_is_byok_only,
+                frontier_is_required=frontier_is_required,
+                frontier_allowed_models=frontier_allowed_models,
             )
         bound_key, bound_pool = binding_from_meta(meta)
         bound_exclusive = exclusive_from_meta(meta)
         bound_byok_only = byok_only_from_meta(meta)
+        bound_required = required_from_meta(meta)
+        bound_coverage = allowed_models_from_meta(meta)
         models = coerce_names(allowed_models)
         groups = coerce_names(model_groups)
         scope = normalize_cache_scope(cache_scope)
@@ -1441,6 +1527,8 @@ class VirtualKeyStore:
                 frontier_pool=bound_pool,
                 frontier_is_exclusive=bound_exclusive,
             frontier_is_byok_only=bound_byok_only,
+            frontier_is_required=bound_required,
+            frontier_allowed_models=bound_coverage,
                 creator_user_id=creator,
             ),
             plaintext=plaintext,
@@ -1773,6 +1861,8 @@ class VirtualKeyStore:
         frontier_pool: str | None | object = _UNSET,
         frontier_is_exclusive: bool | object = _UNSET,
         frontier_is_byok_only: bool | object = _UNSET,
+        frontier_is_required: bool | object = _UNSET,
+        frontier_allowed_models: Any = _UNSET,
     ) -> bool:
         """Replace a key's frontier BYOK binding. Omitted sides stay unchanged (#2216/#2510)."""
         if not self.enabled:
@@ -1792,6 +1882,8 @@ class VirtualKeyStore:
                 frontier_pool=frontier_pool,
                 frontier_is_exclusive=frontier_is_exclusive,
                 frontier_is_byok_only=frontier_is_byok_only,
+                frontier_is_required=frontier_is_required,
+                frontier_allowed_models=frontier_allowed_models,
                 unset_sentinel=_UNSET,
             )
             cur = conn.execute(
@@ -1808,6 +1900,8 @@ class VirtualKeyStore:
         frontier_pool: str | None | object = _UNSET,
         frontier_is_exclusive: bool | object = _UNSET,
         frontier_is_byok_only: bool | object = _UNSET,
+        frontier_is_required: bool | object = _UNSET,
+        frontier_allowed_models: Any = _UNSET,
     ) -> bool:
         """Replace a team's frontier BYOK binding. Omitted sides stay unchanged (#2216/#2510)."""
         if not self.enabled:
@@ -1827,6 +1921,8 @@ class VirtualKeyStore:
                 frontier_pool=frontier_pool,
                 frontier_is_exclusive=frontier_is_exclusive,
                 frontier_is_byok_only=frontier_is_byok_only,
+                frontier_is_required=frontier_is_required,
+                frontier_allowed_models=frontier_allowed_models,
                 unset_sentinel=_UNSET,
             )
             cur = conn.execute(
@@ -2071,9 +2167,11 @@ class VirtualKeyStore:
         if prio is None and isinstance(parsed, dict):
             prio = parsed.get("priority")
         from daari.auth.frontier_binding import (
+            allowed_models_from_meta,
             binding_from_meta,
             byok_only_from_meta,
             exclusive_from_meta,
+            required_from_meta,
         )
         from daari.auth.ip_access import ips_from_meta
         from daari.auth.service_tier_access import degrade_from_meta, tiers_from_meta
@@ -2121,6 +2219,8 @@ class VirtualKeyStore:
             frontier_pool=bound_pool,
             frontier_is_exclusive=exclusive_from_meta(meta_dict),
             frontier_is_byok_only=byok_only_from_meta(meta_dict),
+            frontier_is_required=required_from_meta(meta_dict),
+            frontier_allowed_models=allowed_models_from_meta(meta_dict),
             creator_user_id=_creator_user_id_from_meta(meta_dict),
         )
 

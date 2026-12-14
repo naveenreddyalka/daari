@@ -22,13 +22,13 @@ from daari.gateway.provider_prefs import (
     apply_provisional_policy,
     apply_safety_retention_policy,
     filter_slots_for_region,
-    is_openai_target,
     is_openrouter_slot,
     merge_provider_floor,
     normalize_region,
     require_region_slot,
     require_zdr_retention_ok,
     require_zdr_slot,
+    safety_retention_dial_for,
 )
 from daari.observability.trace import add_step
 from daari.router.breaker_redis import share_key_for
@@ -45,6 +45,7 @@ from daari.auth.frontier_binding import (
     FrontierBindingError,
     credential_source_for_meta,
     raise_byok_only_miss,
+    raise_required_miss,
     raise_exclusive_miss,
     record_frontier_binding,
     resolve_bound_key,
@@ -121,6 +122,48 @@ def _binding_source_for_request(request: InternalRequest) -> str | None:
     )
 
 
+def _binding_present(request: InternalRequest) -> bool:
+    return bool(
+        getattr(request.meta, "frontier_api_key", None)
+        or getattr(request.meta, "frontier_pool", None)
+    )
+
+
+def _byok_only_active(request: InternalRequest) -> bool:
+    return bool(getattr(request.meta, "frontier_is_byok_only", False)) and _binding_present(
+        request
+    )
+
+
+def _is_required_active(request: InternalRequest) -> bool:
+    """Model-scoped shared-capacity block. byok_only wins when both are set (#2552)."""
+    if _byok_only_active(request):
+        return False
+    return bool(getattr(request.meta, "frontier_is_required", False)) and _binding_present(
+        request
+    )
+
+
+def _slot_covered_by_required(request: InternalRequest, slot: ProviderSlot) -> bool:
+    from daari.auth.frontier_binding import credential_covers_model
+
+    model = str(getattr(getattr(slot, "executor", None), "default_model", "") or "")
+    return credential_covers_model(
+        getattr(request.meta, "frontier_allowed_models", None),
+        model,
+    )
+
+
+def _note_required_block(
+    request: InternalRequest,
+    slot: ProviderSlot,
+    family: str,
+    blocked: set[str],
+) -> None:
+    if _slot_covered_by_required(request, slot):
+        blocked.add(family)
+
+
 def _slots_for_request(request: InternalRequest, slots: list[ProviderSlot]) -> list[ProviderSlot]:
     """Apply optional named frontier_pool pin from team/key BYOK (#2216)."""
     pin = getattr(request.meta, "frontier_pool", None)
@@ -138,6 +181,12 @@ def _slots_for_request(request: InternalRequest, slots: list[ProviderSlot]) -> l
             )
         if getattr(request.meta, "frontier_is_byok_only", False):
             raise_byok_only_miss(
+                reason=f"frontier_pool {wanted!r} is not a configured provider slot",
+                source=source,
+                metrics=_pool_metrics(slots),
+            )
+        if _is_required_active(request):
+            raise_required_miss(
                 reason=f"frontier_pool {wanted!r} is not a configured provider slot",
                 source=source,
                 metrics=_pool_metrics(slots),
@@ -209,20 +258,44 @@ def _safety_retention_denied_for_slot(
     request: InternalRequest,
     slot: ProviderSlot,
     *,
-    pool_allow_safety_retention_openai: bool | None,
+    pool_allow_safety_retention_openai: bool | None = None,
+    pool_allow_safety_retention_google: bool | None = None,
+    pool_allow_safety_retention_other: bool | None = None,
+    dial: str | None = None,
 ) -> bool:
-    """True when OpenAI Safety Retention is disallowed for this request + slot (#2540)."""
-    if pool_allow_safety_retention_openai is False:
-        return True
-    if getattr(request.meta, "allow_safety_retention_openai", None) is False:
-        return True
-    if (
-        request.provider is not None
-        and request.provider.allow_safety_retention_openai is False
-    ):
+    """True when the class Safety Retention dial is disallowed for this request + slot (#2540, #2553)."""
+    resolved = dial or safety_retention_dial_for(request.model, slot)
+    if resolved == "allow_safety_retention_openai":
+        pool_dial = pool_allow_safety_retention_openai
+        meta_dial = getattr(request.meta, "allow_safety_retention_openai", None)
+        prefs_dial = (
+            request.provider.allow_safety_retention_openai
+            if request.provider is not None
+            else None
+        )
+        floor_attr = "allow_safety_retention_openai"
+    elif resolved == "allow_safety_retention_google":
+        pool_dial = pool_allow_safety_retention_google
+        meta_dial = getattr(request.meta, "allow_safety_retention_google", None)
+        prefs_dial = (
+            request.provider.allow_safety_retention_google
+            if request.provider is not None
+            else None
+        )
+        floor_attr = "allow_safety_retention_google"
+    else:
+        pool_dial = pool_allow_safety_retention_other
+        meta_dial = getattr(request.meta, "allow_safety_retention_other", None)
+        prefs_dial = (
+            request.provider.allow_safety_retention_other
+            if request.provider is not None
+            else None
+        )
+        floor_attr = "allow_safety_retention_other"
+    if pool_dial is False or meta_dial is False or prefs_dial is False:
         return True
     floor = getattr(slot, "provider_floor", None)
-    if floor is not None and getattr(floor, "allow_safety_retention_openai", None) is False:
+    if floor is not None and getattr(floor, floor_attr, None) is False:
         return True
     return False
 
@@ -231,34 +304,46 @@ def _filter_slots_for_zdr_safety_retention(
     request: InternalRequest,
     slots: list[ProviderSlot],
     *,
-    pool_allow_safety_retention_openai: bool | None,
+    pool_allow_safety_retention_openai: bool | None = None,
+    pool_allow_safety_retention_google: bool | None = None,
+    pool_allow_safety_retention_other: bool | None = None,
 ) -> list[ProviderSlot]:
-    """Exclude Safety Retention OpenAI slots under ZDR when disallowed; fail closed (#2540)."""
+    """Exclude Safety Retention slots under ZDR when the class dial denies; fail closed (#2540, #2553)."""
     prefs = request.provider
     if prefs is None or not prefs.zdr or not slots:
         return slots
     kept: list[ProviderSlot] = []
     skipped_sr = False
+    skipped_dial: str | None = None
     for slot in slots:
-        if (
-            bool(getattr(slot, "safety_retention", False))
-            and is_openai_target(request.model, slot)
-            and _safety_retention_denied_for_slot(
-                request,
-                slot,
-                pool_allow_safety_retention_openai=pool_allow_safety_retention_openai,
-            )
+        if not bool(getattr(slot, "safety_retention", False)):
+            kept.append(slot)
+            continue
+        dial = safety_retention_dial_for(request.model, slot)
+        if _safety_retention_denied_for_slot(
+            request,
+            slot,
+            pool_allow_safety_retention_openai=pool_allow_safety_retention_openai,
+            pool_allow_safety_retention_google=pool_allow_safety_retention_google,
+            pool_allow_safety_retention_other=pool_allow_safety_retention_other,
+            dial=dial,
         ):
             skipped_sr = True
+            skipped_dial = dial
+            reason = {
+                "allow_safety_retention_openai": "zdr_safety_retention_openai",
+                "allow_safety_retention_google": "zdr_safety_retention_google",
+                "allow_safety_retention_other": "zdr_safety_retention_other",
+            }.get(dial, "zdr_safety_retention")
             add_step(
                 "frontier_skip",
                 provider=slot.id,
-                reason="zdr_safety_retention_openai",
+                reason=reason,
             )
             continue
         kept.append(slot)
     if not kept and skipped_sr:
-        raise ZdrSafetyRetentionUnavailable(request.model)
+        raise ZdrSafetyRetentionUnavailable(request.model, dial=skipped_dial)
     return kept
 
 
@@ -269,8 +354,10 @@ def _request_with_slot_floor(
     pool_allow_provisional: bool = True,
     provisional_providers: tuple[str, ...] = (),
     pool_allow_safety_retention_openai: bool | None = None,
+    pool_allow_safety_retention_google: bool | None = None,
+    pool_allow_safety_retention_other: bool | None = None,
 ) -> InternalRequest:
-    """Apply this slot's operator provider_floor and provisional/ZDR dials (#2418, #2513, #2540)."""
+    """Apply this slot's operator provider_floor and provisional/ZDR dials (#2418, #2513, #2540, #2553)."""
     floor = getattr(slot, "provider_floor", None)
     merged = request.provider
     if floor is not None and getattr(floor, "is_set", lambda: False)():
@@ -288,14 +375,29 @@ def _request_with_slot_floor(
             allow_provisional=not deny_provisional,
             provisional_providers=provisional_providers,
         )
-        deny_sr = _safety_retention_denied_for_slot(
+        deny_openai = _safety_retention_denied_for_slot(
             request,
             slot,
             pool_allow_safety_retention_openai=pool_allow_safety_retention_openai,
+            dial="allow_safety_retention_openai",
+        )
+        deny_google = _safety_retention_denied_for_slot(
+            request,
+            slot,
+            pool_allow_safety_retention_google=pool_allow_safety_retention_google,
+            dial="allow_safety_retention_google",
+        )
+        deny_other = _safety_retention_denied_for_slot(
+            request,
+            slot,
+            pool_allow_safety_retention_other=pool_allow_safety_retention_other,
+            dial="allow_safety_retention_other",
         )
         merged = apply_safety_retention_policy(
             merged,
-            allow_safety_retention_openai=False if deny_sr else None,
+            allow_safety_retention_openai=False if deny_openai else None,
+            allow_safety_retention_google=False if deny_google else None,
+            allow_safety_retention_other=False if deny_other else None,
         )
     if merged is request.provider:
         return request
@@ -434,8 +536,10 @@ class FrontierPool:
     # Operator marketplace dial: exclude provisional providers when false (#2513).
     allow_provisional_providers: bool = True
     provisional_providers: tuple[str, ...] = ()
-    # Operator ZDR dial: exclude OpenAI Safety Retention endpoints when false (#2540).
+    # Operator ZDR dials: exclude class Safety Retention endpoints when false (#2540, #2553).
     allow_safety_retention_openai: bool | None = None
+    allow_safety_retention_google: bool | None = None
+    allow_safety_retention_other: bool | None = None
     _last_executor: FrontierExecutor | None = field(default=None, init=False, repr=False)
     # Credential source / slot of the most recent attempt, for stream ledger
     # rows that have no response object to carry daari_meta (#2314).
@@ -508,6 +612,8 @@ class FrontierPool:
             gate_request,
             slots,
             pool_allow_safety_retention_openai=self.allow_safety_retention_openai,
+            pool_allow_safety_retention_google=self.allow_safety_retention_google,
+            pool_allow_safety_retention_other=self.allow_safety_retention_other,
         )
         region_pin = getattr(request.meta, "region_pin", None)
         require_region_slot(region_pin, slots)
@@ -541,11 +647,10 @@ class FrontierPool:
 
         errors: list[str] = []
         prior_refusal_cost = 0.0
-        byok_only_active = bool(getattr(request.meta, "frontier_is_byok_only", False)) and bool(
-            getattr(request.meta, "frontier_api_key", None)
-            or getattr(request.meta, "frontier_pool", None)
-        )
+        byok_only_active = _byok_only_active(request)
+        required_active = _is_required_active(request)
         blocked_providers: set[str] = set()
+        required_blocked: set[str] = set()
         for index, slot in enumerate(slots):
             family = _provider_family_for_slot(slot)
             if byok_only_active and family in blocked_providers:
@@ -561,9 +666,28 @@ class FrontierPool:
                     source=_binding_source_for_request(request),
                 )
                 continue
+            if (
+                required_active
+                and family in required_blocked
+                and _slot_covered_by_required(request, slot)
+            ):
+                add_step(
+                    "frontier_skip",
+                    provider=slot.id,
+                    reason="is_required_provider_blocked",
+                    provider_family=family,
+                )
+                record_frontier_binding(
+                    getattr(slot.executor, "metrics", None) or _pool_metrics(self.slots),
+                    outcome="is_required_skip",
+                    source=_binding_source_for_request(request),
+                )
+                continue
             if not slot.breaker.allow():
                 if byok_only_active:
                     blocked_providers.add(family)
+                elif required_active:
+                    _note_required_block(request, slot, family, required_blocked)
                 add_step(
                     "frontier_skip",
                     provider=slot.id,
@@ -602,6 +726,8 @@ class FrontierPool:
                 pool_allow_provisional=self.allow_provisional_providers,
                 provisional_providers=self.provisional_providers,
                 pool_allow_safety_retention_openai=self.allow_safety_retention_openai,
+                pool_allow_safety_retention_google=self.allow_safety_retention_google,
+                pool_allow_safety_retention_other=self.allow_safety_retention_other,
             )
             add_step(
                 "frontier_try",
@@ -707,6 +833,8 @@ class FrontierPool:
                     )
                 if byok_only_active:
                     blocked_providers.add(family)
+                elif required_active:
+                    _note_required_block(request, slot, family, required_blocked)
                 continue
             finally:
                 if regional_base != original_base and hasattr(slot.executor, "base_url"):
@@ -723,6 +851,12 @@ class FrontierPool:
             )
         if byok_only_active:
             raise_byok_only_miss(
+                reason=", ".join(errors) or "none tried",
+                source=_binding_source_for_request(request),
+                metrics=_pool_metrics(self.slots),
+            )
+        if required_active and required_blocked:
+            raise_required_miss(
                 reason=", ".join(errors) or "none tried",
                 source=_binding_source_for_request(request),
                 metrics=_pool_metrics(self.slots),
@@ -759,6 +893,8 @@ class FrontierPool:
             gate_request,
             slots,
             pool_allow_safety_retention_openai=self.allow_safety_retention_openai,
+            pool_allow_safety_retention_google=self.allow_safety_retention_google,
+            pool_allow_safety_retention_other=self.allow_safety_retention_other,
         )
         region_pin = getattr(request.meta, "region_pin", None)
         require_region_slot(region_pin, slots)
@@ -769,11 +905,10 @@ class FrontierPool:
         )
 
         errors: list[str] = []
-        byok_only_active = bool(getattr(request.meta, "frontier_is_byok_only", False)) and bool(
-            getattr(request.meta, "frontier_api_key", None)
-            or getattr(request.meta, "frontier_pool", None)
-        )
+        byok_only_active = _byok_only_active(request)
+        required_active = _is_required_active(request)
         blocked_providers: set[str] = set()
+        required_blocked: set[str] = set()
         for slot in slots:
             family = _provider_family_for_slot(slot)
             if byok_only_active and family in blocked_providers:
@@ -789,9 +924,28 @@ class FrontierPool:
                     source=_binding_source_for_request(request),
                 )
                 continue
+            if (
+                required_active
+                and family in required_blocked
+                and _slot_covered_by_required(request, slot)
+            ):
+                add_step(
+                    "frontier_skip",
+                    provider=slot.id,
+                    reason="is_required_provider_blocked",
+                    provider_family=family,
+                )
+                record_frontier_binding(
+                    getattr(slot.executor, "metrics", None) or _pool_metrics(self.slots),
+                    outcome="is_required_skip",
+                    source=_binding_source_for_request(request),
+                )
+                continue
             if not slot.breaker.allow():
                 if byok_only_active:
                     blocked_providers.add(family)
+                elif required_active:
+                    _note_required_block(request, slot, family, required_blocked)
                 continue
             try:
                 key = _key_for_slot(slot, request)
@@ -819,6 +973,8 @@ class FrontierPool:
                 pool_allow_provisional=self.allow_provisional_providers,
                 provisional_providers=self.provisional_providers,
                 pool_allow_safety_retention_openai=self.allow_safety_retention_openai,
+                pool_allow_safety_retention_google=self.allow_safety_retention_google,
+                pool_allow_safety_retention_other=self.allow_safety_retention_other,
             )
             try:
                 self._last_executor = slot.executor
@@ -860,6 +1016,8 @@ class FrontierPool:
                     )
                 if byok_only_active:
                     blocked_providers.add(family)
+                elif required_active:
+                    _note_required_block(request, slot, family, required_blocked)
                 continue
 
         if getattr(request.meta, "frontier_is_exclusive", False) and (
@@ -873,6 +1031,12 @@ class FrontierPool:
             )
         if byok_only_active:
             raise_byok_only_miss(
+                reason=", ".join(errors) or "none tried",
+                source=_binding_source_for_request(request),
+                metrics=_pool_metrics(self.slots),
+            )
+        if required_active and required_blocked:
+            raise_required_miss(
                 reason=", ".join(errors) or "none tried",
                 source=_binding_source_for_request(request),
                 metrics=_pool_metrics(self.slots),
@@ -959,6 +1123,12 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
         pool.allow_safety_retention_openai = getattr(
             frontier, "allow_safety_retention_openai", None
         )
+        pool.allow_safety_retention_google = getattr(
+            frontier, "allow_safety_retention_google", None
+        )
+        pool.allow_safety_retention_other = getattr(
+            frontier, "allow_safety_retention_other", None
+        )
         return pool
 
     slots: list[ProviderSlot] = []
@@ -1034,5 +1204,11 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
         ),
         allow_safety_retention_openai=getattr(
             frontier, "allow_safety_retention_openai", None
+        ),
+        allow_safety_retention_google=getattr(
+            frontier, "allow_safety_retention_google", None
+        ),
+        allow_safety_retention_other=getattr(
+            frontier, "allow_safety_retention_other", None
         ),
     )
