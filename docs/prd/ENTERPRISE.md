@@ -92,7 +92,8 @@ gpt-live WebRTC / Redis-shared cooldowns / Meta Muse / Live Avatar /
 FOCUS 1.5 dashboards / Rust forwarding-policy; full OpenRouter alignment
 plugin; SCIM org-role mappings; OR capacity / SCIM-group guardrails; TEE
 catalog rates until `provider.tee` ships; `SpeechOutputModality.languages`
-until speech-model discovery; Portkey 2.36 Gemini-on-Messages thought
+until speech-model discovery; OR `3d` generation `api_type` (python-sdk
+1.3.285) until 3D endpoints/models render on the changelog; Portkey 2.36 Gemini-on-Messages thought
 signatures (daari's Messages ingress is model-agnostic — revisit if local
 Gemini tiers emit signatures) + Realtime forward-headers (row 8); vLLM
 `/v1/realtime` and `connex`/`sparse_disk` weight-transfer planes until
@@ -115,7 +116,11 @@ Verified this run: LiteLLM GitHub tags still `v1.113.4` / `v1.108.31`
 `frontier_is_required` in-tree with `test_frontier_is_required.py`;
 zero `gpt-6.3` in catalog (stops at the 11-17 gpt-6.2-astra/sol wave)
 and zero `video_read` / persistent-reasoning handling in `daari/` —
-watch 542 still covers catalog + doors. Prior (12-13): LiteLLM 1.113.4
+watch 542 still covers catalog + doors. Prior (12-13 pm): LiteLLM
+`v1.112.6` (spend-ledger backport to the 1.112 line only) +
+`v1.115.0-dev.2` (dev, ignore); OpenRouter python-sdk `v1.3.285` sole
+diff = `api_type.enum(3d)` on generations; zero `api_type` / `3d` in
+`daari/`. Prior (12-13): LiteLLM 1.113.4
 / LTS 1.108.31 → watch 533 retargeted; Seed-TTS Shipped. Prior
 (12-12 pm): GPT-6.3 Astra watch opened; `is_byok_only` + ChatAnnotation
 Shipped. Prior (12-12 am): Safety Retention openai dial in-tree;
@@ -173,6 +178,16 @@ tenant-BYOK breaker; Sol promo end-date honesty (gpt-5.6 → baseline
   `frontier_is_required` **Shipped** — triad complete; 523–527 open on
   Retention google/other + `tool_search_call` + cancelled-Responses +
   fence. Eligible backlog 71 → filed **zero**.
+
+- **2026-12-13 pm (delta scan; LiteLLM 1.112.6 backport; OR `3d`
+  `api_type`; backlog cap)** — Second scan of the day (morning PRD
+  landed 05:35 UTC). Outward: LiteLLM **1.112.6** backports single-pod
+  spend-ledger delivery to the 1.112 line (folds into watch 533);
+  **1.115.0-dev.2** dev cut ignored; OpenRouter python-sdk **1.3.285**
+  adds a `3d` `api_type` on `GET /generations` (3D-modality leading
+  indicator → OR watch note); semantic-router v1.4.0 SDK-only typing.
+  Flat elsewhere. Inward: zero merges in window. Eligible backlog 72 →
+  filed **zero**.
 
 - **2026-12-13 (LiteLLM 1.113.4 / LTS 1.108.31; Seed-TTS Shipped;
   backlog cap)** — Outward: LiteLLM stable **1.113.4** (single-pod
