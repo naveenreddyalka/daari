@@ -195,7 +195,7 @@ def run_doctor(
     provider_floor_tip = _check_provider_floor(cfg)
     if provider_floor_tip is not None:
         results.append(provider_floor_tip)
-    zdr_sr_tip = _check_zdr_safety_retention_openai(cfg)
+    zdr_sr_tip = _check_zdr_safety_retention_dials(cfg)
     if zdr_sr_tip is not None:
         results.append(zdr_sr_tip)
     frontier_egress_tip = _check_frontier_egress_hosts(cfg)
@@ -3208,39 +3208,56 @@ def _check_provider_floor(settings: Settings) -> CheckResult | None:
 
 
 def _check_zdr_safety_retention_openai(settings: Settings) -> CheckResult | None:
-    """Tip when a slot enforces provider_floor.zdr and allow_safety_retention_openai is unset (#2540)."""
+    """Backward-compatible alias for OpenAI-only tip (#2540); prefer dials check (#2553)."""
+    return _check_zdr_safety_retention_dials(settings)
+
+
+def _check_zdr_safety_retention_dials(settings: Settings) -> CheckResult | None:
+    """Tip when a slot enforces provider_floor.zdr and any Safety Retention dial is unset (#2540, #2553)."""
     from daari.gateway.provider_prefs import configured_frontier_slots
 
     frontier = getattr(settings, "frontier", None)
-    global_dial = (
-        getattr(frontier, "allow_safety_retention_openai", None)
-        if frontier is not None
-        else None
+    dial_attrs = (
+        "allow_safety_retention_openai",
+        "allow_safety_retention_google",
+        "allow_safety_retention_other",
     )
-    if global_dial is not None:
+    global_set = {
+        attr: getattr(frontier, attr, None) if frontier is not None else None
+        for attr in dial_attrs
+    }
+    if all(val is not None for val in global_set.values()):
         return None
     unset_slots: list[str] = []
+    unset_dials: set[str] = set()
     for slot in configured_frontier_slots(settings):
         floor = getattr(slot, "provider_floor", None)
         if floor is None or getattr(floor, "zdr", None) is not True:
             continue
-        if getattr(floor, "allow_safety_retention_openai", None) is not None:
+        missing = [
+            attr
+            for attr in dial_attrs
+            if global_set[attr] is None and getattr(floor, attr, None) is None
+        ]
+        if not missing:
             continue
         sid = (getattr(slot, "id", "") or "").strip() or "frontier"
         unset_slots.append(sid)
+        unset_dials.update(missing)
     if not unset_slots:
         return None
     named = ", ".join(unset_slots)
+    dials = ", ".join(sorted(unset_dials))
     return CheckResult(
-        name="zdr_safety_retention_openai",
+        name="zdr_safety_retention_dials",
         ok=False,
         optional=True,
         detail=(
-            f"L6 slot(s) enforce provider_floor.zdr with allow_safety_retention_openai "
-            f"unset ({named}) — OpenAI Safety Retention endpoints remain eligible by "
-            "default; set frontier.allow_safety_retention_openai or "
-            "provider_floor.allow_safety_retention_openai (false for full-ZDR only, "
-            "true to acknowledge)"
+            f"L6 slot(s) enforce provider_floor.zdr with Safety Retention dial(s) "
+            f"unset ({named}: {dials}) — Safety Retention endpoints remain eligible by "
+            "default; set frontier.allow_safety_retention_openai / "
+            "allow_safety_retention_google / allow_safety_retention_other or the "
+            "matching provider_floor dials (false for full-ZDR only, true to acknowledge)"
         ),
     )
 

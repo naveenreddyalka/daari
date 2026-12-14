@@ -48,8 +48,10 @@ class AuthClaims:
     guardrail_profile: str | None = None
     # Key or team metadata zero_retention; either true enforces (#2347).
     zero_retention: bool = False
-    # Key or team metadata allow_safety_retention_openai; either false tightens (#2540).
+    # Key or team metadata Safety Retention dials; either false tightens (#2540, #2553).
     allow_safety_retention_openai: bool | None = None
+    allow_safety_retention_google: bool | None = None
+    allow_safety_retention_other: bool | None = None
     region_pin: str | None = None
     # Raw allowlist (#708). Expanded against settings.model_groups at request time.
     allowed_models: tuple[str, ...] | None = None
@@ -184,6 +186,10 @@ def apply_auth_claims_to_meta(
         meta.zero_retention = True
     if getattr(claims, "allow_safety_retention_openai", None) is False:
         meta.allow_safety_retention_openai = False
+    if getattr(claims, "allow_safety_retention_google", None) is False:
+        meta.allow_safety_retention_google = False
+    if getattr(claims, "allow_safety_retention_other", None) is False:
+        meta.allow_safety_retention_other = False
     if not getattr(meta, "region_pin", None) and claims.region_pin:
         meta.region_pin = claims.region_pin
     from daari.auth.model_access import patterns_from_claims
@@ -380,14 +386,17 @@ def apply_selected_team(
     key_meta = getattr(claims.virtual_key, "metadata", None) if claims.virtual_key else None
     claims.guardrail_profile = resolve_profile_name(key_meta, getattr(team, "metadata", None))
     from daari.auth.virtual_keys import (
+        allow_safety_retention_google_for,
         allow_safety_retention_openai_for,
+        allow_safety_retention_other_for,
         zero_retention_enforced,
     )
 
     claims.zero_retention = zero_retention_enforced(getattr(claims, "virtual_key", None), team)
-    claims.allow_safety_retention_openai = allow_safety_retention_openai_for(
-        getattr(claims, "virtual_key", None), team
-    )
+    key_row = getattr(claims, "virtual_key", None)
+    claims.allow_safety_retention_openai = allow_safety_retention_openai_for(key_row, team)
+    claims.allow_safety_retention_google = allow_safety_retention_google_for(key_row, team)
+    claims.allow_safety_retention_other = allow_safety_retention_other_for(key_row, team)
     team_scope = team.cache_scope
     key_scope = getattr(claims.virtual_key, "cache_scope", "global") if claims.virtual_key else "global"
     claims.cache_scope = effective_cache_scope(key_scope, team_scope)
@@ -403,7 +412,9 @@ def _claims_from_virtual_key(
 ) -> AuthClaims:
     """Build AuthClaims from a VirtualKey; team lookup skipped when store is down."""
     from daari.auth.virtual_keys import (
+        allow_safety_retention_google_for,
         allow_safety_retention_openai_for,
+        allow_safety_retention_other_for,
         zero_retention_enforced,
     )
     from daari.gateway.guardrails import resolve_profile_name
@@ -461,6 +472,8 @@ def _claims_from_virtual_key(
         guardrail_profile=resolve_profile_name(key.metadata, team_metadata),
         zero_retention=zero_retention_enforced(key, team_row),
         allow_safety_retention_openai=allow_safety_retention_openai_for(key, team_row),
+        allow_safety_retention_google=allow_safety_retention_google_for(key, team_row),
+        allow_safety_retention_other=allow_safety_retention_other_for(key, team_row),
         region_pin=region_pin,
         allowed_models=key.allowed_models,
         model_groups=key.model_groups,

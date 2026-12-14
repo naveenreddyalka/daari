@@ -1506,6 +1506,18 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                         meta_allow_safety_retention_openai=getattr(
                             internal.meta, "allow_safety_retention_openai", None
                         ),
+                        pool_allow_safety_retention_google=getattr(
+                            ctx.settings.frontier, "allow_safety_retention_google", None
+                        ),
+                        meta_allow_safety_retention_google=getattr(
+                            internal.meta, "allow_safety_retention_google", None
+                        ),
+                        pool_allow_safety_retention_other=getattr(
+                            ctx.settings.frontier, "allow_safety_retention_other", None
+                        ),
+                        meta_allow_safety_retention_other=getattr(
+                            internal.meta, "allow_safety_retention_other", None
+                        ),
                     )
                 except (
                     ZdrUnavailable,

@@ -407,6 +407,18 @@ class Team:
         val = self.metadata.get("allow_safety_retention_openai")
         return val if isinstance(val, bool) else None
 
+    @property
+    def allow_safety_retention_google(self) -> bool | None:
+        """Per-team Google Safety Retention dial under ZDR (#2553)."""
+        val = self.metadata.get("allow_safety_retention_google")
+        return val if isinstance(val, bool) else None
+
+    @property
+    def allow_safety_retention_other(self) -> bool | None:
+        """Per-team non-OpenAI/Google Safety Retention dial under ZDR (#2553)."""
+        val = self.metadata.get("allow_safety_retention_other")
+        return val if isinstance(val, bool) else None
+
 
 @dataclass(frozen=True)
 class VirtualKey:
@@ -497,6 +509,18 @@ class VirtualKey:
         val = self.metadata.get("allow_safety_retention_openai")
         return val if isinstance(val, bool) else None
 
+    @property
+    def allow_safety_retention_google(self) -> bool | None:
+        """Per-key Google Safety Retention dial under ZDR (#2553)."""
+        val = self.metadata.get("allow_safety_retention_google")
+        return val if isinstance(val, bool) else None
+
+    @property
+    def allow_safety_retention_other(self) -> bool | None:
+        """Per-key non-OpenAI/Google Safety Retention dial under ZDR (#2553)."""
+        val = self.metadata.get("allow_safety_retention_other")
+        return val if isinstance(val, bool) else None
+
     def is_expired(self, now: datetime | None = None) -> bool:
         return _is_past(self.expires_at, now)
 
@@ -518,6 +542,28 @@ def allow_safety_retention_openai_for(key: Any, team: Any) -> bool | None:
     """Either side false denies; neither can weaken a stricter false (#2540)."""
     k_val = getattr(key, "allow_safety_retention_openai", None)
     t_val = getattr(team, "allow_safety_retention_openai", None)
+    if k_val is False or t_val is False:
+        return False
+    if k_val is True or t_val is True:
+        return True
+    return None
+
+
+def allow_safety_retention_google_for(key: Any, team: Any) -> bool | None:
+    """Either side false denies; neither can weaken a stricter false (#2553)."""
+    k_val = getattr(key, "allow_safety_retention_google", None)
+    t_val = getattr(team, "allow_safety_retention_google", None)
+    if k_val is False or t_val is False:
+        return False
+    if k_val is True or t_val is True:
+        return True
+    return None
+
+
+def allow_safety_retention_other_for(key: Any, team: Any) -> bool | None:
+    """Either side false denies; neither can weaken a stricter false (#2553)."""
+    k_val = getattr(key, "allow_safety_retention_other", None)
+    t_val = getattr(team, "allow_safety_retention_other", None)
     if k_val is False or t_val is False:
         return False
     if k_val is True or t_val is True:

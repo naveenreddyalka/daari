@@ -25,7 +25,10 @@ from daari.router.openrouter import openrouter_slot
 from daari.router.profile import PromptProfile
 from daari.router.router import Router
 from daari.server.auth import AuthClaims, apply_auth_claims_to_meta
-from daari.setup.doctor import _check_zdr_safety_retention_openai
+from daari.setup.doctor import (
+    _check_zdr_safety_retention_dials,
+    _check_zdr_safety_retention_openai,
+)
 
 
 def test_provider_preferences_allow_safety_retention_default_omitted():
@@ -488,19 +491,31 @@ def test_doctor_tips_when_zdr_floor_on_and_dial_unset():
     assert tip.optional is True
     assert "openrouter-zdr" in tip.detail
     assert "allow_safety_retention_openai" in tip.detail
+    assert _check_zdr_safety_retention_dials(settings) is not None
 
-    # Setting on provider_floor silences the tip (either False or True)
-    settings.frontier.providers[0].provider_floor.allow_safety_retention_openai = False
+    # Setting all dials on provider_floor silences the tip
+    floor = settings.frontier.providers[0].provider_floor
+    floor.allow_safety_retention_openai = False
+    floor.allow_safety_retention_google = False
+    floor.allow_safety_retention_other = False
     assert _check_zdr_safety_retention_openai(settings) is None
-    settings.frontier.providers[0].provider_floor.allow_safety_retention_openai = True
+    floor.allow_safety_retention_openai = True
+    floor.allow_safety_retention_google = True
+    floor.allow_safety_retention_other = True
     assert _check_zdr_safety_retention_openai(settings) is None
 
     # Setting on global frontier silences the tip
-    settings.frontier.providers[0].provider_floor.allow_safety_retention_openai = None
+    floor.allow_safety_retention_openai = None
+    floor.allow_safety_retention_google = None
+    floor.allow_safety_retention_other = None
     settings.frontier.allow_safety_retention_openai = False
+    settings.frontier.allow_safety_retention_google = False
+    settings.frontier.allow_safety_retention_other = False
     assert _check_zdr_safety_retention_openai(settings) is None
 
     # No ZDR floor -> quiet
     settings.frontier.allow_safety_retention_openai = None
+    settings.frontier.allow_safety_retention_google = None
+    settings.frontier.allow_safety_retention_other = None
     settings.frontier.providers[0].provider_floor = ProviderFloorConfig(data_collection="deny")
     assert _check_zdr_safety_retention_openai(settings) is None

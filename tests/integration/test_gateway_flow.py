@@ -6736,3 +6736,50 @@ async def test_gateway_zdr_allow_safety_retention_openai_fail_closed_400(setting
     assert "safety retention" in response.text.lower()
 
 
+@pytest.mark.asyncio
+async def test_gateway_zdr_allow_safety_retention_google_fail_closed_400(settings, monkeypatch):
+    from daari.config.settings import FrontierProviderConfig
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    settings.frontier.enabled = True
+    settings.frontier.allow_safety_retention_google = False
+    settings.frontier.confidence_threshold = 0.99
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.frontier.providers = [
+        FrontierProviderConfig(
+            id="openrouter-sr",
+            base_url="https://openrouter.ai/api/v1",
+            model="google/gemini-2.5-pro",
+            api_key_env="OPENROUTER_API_KEY",
+            zdr=True,
+            safety_retention=True,
+        )
+    ]
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+
+    async def low_conf_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, low_conf_execute)
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "google/gemini-2.5-pro",
+                "messages": [{"role": "user", "content": "hello"}],
+                "provider": {"zdr": True, "allow_safety_retention_google": True},
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 400, response.text
+    assert "safety retention" in response.text.lower()
+    assert "google" in response.text.lower()
+
+
