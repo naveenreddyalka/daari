@@ -10710,6 +10710,21 @@ attribution. Precedence: `frontier_is_exclusive` fails closed first;
 provider family. Covered by `tests/unit/test_frontier_is_required.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Routing: `allow_safety_retention_google` / `allow_safety_retention_other` dials for ZDR marketplace legs ([#2553](https://github.com/naveenreddyalka/daari/issues/2553))
+
+<!-- tracking:#2553 -->
+**Status:** Done (2026-12-14). Added `allow_safety_retention_google` and
+`allow_safety_retention_other` alongside the OpenAI dial across
+`ProviderPreferences`, `ProviderFloorConfig`, `frontier`, `guardrails` / profiles,
+and per-key/team metadata. Under ZDR for `google/*` / Google-hosted or other-class
+targets, `false` excludes Safety Retention endpoints and fails closed with HTTP 400
+(`ZdrSafetyRetentionUnavailable`) while forwarding the matching
+`provider.allow_safety_retention_*` dial on OpenRouter legs; `true` or unset keeps
+prior ZDR slot selection. Operator floors may tighten but never weaken stricter
+client/key preferences; `daari doctor` tips when `provider_floor.zdr` is enabled with
+any dial unset. Covered by `tests/unit/test_allow_safety_retention_google_other.py`
+and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

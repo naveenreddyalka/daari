@@ -174,6 +174,9 @@ class GuardrailEngine:
     allow_provisional_providers: bool = True
     # When false, ZDR openai/* legs exclude Safety Retention endpoints (#2540).
     allow_safety_retention_openai: bool | None = None
+    # When false, ZDR google/* / other-class legs exclude Safety Retention (#2553).
+    allow_safety_retention_google: bool | None = None
+    allow_safety_retention_other: bool | None = None
     # Settings + optional sync httpx client for kind=decision (#1589).
     settings: Any = None
     decision_client: Any = None
@@ -968,6 +971,8 @@ def engine_from_block(block: Any, *, settings: Any = None) -> GuardrailEngine | 
     log_blocked = bool(getattr(block, "log_blocked_content", False))
     allow_provisional = bool(getattr(block, "allow_provisional_providers", True))
     allow_safety_retention = getattr(block, "allow_safety_retention_openai", None)
+    allow_safety_retention_google = getattr(block, "allow_safety_retention_google", None)
+    allow_safety_retention_other = getattr(block, "allow_safety_retention_other", None)
     return GuardrailEngine(
         enabled=True,
         input_rules=input_rules,
@@ -982,6 +987,8 @@ def engine_from_block(block: Any, *, settings: Any = None) -> GuardrailEngine | 
         log_blocked_content=log_blocked,
         allow_provisional_providers=allow_provisional,
         allow_safety_retention_openai=allow_safety_retention,
+        allow_safety_retention_google=allow_safety_retention_google,
+        allow_safety_retention_other=allow_safety_retention_other,
         settings=settings,
     )
 
