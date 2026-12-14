@@ -10725,6 +10725,18 @@ client/key preferences; `daari doctor` tips when `provider_floor.zdr` is enabled
 any dial unset. Covered by `tests/unit/test_allow_safety_retention_google_other.py`
 and `tests/integration/test_gateway_flow.py`.
 
+### Responses: emit and preserve `tool_search_call` output items ([#2554](https://github.com/naveenreddyalka/daari/issues/2554))
+
+<!-- tracking:#2554 -->
+**Status:** Done (2026-12-14). Deferred / `tool_search` model turns now emit
+OpenRouter-shaped `tool_search_call` output items (`call_id`, `execution: server`,
+`arguments`) from `/v1/responses` non-stream and stream paths instead of coercing
+to `function_call`. Forwarded marketplace `output_items` that already contain
+`tool_search_call` are preserved end-to-end; stored-response SSE replay emits
+`response.output_item.added` / `.done` for the type. Unknown alignment-rejected
+variants that embed `tool_search_call` are not stripped. Covered by
+`tests/unit/test_responses_tool_search_call.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
