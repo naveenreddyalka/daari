@@ -10737,6 +10737,17 @@ to `function_call`. Forwarded marketplace `output_items` that already contain
 variants that embed `tool_search_call` are not stripped. Covered by
 `tests/unit/test_responses_tool_search_call.py`.
 
+### Spend: bill cancelled native Responses streams with provider-reported usage ([#2555](https://github.com/naveenreddyalka/daari/issues/2555))
+
+<!-- tracking:#2555 -->
+**Status:** Done (2026-12-15). `/v1/responses` stream and background cancel set
+`responses_cancel_provider_usage_only` so `_settle_abandoned_stream` bills
+catalog rates only when the frontier already has provider usage
+(`usage_estimated=false`, cost counters updated); cancel before usage skips
+invented spend (`stream_abandon_skipped`) while cancel metrics still increment.
+Chat/messages abandon (#2266) still estimates from relayed text. Covered by
+`tests/unit/test_responses_cancel_spend.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

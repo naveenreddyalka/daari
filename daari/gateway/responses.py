@@ -1598,6 +1598,8 @@ class ResponsesGatewayAdapter(GatewayAdapter):
                 except DeferredToolsError as exc:
                     raise HTTPException(status_code=400, detail=str(exc)) from exc
             request.state.deferred_tool_catalog = deferred_catalog
+            # Stream / background cancel settles provider-reported usage only (#2555).
+            meta.responses_cancel_provider_usage_only = True
             internal = InternalRequest(
                 messages=messages,
                 model=model,
@@ -1982,6 +1984,26 @@ class ResponsesGatewayAdapter(GatewayAdapter):
             _notify_responses_completion(ctx, payload)
         except asyncio.CancelledError:
             # Fleet or local cancel — do not overwrite cancelled / deleted rows.
+            # If the upstream already reported usage before cancel, settle it (#2555).
+            note_request_cancelled(ctx.metrics, "responses", model=internal.model)
+            frontier = getattr(ctx.router, "frontier", None)
+            has_usage = frontier is not None and (
+                getattr(frontier, "last_stream_input_tokens", None) is not None
+                or getattr(frontier, "last_stream_output_tokens", None) is not None
+            )
+            if has_usage:
+                try:
+                    ctx.router._settle_abandoned_stream(
+                        internal,
+                        tier="L6",
+                        prompt_chars=input_chars,
+                        completion_text="",
+                        started=time.perf_counter(),
+                        fallback_model=getattr(frontier, "default_model", None),
+                        provider_id=getattr(frontier, "provider", None),
+                    )
+                except Exception:  # noqa: BLE001 — never mask cancel
+                    pass
             raise
         except Exception as exc:  # noqa: BLE001 — persist failure for GET polling
             current = store.get(response_id)
