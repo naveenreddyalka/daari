@@ -13,11 +13,18 @@
 
 ## Where daari stands (verified in-tree, 2026-12-15)
 
-**Loop velocity.** First scan of the day after the 12-14 BYOK
-`is_required` / outward-flat PRD. Eligible `auto-dev` backlog is **69**
-(≥20 cap) — this run files **zero** new issues so the drain can
-continue. Keep the CI-pinned Sol promo cue (`test_sol_promo_end_date`:
-gpt-5.6 → baseline **2026-11-30**).
+**Loop velocity.** Second scan of the day — the morning PRD landed
+11:16 UTC; this pm pass also unparked the 12-14 pm PRD again
+(CONFLICTING + the `test_speech` `expires_at` flake recurring in CI —
+already filed as a regression issue). Eligible `auto-dev` backlog is
+**69** (≥20 cap) — **zero** filings. Keep the CI-pinned Sol promo cue
+(`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
+
+**Outward (pm delta).** One new signal: **Anthropic 12-14 — Plugins
+API out of beta** (no more `ce-plugins-2026-09-01` header;
+`content_scan.reason` flips hyphens→underscores without the header;
+Claude Enterprise plugin inventory/publish/permissions) — org/console
+plane, watch note only. All else flat since the morning scan.
 
 **Outward (delta since the 12-14 scan).** LiteLLM stable **1.113.5**
 (2026-12-15: `silent_model` on Messages/Responses; spend queues unless
@@ -119,12 +126,19 @@ posture GA + Managed Agents pause + workload authorization grants +
 IP-allowlist Admin API + custom-tool permission policies + Managed
 Agents async tools + telemetry-destination key limits + project-tags
 Admin API + per-item Message Batch spans w/ `traceparent` opt-out
-(12-10) + Compliance API project deletion (12-11) —
+(12-10) + Compliance API project deletion (12-11) + Plugins API GA
+w/ `content_scan.reason` hyphen→underscore flip (12-14) —
 org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
 Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
 SCIM / Web IQ — demand-triggered.
 
-Verified this run: LiteLLM GitHub tags `v1.113.5` / `v1.108.31` /
+Verified this run (pm): Anthropic 12-14 Plugins API GA entry read in
+full — org/console plane; the `plugins` fields in daari's gateways are
+OpenRouter request plugins (`cost_tier.py` auto-router), zero
+`content_scan` anywhere in `daari/`; LiteLLM tags / Portkey 2.36.0 /
+Kong 2.3.3 / OR changelog 12-03 + SDK 1.3.299 / OpenAI 12-11 block /
+Ollama 0.40.23-rc0 pre / vLLM 0.35.0 / MCP blog (11-24) all unchanged.
+Prior (12-15 am): LiteLLM GitHub tags `v1.113.5` / `v1.108.31` /
 `v1.114.0-rc.3` (plus `v1.112.7` backport + `v1.115.0-dev.*` ignore);
 523–527 open only on fence; BYOK triad complete; zero `gpt-6.3` in
 catalog (stops at the 11-17 gpt-6.2-astra/sol wave) and zero
@@ -192,6 +206,18 @@ billing.
 
 ## Changelog
 
+- **2026-12-15 pm (delta scan; Anthropic Plugins API GA; 12-14 pm PRD
+  unparked again; backlog cap)** — Second scan of the day (morning PRD
+  landed 11:16 UTC). Unparked the 12-14 pm PRD a second time
+  (CONFLICTING after two merges + the `test_speech` `expires_at` flake
+  recurring in CI — regression issue already filed 12-14). Outward:
+  **Anthropic 12-14 — Plugins API out of beta** (`ce-plugins-2026-09-01`
+  header retired; `content_scan.reason` hyphens→underscores; Claude
+  Enterprise plugin inventory/publish/permissions) — org/console plane
+  watch note; verified zero plugin/`content_scan` gateway surface
+  in-tree. All else flat. Inward: zero merges in window. Eligible
+  backlog 69 → filed **zero**.
+
 - **2026-12-15 (LiteLLM 1.113.5; 523–527 nearly drained; backlog
   cap)** — Outward: LiteLLM stable **1.113.5** (`silent_model` on
   Messages/Responses; spend-queue default / `use_spend_logs_ledger`;
@@ -229,56 +255,16 @@ billing.
   Retention google/other + `tool_search_call` + cancelled-Responses +
   fence. Eligible backlog 71 → filed **zero**.
 
-- **2026-12-13 pm (delta scan; LiteLLM 1.112.6 backport; OR `3d`
-  `api_type`; backlog cap)** — Second scan of the day (morning PRD
-  landed 05:35 UTC). Outward: LiteLLM **1.112.6** backports single-pod
-  spend-ledger delivery to the 1.112 line (folds into watch 533);
-  **1.115.0-dev.2** dev cut ignored; OpenRouter python-sdk **1.3.285**
-  adds a `3d` `api_type` on `GET /generations` (3D-modality leading
-  indicator → OR watch note); semantic-router v1.4.0 SDK-only typing.
-  Flat elsewhere. Inward: zero merges in window. Eligible backlog 72 →
-  filed **zero**.
-
-- **2026-12-13 (LiteLLM 1.113.4 / LTS 1.108.31; Seed-TTS Shipped;
-  backlog cap)** — Outward: LiteLLM stable **1.113.4** (single-pod
-  spend-ledger delivery; FIPS image always-on + sealed session/MCP
-  tokens) + LTS **1.108.31** (Bedrock OpenAI `prompt_cache_breakpoint`
-  under `drop_params`) → watch **533** retargeted; **1.114.0-rc.3**
-  hold. Flat: Portkey 2.36.0, Kong 2.3.3, OR, Anthropic, OpenAI, Ollama
-  0.40.22, vLLM 0.35.0. Inward: Seed-TTS 3.0 **Shipped** — 518–522 open
-  only on fence. Eligible backlog 72 → filed **zero**.
-
-- **2026-12-12 pm (GPT-6.3 Astra; morning PRD unparked; `is_byok_only` +
-  ChatAnnotation Shipped; backlog cap)** — Unparked the morning PRD PR
-  (its condensation dropped the CI-pinned Sol promo cue; restored +
-  merged main; auto-merge landed it). Outward: OpenAI **GPT-6.3 Astra**
-  (Responses direct audio input, `video_read` tool, persistent
-  reasoning beta, no Ultrafast; $8/$40 Standard) → **new watch 542**.
-  Flat elsewhere. Inward: BYOK `is_byok_only` + ChatAnnotation batches
-  Shipped — 518–522 open only on Seed-TTS + fence. Eligible backlog 73
-  → filed **zero**.
-
-- **2026-12-12 (LiteLLM 1.113.3 / 1.114.0-rc.3; Safety Retention openai
-  Shipped; v1.5.0; backlog cap)** — Outward: LiteLLM stable **1.113.3**
-  (spend-delivery retry backlog; Bedrock Responses `web_search` keep;
-  `meteorjson` via `proxy` extra) + **1.114.0-rc.3** (Messages stream
-  input/cache spend; MCP `tools/list` speed) → watch 533 retargeted;
-  Anthropic 12-11 Compliance API project deletion → console watch. Flat:
-  Portkey 2.36.0, Kong 2.3.3, OR, Ollama 0.40.22, vLLM 0.35.0. Inward:
-  Safety Retention openai (518) Shipped; daari v1.5.0 released. Eligible
-  backlog 74 → filed **zero**.
-
-- **2026-12-11 pm (Portkey 2.36.0; Ollama 0.40.22 GA; Anthropic 12-10
-  batch spans; backlog cap)** — Portkey **2.36.0** → watch 537
-  (hostname-only allowlist; no https floor on MCP auth URLs). Ollama
-  **0.40.22 GA** → watch 539. Anthropic project-tags + Message Batch
-  spans → console/telemetry. Eligible backlog 76 → filed **zero**.
-
-- **2026-12-11 (513–517 drained; LiteLLM 1.113.2 / LTS 1.108.30 /
-  1.114.0-rc.2 hold; backlog cap)** — `creator_user_id`, LTS 1.108.20
-  compare, Ollama 0.40.19 docs Shipped — **513–517 drained**. LiteLLM
-  **1.113.2** / LTS **1.108.30** / **1.114.0-rc.2** → watch 533.
-  Eligible backlog 76 → filed **zero**.
+- **2026-12-13 pm → 12-11 (cap-zero band)** — LiteLLM 1.113.2→1.113.4
+  / LTS 1.108.30→31 / 1.114.0-rc hold (watch 533 retargeted each run);
+  **1.112.6** spend-ledger backport; OR python-sdk 1.3.285 `3d`
+  `api_type` watch note; OpenAI **GPT-6.3 Astra** (12-11) → new watch
+  542; Portkey **2.36.0** → watch 537; Ollama **0.40.22 GA** → watch
+  539; Anthropic project-tags + batch spans + Compliance project
+  deletion → console/telemetry watches. Inward: 513–517 drained;
+  Safety Retention openai + `is_byok_only` + ChatAnnotation + Seed-TTS
+  Shipped; **v1.5.0 released** (12-12); 12-12 morning PRD unparked
+  (dropped Sol cue restored). Eligible 72–76 → filed **zero** each run.
 
 - **2026-12-10 pm → 12-02 (cap-zero band)** — 508 band drained;
   Anthropic Messages async tools → watch 541; LiteLLM 1.112.x→1.113.1 /
