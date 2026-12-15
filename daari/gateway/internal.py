@@ -192,6 +192,9 @@ class RequestMeta(BaseModel):
     responses_instructions: str | None = None
     # Background Responses ``completion_window`` (``2h`` / ``8h``) for ledger (#2377).
     completion_window: str | None = None
+    # Responses cancel/disconnect: settle only when the provider already reported
+    # usage — never invent spend from character estimates (#2555).
+    responses_cancel_provider_usage_only: bool = False
 
     @property
     def skip_cache_read(self) -> bool:

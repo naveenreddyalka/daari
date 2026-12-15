@@ -1213,7 +1213,9 @@ async def test_output_delivery_url_stores_in_filestore(settings, tmp_path, monke
         assert set(payload) >= {"url", "expires_at", "media_type"}
         assert payload["media_type"] == "audio/mpeg"
         assert isinstance(payload["expires_at"], int)
-        assert before <= payload["expires_at"] <= before + 86400
+        # Allow a few seconds of wall-clock drift between `before` and FileStore
+        # `created_at + 86400` (CI can tick across the exact bound).
+        assert before <= payload["expires_at"] <= before + 86400 + 5
         assert payload["url"].startswith("/v1/files/")
         assert payload["url"].endswith("/content")
         downloaded = await client.get(payload["url"])
