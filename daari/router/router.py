@@ -3745,7 +3745,8 @@ class Router:
                             raise prefetch_error
                     except (asyncio.CancelledError, GeneratorExit):
                         abandon_text = "".join(relayed)
-                        if abandon_text.strip() or relayed_tool_calls:
+                        has_provider_usage = self._frontier_has_stream_usage()
+                        if abandon_text.strip() or relayed_tool_calls or has_provider_usage:
                             self._settle_abandoned_stream(
                                 request,
                                 tier="L6",
@@ -3798,7 +3799,10 @@ class Router:
                             relayed_text = "".join(relayed)
                     except (asyncio.CancelledError, GeneratorExit):
                         abandon_text = "".join(relayed) or relayed_text
-                        if not l6_settled and (abandon_text.strip() or relayed_tool_calls):
+                        has_provider_usage = self._frontier_has_stream_usage()
+                        if not l6_settled and (
+                            abandon_text.strip() or relayed_tool_calls or has_provider_usage
+                        ):
                             self._settle_abandoned_stream(
                                 request,
                                 tier="L6",
@@ -7241,11 +7245,19 @@ class Router:
         fallback_model: str | None = None,
         provider_id: str | None = None,
     ) -> None:
-        """Bill (or count) a stream the client abandoned mid-relay (#2266)."""
+        """Bill (or count) a stream the client abandoned mid-relay (#2266 / #2555).
+
+        Chat/messages abandon (#2266) estimates from relayed text when the
+        provider has not reported usage. Responses cancel (#2555) settles only
+        when provider usage is already present — never invents spend.
+        """
         from daari.gateway.request_log import log_gateway_event
 
         text = completion_text or ""
         latency_ms = max(0, int((time.perf_counter() - started) * 1000))
+        provider_usage_only = bool(
+            getattr(request.meta, "responses_cancel_provider_usage_only", False)
+        )
         if self.metrics is not None:
             try:
                 self.metrics.record(tier, cache_hit=False, latency_ms=latency_ms)
@@ -7255,7 +7267,18 @@ class Router:
             bill = self._anthropic_stream_bill(text, fallback_model=fallback_model)
             served, tokens = bill
             if tokens is None:
-                # No provider usage event — estimate from relayed text.
+                if provider_usage_only:
+                    # Responses cancel before any provider usage: metric only (#2555).
+                    log_gateway_event(
+                        "stream_abandon_skipped",
+                        {
+                            "tier": "L6",
+                            "reason": "responses_cancel_no_provider_usage",
+                            "completion_chars": len(text),
+                        },
+                    )
+                    return
+                # No provider usage event — estimate from relayed text (#2266).
                 tokens = (max(0, prompt_chars // 4), max(0, len(text) // 4))
                 model = (
                     fallback_model
@@ -7265,10 +7288,12 @@ class Router:
                 )
                 provider = provider_id or getattr(self.frontier, "provider", None) or "frontier"
                 served = None
+                usage_estimated = True
             else:
                 assert served is not None
                 model = served.daari_meta.model or served.model or fallback_model or ""
                 provider = served.daari_meta.provider_id or provider_id or "frontier"
+                usage_estimated = False
             if self.usage_ledger is not None:
                 try:
                     parts = self._stream_usage_cost_breakdown(
@@ -7292,7 +7317,7 @@ class Router:
                         provider=provider,
                         input_tokens=tokens[0],
                         output_tokens=tokens[1],
-                        usage_estimated=True,
+                        usage_estimated=usage_estimated,
                     )
                 except Exception:  # noqa: BLE001
                     pass
@@ -7300,7 +7325,7 @@ class Router:
                 "stream_abandon_settled",
                 {
                     "tier": "L6",
-                    "usage_estimated": True,
+                    "usage_estimated": usage_estimated,
                     "input_tokens": tokens[0],
                     "output_tokens": tokens[1],
                     "completion_chars": len(text),
@@ -7308,7 +7333,18 @@ class Router:
             )
             return
 
-        # Local tiers: count the request, no frontier cost.
+        # Local tiers: count the request, no frontier cost. Responses cancel
+        # without provider usage skips invented local rows too (#2555).
+        if provider_usage_only:
+            log_gateway_event(
+                "stream_abandon_skipped",
+                {
+                    "tier": tier,
+                    "reason": "responses_cancel_no_provider_usage",
+                    "completion_chars": len(text),
+                },
+            )
+            return
         tokens_in = max(0, prompt_chars // 4)
         tokens_out = max(0, len(text) // 4)
         if self.usage_ledger is not None:
@@ -7337,6 +7373,20 @@ class Router:
                 "output_tokens": tokens_out,
                 "completion_chars": len(text),
             },
+        )
+
+    def _frontier_has_stream_usage(self) -> bool:
+        """True when the frontier remembered provider usage for the open stream (#2555)."""
+        frontier = self.frontier
+        if frontier is None:
+            return False
+        return (
+            getattr(frontier, "last_stream_input_tokens", None) is not None
+            or getattr(frontier, "last_stream_output_tokens", None) is not None
+            or (
+                getattr(frontier, "last_stream_cache_write_tokens", None) is not None
+                and int(getattr(frontier, "last_stream_cache_write_tokens") or 0) > 0
+            )
         )
 
     def _anthropic_stream_bill(

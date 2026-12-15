@@ -162,11 +162,13 @@ $0/estimate; `GET /audit` no longer 500s after team/key updates. daari's
 stance: `/v1/messages` rejects non-string `tool_use_id` / `tool_use.id` with
 HTTP 400 (`tests/unit/test_anthropic_tool_call_id_validation.py`, never
 forwarded), and `/v1/chat/completions` validates `tool_call_id: str | None` at
-the request schema boundary; cancelled `/v1/responses` streams settle partial
-usage on the SQLite/Postgres ledger via `stream_openai_chunks` (provider usage
-when already received before disconnect, else a character-based estimate rather
-than $0; local tiers remain $0); `GET /v1/daari/audit` reads append-only JSON
-rows so team/key updates never 500 audit queries.
+the request schema boundary; cancelled `/v1/responses` streams settle on the
+SQLite/Postgres ledger via `stream_openai_chunks` **only when the provider
+already reported usage** (catalog rates, `usage_estimated=false`) — cancel
+before any usage increments `daari_cancelled_requests_total` without inventing
+spend (chat/messages abandon still estimates from relayed text per #2266);
+`GET /v1/daari/audit` reads append-only JSON rows so team/key updates never
+500 audit queries.
 
 **1.108.17 LTS highlights (history):** streamed tool calls whose arguments arrive only
 on the final chunk are now assembled instead of dropped; the
