@@ -47,7 +47,7 @@ cap.
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
-| 542 | GPT-6.3 Astra: catalog rates ($8/$40, cached $0.40; >272K $16/$80; fast 2×, no Ultrafast; batch-only discount) + capability doors (Responses audio input, `video_read`, persistent reasoning) + wrong-door honesty | 4 | 2 | OpenAI 12-11 | Spend caps and routing honesty for the new frontier default; local tiers must not swallow audio/video doors | Watch (cap) |
+| 542 | GPT-6.3 Astra: catalog rates ($8/$40, cached $0.40; >272K $16/$80; fast 2×, no Ultrafast; batch-only discount) + capability doors (Responses audio input, `video_read`, persistent reasoning) + healthcare configs (6.3-astra / 6.1-terra / 6-luna) + wrong-door honesty | 4 | 2 | OpenAI 12-11 | Spend caps and routing honesty for the new frontier default; local tiers must not swallow audio/video doors | Watch (cap) |
 | 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | Watch (cap) |
 | 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Watch (cap) |
 | 533 | Compare LTS floor → 1.108.31; stable → 1.113.5; hold 1.114.0-rc.3 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
@@ -98,8 +98,13 @@ FOCUS 1.5 dashboards / Rust forwarding-policy; full OpenRouter alignment
 plugin; SCIM org-role mappings; OR capacity / SCIM-group guardrails; TEE
 catalog rates until `provider.tee` ships; `SpeechOutputModality.languages`
 until speech-model discovery; OR `3d` generation `api_type` (python-sdk
-1.3.285+) until 3D endpoints/models render on the changelog; OR SDK
-1.3.299 Decisions extract schemas (console/alpha); Portkey 2.36
+1.3.285+) until 3D endpoints/models render on the changelog; OR
+`decisions.create()` (python-sdk 1.3.288) until the decisions API
+renders on the docs changelog — then file compare/parity against
+daari's shipped `POST /v1/decisions`; OR `auto-pareto-router` preset
+plugin (added 1.3.286, breaking-removed 1.3.287) until it restabilizes;
+OR SDK 1.3.299 Decisions extract schemas (console/alpha); OpenAI
+text-watermarking Admin API (12-11) — org/console plane; Portkey 2.36
 Gemini-on-Messages thought signatures (daari's Messages ingress is
 model-agnostic — revisit if local Gemini tiers emit signatures) +
 Realtime forward-headers (row 8); vLLM `/v1/realtime` and
@@ -124,7 +129,13 @@ Verified this run: LiteLLM GitHub tags `v1.113.5` / `v1.108.31` /
 523–527 open only on fence; BYOK triad complete; zero `gpt-6.3` in
 catalog (stops at the 11-17 gpt-6.2-astra/sol wave) and zero
 `video_read` / persistent-reasoning handling in `daari/` — watch 542
-still covers catalog + doors. Prior (12-14): BYOK `is_required`
+still covers catalog + doors. Prior (12-14 pm): OpenRouter python-sdk
+`v1.3.288` sole diff = `decisions.create()` added; `v1.3.286`/`287`
+`auto-pareto-router` plugin union added then breaking-removed; daari
+ships `daari/gateway/decisions.py` today; healthcare catalog in
+`settings.py` stops at `gpt-6.2-astra-healthcare` /
+`gpt-6-astra-healthcare` — no 6.3-astra/6.1-terra/6-luna configs
+(542). Prior (12-14): BYOK `is_required`
 Shipped; outward flat at 1.113.4. Prior (12-13 pm): LiteLLM
 `v1.112.6` + OR python-sdk `v1.3.285` `3d` `api_type`. Prior (12-13):
 LiteLLM 1.113.4 / LTS 1.108.31; Seed-TTS Shipped. Prior (12-12 pm):
@@ -155,8 +166,8 @@ billing.
 1. **Drain FinOps + retention** — pre-auth spend silence (528);
    Carbon/Argon cliff pin (531); cancelled Responses billing (526)
    **Shipped** (12-15); Safety Retention google/other (524)
-   **Shipped** (12-14); BYOK triad **complete**; GPT-6.3 catalog
-   honesty (542) when cap allows.
+   **Shipped** (12-14); BYOK triad **complete**; GPT-6.3 catalog +
+   healthcare honesty (542) when cap allows.
 2. **Compare freshness (when cap allows)** — LTS 1.108.31 (533) after
    1.108.21 (530); promote stable floor to **1.113.5**; hold
    1.114.0-rc.3; Ollama 0.40.22 GA docs (539); vLLM 0.35.0 GA docs
@@ -170,7 +181,8 @@ billing.
    STT/rerank discovery (536); Portkey Decisions Gemini / MCP auth-URL
    (537); `tool_search_call` **Shipped** (12-14); Seed-TTS **Shipped**
    (12-13); GPT-6.3 Responses audio / `video_read` /
-   persistent-reasoning doors (542).
+   persistent-reasoning doors (542); OR `decisions.create()` parity
+   when it renders on the changelog.
 5. **Hermetic fences + demand row 8** — fence 532 + 523–527 night fence
    + 518–522 night fence + prior-wave fences (505 evening fence
    Shipped 12-08); OR SCIM/capacity (538) and DCR / A2A / Realtime /
@@ -192,6 +204,21 @@ billing.
   Inward: Safety Retention google/other + `tool_search_call` +
   cancelled-Responses **Shipped** — 523–527 open only on fence.
   Eligible backlog 69 → filed **zero**.
+
+- **2026-12-14 pm (OR `decisions.create()` + `auto-pareto-router`
+  flap; OpenAI healthcare configs append; Retention google/other +
+  `tool_search_call` Shipped; flake filed)** — Unparked the 12-13 pm
+  PRD (CONFLICTING + `test_speech` flake CI failure; flake recurrence
+  filed as a regression issue). Outward: OpenRouter python-sdk
+  **1.3.288** adds `decisions.create()` (daari already ships
+  `POST /v1/decisions` → watch note); **1.3.286→287** added then
+  breaking-removed an `auto-pareto-router` preset plugin (watch note);
+  OpenAI 12-11 block grew healthcare configs (6.3-astra / 6.1-terra /
+  6-luna → folded into watch 542) + text-watermarking Admin API
+  (console plane). Flat elsewhere. Inward: Safety Retention
+  google/other + `tool_search_call` **Shipped** — 523–527 open only on
+  cancelled-Responses + fence. Eligible backlog 69 → gap filings
+  **zero**, one regression filing.
 
 - **2026-12-14 (BYOK `is_required` Shipped; outward flat; backlog
   cap)** — Outward: no new GA floors — LiteLLM still **1.113.4** /
@@ -253,18 +280,13 @@ billing.
   **1.113.2** / LTS **1.108.30** / **1.114.0-rc.2** → watch 533.
   Eligible backlog 76 → filed **zero**.
 
-- **2026-12-10 pm → 12-08 (cap-zero band)** — 508 band drained
-  (provisional + app groups + TRUSTED_CUSTOM_HOSTS); Anthropic Messages
-  async tools → watch 541; LiteLLM 1.113.0→1.113.1 / LTS 1.108.28→29 /
-  1.114.0-rc.1 hold; vLLM **0.35.0** → watch 540; speech
-  `output_delivery` + batches `/results` Shipped. Eligible 79–87 →
-  filed **zero** each run.
-
-- **2026-12-07 → 12-02 (cap-zero band)** — Weekend-flat then LiteLLM
-  1.112.x / LTS 1.108.22–26; Portkey 2.35→2.36 path; OpenRouter 12-01
-  TEE/STT/rerank + 12-03 SCIM/capacity (watches 534–538). Inward
-  Shipped: retention/FinOps/wire-shape wave through compact-to-fit
-  `context_management`. Eligible 89–106 → filed **zero** each run.
+- **2026-12-10 pm → 12-02 (cap-zero band)** — 508 band drained;
+  Anthropic Messages async tools → watch 541; LiteLLM 1.112.x→1.113.1 /
+  LTS 1.108.22–29 / 1.114.0-rc.1 hold; vLLM **0.35.0** → watch 540;
+  Portkey 2.35→2.36 path; OpenRouter 12-01 TEE/STT/rerank + 12-03
+  SCIM/capacity (watches 534–538); speech `output_delivery` + batches
+  `/results` + retention/FinOps/wire-shape wave Shipped. Eligible
+  79–106 → filed **zero** each run.
 
 - **2026-12-01 → 11-14** — Condensed filing bands (rows live above):
   528–532 pre-auth/batch-image/LTS/Carbon; 523–527 BYOK
