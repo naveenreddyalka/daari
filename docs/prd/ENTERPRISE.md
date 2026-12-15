@@ -11,31 +11,35 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-14)
+## Where daari stands (verified in-tree, 2026-12-15)
 
-**Loop velocity.** First scan of the day after the 12-13 LiteLLM
-1.113.4 / Seed-TTS ship. Eligible `auto-dev` backlog is **71** (≥20
-cap) — this run files **zero** new issues so the drain can continue.
-Keep the CI-pinned Sol promo cue (`test_sol_promo_end_date`: gpt-5.6 →
-baseline **2026-11-30**).
+**Loop velocity.** First scan of the day after the 12-14 BYOK
+`is_required` / outward-flat PRD. Eligible `auto-dev` backlog is **69**
+(≥20 cap) — this run files **zero** new issues so the drain can
+continue. Keep the CI-pinned Sol promo cue (`test_sol_promo_end_date`:
+gpt-5.6 → baseline **2026-11-30**).
 
-**Outward (delta since the 12-13 scan).** Flat across the board:
-LiteLLM stable still **1.113.4**, LTS **1.108.31**, hold
-**1.114.0-rc.3** (newer tags are `v1.115.0-dev.*` only — not a compare
-floor); Portkey **2.36.0**; Kong **2.3.3** (2.4 not GA); OpenRouter
-(latest API changelog still 12-03); Anthropic (12-11 Compliance API
-project deletion still newest); OpenAI (no post–GPT-6.3 Astra API
-changelog); Ollama **0.40.22**; vLLM **0.35.0**; llama.cpp daily
-builds; MCP spec. GPT-6.3 Astra watch **542** unchanged (still absent
-from catalog).
+**Outward (delta since the 12-14 scan).** LiteLLM stable **1.113.5**
+(2026-12-15: `silent_model` on Messages/Responses; spend queues unless
+`use_spend_logs_ledger: true`; Azure Redis AKS client-ID cache;
+PgBouncer virtual-key 401; Rust DB pool fail-fast) + **1.112.7**
+backport → retarget watch **533**; LTS still **1.108.31**; hold
+**1.114.0-rc.3** (`v1.115.0-dev.*` ignored). Flat elsewhere: Portkey
+**2.36.0**; Kong **2.3.3** (2.4 not GA); OpenRouter API changelog still
+12-03 (SDK regen → **1.3.299** Decisions extract schemas —
+console/alpha plane); Anthropic (12-11 Compliance API project deletion
+still newest); OpenAI (no post–GPT-6.3 Astra API changelog); Ollama
+**0.40.22** (`0.40.23-rc0` pre only); vLLM **0.35.0** (`0.36.0rc0`
+hold); llama.cpp daily builds; MCP spec. GPT-6.3 Astra watch **542**
+unchanged (still absent from catalog).
 
-**Inward theme: BYOK triad complete.** `frontier_is_required`
-**Shipped** (12-13) — band 523–527 now open on Safety Retention
-google/other, `tool_search_call`, cancelled-Responses billing, and the
-11-28→11-29 fence. 518–522 still fence-only after Seed-TTS. Compare
-bumps (533), Ollama/vLLM docs (539/540), Portkey 2.36 ports/OAuth
-parity (537), pre-auth spend silence, Carbon cliff pins, and prior
-fences remain open under the cap.
+**Inward theme: 523–527 nearly drained.** Safety Retention
+google/other, `tool_search_call`, and cancelled-Responses billing
+**Shipped** (12-14→12-15) — band open only on the 11-28→11-29 fence.
+BYOK triad remains complete. Compare bumps (533→1.113.5), Ollama/vLLM
+docs (539/540), Portkey 2.36 ports/OAuth parity (537), pre-auth spend
+silence, Carbon cliff pins, and prior fences remain open under the
+cap.
 
 ---
 
@@ -46,7 +50,7 @@ fences remain open under the cap.
 | 542 | GPT-6.3 Astra: catalog rates ($8/$40, cached $0.40; >272K $16/$80; fast 2×, no Ultrafast; batch-only discount) + capability doors (Responses audio input, `video_read`, persistent reasoning) + wrong-door honesty | 4 | 2 | OpenAI 12-11 | Spend caps and routing honesty for the new frontier default; local tiers must not swallow audio/video doors | Watch (cap) |
 | 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | Watch (cap) |
 | 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Watch (cap) |
-| 533 | Compare LTS floor → 1.108.31; stable → 1.113.4; hold 1.114.0-rc.3 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
+| 533 | Compare LTS floor → 1.108.31; stable → 1.113.5; hold 1.114.0-rc.3 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
 | 539 | Docs/setup: Ollama floor → 0.40.22 GA (MLX conversation paging, DeepSeek V4.1 Flash) | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
 | 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | Watch (cap) |
 | 535 | Honor `provider.tee` on marketplace / OpenRouter legs | 3 | 2 | OpenRouter ProviderPreferences | Local TEE preference without cloud OR console | Watch (cap) |
@@ -58,7 +62,7 @@ fences remain open under the cap.
 | 530 | Compare LTS floor → 1.108.21; note 1.111.1 spend silence | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Filed [#2565](https://github.com/naveenreddyalka/daari/issues/2565) |
 | 531 | Hermetic pin Carbon/Argon list rates on/after 2026-12-01 | 3 | 1 | Google AI Studio pricing | Promo cliff agent-verifiable in CI | Filed [#2566](https://github.com/naveenreddyalka/daari/issues/2566) |
 | 532 | Fence 11-29→12-01 pre-auth spend / batch-image / LTS / Carbon wave | 2 | 2 | — (hermetic gate) | Catch fallthrough before next drain | Filed [#2567](https://github.com/naveenreddyalka/daari/issues/2567) |
-| 523–527 | BYOK `is_required`; Safety Retention google/other; `tool_search_call`; cancelled Responses bill; 11-28→11-29 fence | 2–4 | 1–2 | OR / LiteLLM | Triad + retention + wire-shape | `is_required` **Shipped** (12-13); Retention google/other + `tool_search_call` + cancelled-Responses + fence open [#2553](https://github.com/naveenreddyalka/daari/issues/2553)–[#2556](https://github.com/naveenreddyalka/daari/issues/2556) |
+| 523–527 | BYOK `is_required`; Safety Retention google/other; `tool_search_call`; cancelled Responses bill; 11-28→11-29 fence | 2–4 | 1–2 | OR / LiteLLM | Triad + retention + wire-shape | Retention google/other + `tool_search_call` + cancelled-Responses **Shipped** (12-14→12-15); `is_required` **Shipped** (12-13); fence open [#2556](https://github.com/naveenreddyalka/daari/issues/2556) |
 | 518–522 | Safety Retention openai; `is_byok_only`; ChatAnnotation batches; Seed-TTS 3.0; 11-26→11-28 fence | 2–4 | 1–2 | OR / — | Retention + FinOps + hermetic | openai dial + `is_byok_only` + ChatAnnotation + Seed-TTS **Shipped** (12-12→12-13); fence open [#2544](https://github.com/naveenreddyalka/daari/issues/2544) |
 | 513–517 | TRUSTED_CUSTOM_HOSTS; app groups; `creator_user_id`; LTS 1.108.20; Ollama 0.40.19 GA | 2–4 | 1–2 | Portkey / LiteLLM / OR / Ollama | SSRF + CM + compare floors | All **Shipped** (drained 12-11) |
 | 508–512 | BYOK `is_exclusive`; per-key headers; OAuth `extra_token_params`; provisional dial; `compaction_trigger` | 3–4 | 1–2 | OR / LiteLLM / Portkey | Tenancy + IdP + Codex wire | All **Shipped** (provisional landed 12-10) |
@@ -84,49 +88,51 @@ fences remain open under the cap.
 Watch rows (do not file yet — backlog ≥20): **533–542** above; LiteLLM
 **1.113.x GA** remainder (ITPM/OTPM, LDAP sync, Huawei MaaS, Lens
 key/team tracing + SDK callback, Presidio tool-call PII mask,
-per-key/user/team semantic-cache params; 1.113.4 single-pod
-spend-delivery + FIPS seal; Bedrock `web_search` IAM tip) until cap
-allows compare + parity picks; **1.114.0-rc.3** hold until GA;
-control plane / priority queues /
+per-key/user/team semantic-cache params; 1.113.5 `silent_model` on
+Messages/Responses + spend-queue default / `use_spend_logs_ledger`;
+1.113.4 single-pod spend-delivery + FIPS seal; Bedrock `web_search`
+IAM tip) until cap allows compare + parity picks; **1.114.0-rc.3**
+hold until GA; control plane / priority queues /
 gpt-live WebRTC / Redis-shared cooldowns / Meta Muse / Live Avatar /
 FOCUS 1.5 dashboards / Rust forwarding-policy; full OpenRouter alignment
 plugin; SCIM org-role mappings; OR capacity / SCIM-group guardrails; TEE
 catalog rates until `provider.tee` ships; `SpeechOutputModality.languages`
 until speech-model discovery; OR `3d` generation `api_type` (python-sdk
-1.3.285) until 3D endpoints/models render on the changelog; Portkey 2.36 Gemini-on-Messages thought
-signatures (daari's Messages ingress is model-agnostic — revisit if local
-Gemini tiers emit signatures) + Realtime forward-headers (row 8); vLLM
-`/v1/realtime` and `connex`/`sparse_disk` weight-transfer planes until
-gateway-shaped; OpenAI org Admin API + Health alerts + image-edit
-moderation / subagent token-usage SDK surface + Java SDK 5.0 — console/SDK
-plane until gateway-shaped; Anthropic Terraform / Managed Agents on Bedrock /
-Inference hooks file checks / policy attestations + eligibility lists /
-Centralized Management GA + Compliance Connectors API + MIP labels +
-Security posture GA + Managed Agents pause + workload authorization
-grants + IP-allowlist Admin API + custom-tool permission policies +
-Managed Agents async tools + telemetry-destination key limits +
-project-tags Admin API + per-item Message Batch spans w/ `traceparent`
-opt-out (12-10) + Compliance API project deletion (12-11) —
+1.3.285+) until 3D endpoints/models render on the changelog; OR SDK
+1.3.299 Decisions extract schemas (console/alpha); Portkey 2.36
+Gemini-on-Messages thought signatures (daari's Messages ingress is
+model-agnostic — revisit if local Gemini tiers emit signatures) +
+Realtime forward-headers (row 8); vLLM `/v1/realtime` and
+`connex`/`sparse_disk` weight-transfer planes until gateway-shaped;
+`0.36.0rc0` hold; Ollama `0.40.23-rc0` hold; OpenAI org Admin API +
+Health alerts + image-edit moderation / subagent token-usage SDK
+surface + Java SDK 5.0 — console/SDK plane until gateway-shaped;
+Anthropic Terraform / Managed Agents on Bedrock / Inference hooks file
+checks / policy attestations + eligibility lists / Centralized
+Management GA + Compliance Connectors API + MIP labels + Security
+posture GA + Managed Agents pause + workload authorization grants +
+IP-allowlist Admin API + custom-tool permission policies + Managed
+Agents async tools + telemetry-destination key limits + project-tags
+Admin API + per-item Message Batch spans w/ `traceparent` opt-out
+(12-10) + Compliance API project deletion (12-11) —
 org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
 Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
 SCIM / Web IQ — demand-triggered.
 
-Verified this run: LiteLLM GitHub tags still `v1.113.4` / `v1.108.31`
-/ `v1.114.0-rc.3` (plus `v1.115.0-dev.*` only); BYOK triad complete —
-`frontier_is_required` in-tree with `test_frontier_is_required.py`;
-zero `gpt-6.3` in catalog (stops at the 11-17 gpt-6.2-astra/sol wave)
-and zero `video_read` / persistent-reasoning handling in `daari/` —
-watch 542 still covers catalog + doors. Prior (12-13 pm): LiteLLM
-`v1.112.6` (spend-ledger backport to the 1.112 line only) +
-`v1.115.0-dev.2` (dev, ignore); OpenRouter python-sdk `v1.3.285` sole
-diff = `api_type.enum(3d)` on generations; zero `api_type` / `3d` in
-`daari/`. Prior (12-13): LiteLLM 1.113.4
-/ LTS 1.108.31 → watch 533 retargeted; Seed-TTS Shipped. Prior
-(12-12 pm): GPT-6.3 Astra watch opened; `is_byok_only` + ChatAnnotation
-Shipped. Prior (12-12 am): Safety Retention openai dial in-tree;
-compare floors still cite older pins until watch 533 lands (stable
-bump target **1.113.4**, LTS **1.108.31**, hold **1.114.0-rc.3**).
-Prior (12-11 pm): Portkey 2.36 SSRF IP-literal parity already in
+Verified this run: LiteLLM GitHub tags `v1.113.5` / `v1.108.31` /
+`v1.114.0-rc.3` (plus `v1.112.7` backport + `v1.115.0-dev.*` ignore);
+523–527 open only on fence; BYOK triad complete; zero `gpt-6.3` in
+catalog (stops at the 11-17 gpt-6.2-astra/sol wave) and zero
+`video_read` / persistent-reasoning handling in `daari/` — watch 542
+still covers catalog + doors. Prior (12-14): BYOK `is_required`
+Shipped; outward flat at 1.113.4. Prior (12-13 pm): LiteLLM
+`v1.112.6` + OR python-sdk `v1.3.285` `3d` `api_type`. Prior (12-13):
+LiteLLM 1.113.4 / LTS 1.108.31; Seed-TTS Shipped. Prior (12-12 pm):
+GPT-6.3 Astra watch opened; `is_byok_only` + ChatAnnotation Shipped.
+Prior (12-12 am): Safety Retention openai dial in-tree; compare floors
+cite older pins until watch 533 lands (stable bump target now
+**1.113.5**, LTS **1.108.31**, hold **1.114.0-rc.3**). Prior
+(12-11 pm): Portkey 2.36 SSRF IP-literal parity already in
 `validate_egress_url` / `is_trusted_custom_host`; real 537 gap is
 hostname-only allowlist + no https floor on MCP OAuth/JWKS. Anthropic
 Messages async tools (541) still drop `tool_result.status` on
@@ -138,37 +144,54 @@ via compact-to-fit; data-policy / zero_retention / EFS / ZDR metrics;
 healthcare catalog + PHI/BAA tip; image provider prefs +
 priority/cached billing; omit-`X-Daari-*`; flex gate; facade tools;
 tenant-BYOK breaker; Sol promo end-date honesty (gpt-5.6 → baseline
-2026-11-30, pinned by CI); 513–517 band; Seed-TTS 3.0.
+2026-11-30, pinned by CI); 513–517 band; Seed-TTS 3.0; Safety
+Retention google/other; `tool_search_call`; cancelled-Responses
+billing.
 
 ---
 
 ## Path to enterprise-grade — next 5 milestones
 
 1. **Drain FinOps + retention** — pre-auth spend silence (528);
-   cancelled Responses billing (526); Carbon/Argon cliff pin (531);
-   Safety Retention google/other (524); BYOK triad **complete**
-   (`is_exclusive` / `is_byok_only` / `is_required` Shipped); GPT-6.3
-   catalog honesty (542) when cap allows.
+   Carbon/Argon cliff pin (531); cancelled Responses billing (526)
+   **Shipped** (12-15); Safety Retention google/other (524)
+   **Shipped** (12-14); BYOK triad **complete**; GPT-6.3 catalog
+   honesty (542) when cap allows.
 2. **Compare freshness (when cap allows)** — LTS 1.108.31 (533) after
-   1.108.21 (530); promote stable floor to 1.113.4; hold 1.114.0-rc.3;
-   Ollama 0.40.22 GA docs (539); vLLM 0.35.0 GA docs (540).
-3. **Retention honesty** — Safety Retention openai (518) **Shipped**;
-   google/other (524) still open; data-policy floor (Shipped);
+   1.108.21 (530); promote stable floor to **1.113.5**; hold
+   1.114.0-rc.3; Ollama 0.40.22 GA docs (539); vLLM 0.35.0 GA docs
+   (540).
+3. **Retention honesty** — Safety Retention openai (518) +
+   google/other (524) **Shipped**; data-policy floor (Shipped);
    zero_retention (Shipped); EFS / image ZDR; `provider.tee` (535) when
    TEE catalog matters.
 4. **Frontier / batch wire-shape** — Messages async tools (541, highest
    impact of the watch band); batch image schemas (529) + `id` (534);
    STT/rerank discovery (536); Portkey Decisions Gemini / MCP auth-URL
-   (537); `tool_search_call`; Seed-TTS **Shipped** (12-13); GPT-6.3
-   Responses audio / `video_read` / persistent-reasoning doors (542).
-5. **Hermetic fences + demand row 8** — fence 532 + 518–522 night fence
-   + prior-wave fences (505 evening fence Shipped 12-08); OR
-   SCIM/capacity (538) and DCR / A2A / Realtime / FIPS / BAA only on
-   buyer pull.
+   (537); `tool_search_call` **Shipped** (12-14); Seed-TTS **Shipped**
+   (12-13); GPT-6.3 Responses audio / `video_read` /
+   persistent-reasoning doors (542).
+5. **Hermetic fences + demand row 8** — fence 532 + 523–527 night fence
+   + 518–522 night fence + prior-wave fences (505 evening fence
+   Shipped 12-08); OR SCIM/capacity (538) and DCR / A2A / Realtime /
+   FIPS / BAA only on buyer pull.
 
 ---
 
 ## Changelog
+
+- **2026-12-15 (LiteLLM 1.113.5; 523–527 nearly drained; backlog
+  cap)** — Outward: LiteLLM stable **1.113.5** (`silent_model` on
+  Messages/Responses; spend-queue default / `use_spend_logs_ledger`;
+  Azure Redis AKS client-ID; PgBouncer virtual-key 401; Rust DB pool
+  fail-fast) + **1.112.7** backport → watch **533** retargeted; LTS
+  **1.108.31** / hold **1.114.0-rc.3** unchanged. Flat: Portkey
+  2.36.0, Kong 2.3.3, OR API 12-03 (SDK 1.3.299 Decisions extract
+  schemas — console/alpha), Anthropic 12-11, OpenAI GPT-6.3 watch,
+  Ollama 0.40.22 (`0.40.23-rc0` pre), vLLM 0.35.0 (`0.36.0rc0` hold).
+  Inward: Safety Retention google/other + `tool_search_call` +
+  cancelled-Responses **Shipped** — 523–527 open only on fence.
+  Eligible backlog 69 → filed **zero**.
 
 - **2026-12-14 (BYOK `is_required` Shipped; outward flat; backlog
   cap)** — Outward: no new GA floors — LiteLLM still **1.113.4** /
