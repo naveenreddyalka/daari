@@ -6783,3 +6783,33 @@ async def test_gateway_zdr_allow_safety_retention_google_fail_closed_400(setting
     assert "google" in response.text.lower()
 
 
+@pytest.mark.asyncio
+async def test_preauth_unknown_key_skips_usage_ledger(settings, tmp_path):
+    """Unknown keys must not grow the usage ledger (#2563)."""
+    from daari.auth.virtual_keys import VirtualKeyStore
+    from daari.observability.usage import UsageLedger
+
+    settings.server.api_key = "master"
+    settings.server.virtual_keys.path = str(tmp_path / "vk.sqlite3")
+    settings.usage.path = str(tmp_path / "usage.sqlite3")
+    store = VirtualKeyStore(settings.virtual_keys_path)
+    store.create("agent", client_id="key-a")
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.virtual_key_store = store
+    application.state.ctx.virtual_key_store = store
+    ledger = UsageLedger(tmp_path / "usage.sqlite3")
+    application.state.ctx.router.usage_ledger = ledger
+
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        denied = await client.post(
+            "/v1/chat/completions",
+            json={"model": "daari", "messages": [{"role": "user", "content": "hi"}]},
+            headers={"Authorization": "Bearer sk-unknown-key"},
+        )
+    assert denied.status_code == 401
+    assert ledger.report(days=1)["totals"]["requests"] == 0
+
+
+

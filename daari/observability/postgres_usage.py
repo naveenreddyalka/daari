@@ -9,6 +9,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from daari.observability.preauth_spend import is_preauth_refusal
 from daari.observability.usage import (
     DEFAULT_ROLLUP_LIMIT,
     FRONTIER_TIER,
@@ -152,6 +153,8 @@ class PostgresUsageLedger:
         cache_write_tokens: int | None = None,
         reported_cost: float | None = None,
     ) -> None:
+        if is_preauth_refusal():
+            return
         tokens_in = max(0, input_tokens if input_tokens is not None else prompt_chars // 4)
         tokens_out = max(
             0, output_tokens if output_tokens is not None else completion_chars // 4

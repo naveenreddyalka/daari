@@ -265,6 +265,9 @@ class HeaderPolicyMiddleware(BaseHTTPMiddleware):
         record_header_policy_deny(
             request.app, path=path, decision=decision, settings=self.settings
         )
+        from daari.observability.preauth_spend import mark_preauth_refusal
+
+        mark_preauth_refusal(request)
         return header_policy_response(decision)
 
 
