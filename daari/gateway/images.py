@@ -1313,3 +1313,180 @@ async def handle_images_variations(
             {"error": summarize_upstream_failure(last_exc)},
         )
     return _error(503, "upstream_error", "Images variations upstream request failed.")
+
+
+async def execute_batch_image_generation(
+    ctx: Any,
+    body_dict: dict[str, Any],
+    *,
+    governance: Any | None = None,
+    rate_limiter: Any | None = None,
+) -> dict[str, Any]:
+    """Drain one batch item through the L6 images door (#2564)."""
+    from pydantic import ValidationError
+
+    from daari.gateway.batches import (
+        BatchGovernance,
+        BatchItemRejected,
+        shape_batch_image_generation_response,
+    )
+
+    try:
+        body = ImagesGenerationsRequest.model_validate(body_dict)
+    except ValidationError as exc:
+        raise BatchItemRejected(
+            {
+                "type": "invalid_request_error",
+                "code": "invalid_request_error",
+                "message": str(exc.errors()[0].get("msg") if exc.errors() else exc),
+            }
+        ) from exc
+
+    prompt = (body.prompt or "").strip()
+    if not prompt:
+        raise BatchItemRejected(
+            {
+                "type": "invalid_request_error",
+                "code": "invalid_request_error",
+                "message": "prompt is required",
+            }
+        )
+
+    gov = governance if isinstance(governance, BatchGovernance) else None
+    if gov is not None and gov.no_frontier:
+        raise BatchItemRejected(
+            {
+                "type": "frontier_not_allowed",
+                "code": "frontier_not_allowed",
+                "message": "frontier execution is not allowed for this batch",
+            }
+        )
+
+    settings = ctx.settings
+    default_model = images_default_model(settings)
+    try:
+        targets = resolve_l6_targets(
+            settings,
+            region_pin=None,
+            default_model=default_model,
+        )
+    except RegionUnavailable as exc:
+        raise BatchItemRejected(
+            {"type": "region_unavailable", "message": str(exc)}
+        ) from exc
+    except FrontierBindingError as exc:
+        raise BatchItemRejected(
+            {"type": "frontier_binding_error", "message": str(exc)}
+        ) from exc
+    if not targets:
+        raise BatchItemRejected(
+            {"type": "not_implemented", "message": _UNAVAILABLE}
+        )
+
+    model = (body.model or "").strip() or default_model
+    n = int(body.n or 1)
+    payload: dict[str, Any] = {"prompt": prompt, "model": model, "n": n}
+    if body.size:
+        payload["size"] = body.size
+    if body.quality:
+        payload["quality"] = body.quality
+    if body.response_format:
+        payload["response_format"] = body.response_format
+    if body.user:
+        payload["user"] = body.user
+    if body.service_tier:
+        payload["service_tier"] = body.service_tier
+
+    acquired = False
+    if rate_limiter is not None and int(getattr(rate_limiter, "max_in_flight", 0) or 0) > 0:
+        slot = await rate_limiter.acquire(priority="low")
+        if not slot.allowed:
+            raise BatchItemRejected(
+                {
+                    "type": "rate_limit_error",
+                    "message": "In-flight concurrency limit exceeded.",
+                }
+            )
+        acquired = True
+    try:
+        last_exc: Exception | None = None
+        last_upstream: httpx.Response | None = None
+        retry_settings = getattr(getattr(settings, "upstream", None), "retry", None)
+        metrics = getattr(ctx, "metrics", None)
+        for target in targets:
+            headers = {
+                "Authorization": f"Bearer {target.api_key}",
+                "Content-Type": "application/json",
+            }
+            url = f"{target.base_url}/images/generations"
+            try:
+                timeout = nonstream_timeout(target.timeout, "images")
+                upstream = await post_images(
+                    url,
+                    headers=headers,
+                    payload=payload,
+                    timeout=timeout,
+                    retry=target.retry if target.retry is not None else retry_settings,
+                    metrics=metrics,
+                )
+            except Exception as exc:  # noqa: BLE001 — try next slot
+                last_exc = exc
+                log_gateway_event(
+                    "images_slot_error",
+                    {"slot": target.slot_id, "error": summarize_upstream_failure(exc)},
+                )
+                continue
+            if is_slot_failure(upstream):
+                last_upstream = upstream
+                continue
+            if upstream.status_code >= 400:
+                try:
+                    detail = upstream.json()
+                except Exception:
+                    detail = {
+                        "error": {
+                            "type": "upstream_error",
+                            "message": (upstream.text or "")[:200],
+                        }
+                    }
+                error = detail.get("error") if isinstance(detail, dict) else None
+                if isinstance(error, dict):
+                    raise BatchItemRejected(error)
+                raise BatchItemRejected(
+                    {
+                        "type": "upstream_error",
+                        "message": str(detail)[:200],
+                    }
+                )
+            try:
+                data = upstream.json()
+            except Exception as exc:
+                raise BatchItemRejected(
+                    {
+                        "type": "bad_gateway",
+                        "message": "Images upstream returned non-JSON.",
+                    }
+                ) from exc
+            log_gateway_event(
+                "images_ok",
+                {"model": model, "n": n, "slot": target.slot_id, "batch": True},
+            )
+            return shape_batch_image_generation_response(data)
+        if last_upstream is not None:
+            raise BatchItemRejected(
+                {
+                    "type": "upstream_error",
+                    "message": f"Images upstream HTTP {last_upstream.status_code}",
+                }
+            )
+        raise BatchItemRejected(
+            {
+                "type": "upstream_error",
+                "message": summarize_upstream_failure(last_exc)
+                if last_exc is not None
+                else "Images upstream request failed.",
+            }
+        )
+    finally:
+        if acquired:
+            await rate_limiter.release()
