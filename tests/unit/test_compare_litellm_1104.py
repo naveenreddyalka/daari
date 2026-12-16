@@ -341,7 +341,7 @@ def test_compare_litellm_pins_1111_ga_floor() -> None:
     assert "1.108.17" in section
     assert "releases/tag/v1.108.17" in text
     compare_short = (DOC.parent / "compare.md").read_text(encoding="utf-8")
-    assert "1.108.20" in compare_short
+    assert "1.108.21" in compare_short
     assert "1.111.0" in compare_short
     # GA feature set mapped to daari parity / non-goals (#2465).
     assert "per-model" in lower and ("tpm" in lower or "rpm" in lower)

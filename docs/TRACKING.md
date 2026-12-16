@@ -10769,6 +10769,18 @@ write no `$0` row and do not stamp `last_used_at`. Authenticated budget
 refusals still audit `budget.exceeded` and increment reject metrics. Covered by
 `tests/unit/test_preauth_spend_skip.py`.
 
+### Docs: promote LiteLLM LTS floor to 1.108.21 and note 1.111.1 pre-auth spend silence ([#2565](https://github.com/naveenreddyalka/daari/issues/2565))
+
+<!-- tracking:#2565 -->
+**Status:** Done (2026-12-16). Promoted the live LiteLLM LTS comparison floor to
+**1.108.21** (2026-11-28) in `docs/developer/resources/compare-litellm.md` and
+`docs/developer/resources/compare.md`, with **1.108.20** / **1.108.17** retained
+in history. Stable GA floor stays **1.111.0**; patch **1.111.1** (2026-11-29)
+is noted for the same pre-auth / zero-cost spend-row silence. **1.112** /
+**1.113** remain pre-release holds. daari already skips usage and spend rows
+for pre-authentication refusals (`tests/unit/test_preauth_spend_skip.py`).
+Covered by `tests/unit/test_compare_litellm_10821.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
