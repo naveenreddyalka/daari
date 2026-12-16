@@ -13,8 +13,8 @@
 
 ## Where daari stands (verified in-tree, 2026-12-16)
 
-**Loop velocity.** Eligible `auto-dev` backlog is **68** (≥20 cap) —
-**zero** filings. Keep the CI-pinned Sol promo cue
+**Loop velocity.** Eligible `auto-dev` backlog is **67** (≥20 cap) —
+**zero** filings both 12-16 runs. Keep the CI-pinned Sol promo cue
 (`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
 
 **Outward (delta since the 12-15 pm scan).** **OpenRouter Decisions
@@ -34,6 +34,24 @@ GA. llama.cpp daily **b13361**. Flat: LiteLLM **1.113.5** / LTS
 **2.3.3**; OpenAI API changelog still 12-11; vLLM **0.35.0**
 (`0.36.0rc0` hold); MCP spec 2026-07-28; semantic-router **0.5.0**.
 
+**Outward (pm delta, 07:13→17:04 UTC).** **llama.cpp v1.2.0 GA**
+(12-16 10:52): Anthropic-API named tools + single-text-block prompt-cache
+normalization on `llama-server`; `/v1/responses` reports limit stops as
+`incomplete` + emits `function_call_arguments.done`; service mode
+(`--service-sock`, `/service/*`), `/models/unload?wait=1`,
+`--models-max`/`--models-memory-margin`; **Nemotron 3.5 Decision 8B via
+`/v1/systemone`**; Reverb/Phonon/Fish Audio TTS; Cohere Transcribe 2.0
+ASR → watch **544** (daari docs pin the v1.0.0 floor; the systemone
+facade gains a second native local engine). **OpenAI** changelog grew:
+**self-serve fine-tuning API shut down** (12-15 — jobs/history gone,
+fine-tuned models still inferenceable; daari's learning loop is local
+mlx-lm LoRA, unaffected) and Agents API outcome evaluator
+(`set_outcome`, 12-14) — console/Agents plane. **Anthropic 12-16
+appended**: Sign in with Claude (beta) — OAuth identity plane. OR
+python-sdk **1.3.311**: `GET /credits` gains optional `grant_credits` /
+`grant_usage` (credit pool grants) — console billing plane. Ollama
+**`0.40.23-rc2`** (12-14, correct from rc1) — hold until GA.
+
 **Inward.** Pre-auth spend silence (**528**) **Shipped** overnight
 (missing/malformed/unknown/expired credentials write no `$0` usage or
 spend row). BYOK triad remains complete. 523–527 open only on the
@@ -48,6 +66,7 @@ bumps (533), Ollama/vLLM docs (539/540), Portkey 2.36 ports/OAuth
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
+| 544 | llama.cpp floor → v1.2.0 GA: compare/setup docs off v1.0.0; `llama-server` Anthropic named tools + prompt-cache normalization; `/v1/responses` `incomplete` limit stops + `function_call_arguments.done`; `/v1/systemone` Nemotron 3.5 Decision 8B as a systemone base_url | 3 | 1 | llama.cpp v1.2.0 12-16 | Local engine floor honesty; decisions facade gets a second native engine, no hosted round-trip | Watch (cap) |
 | 543 | OR Decisions v1: keyed `questions` map + mixed `extract_*` on `POST /v1/decisions` (keep `/v1/extractions` as the alpha twin) | 4 | 3 | OpenRouter Decisions API v1 12-15 | Local System One can judge+extract without a hosted OR round-trip | Watch (cap) |
 | 542 | GPT-6.3 Astra: catalog rates ($8/$40, cached $0.40; >272K $16/$80; fast 2×, no Ultrafast; batch-only discount) + capability doors (Responses audio input, `video_read`, persistent reasoning, `reasoning.persistent` on `/v1/models`) + healthcare configs (6.3-astra / 6.1-terra / 6-luna) + wrong-door honesty | 4 | 2 | OpenAI 12-11 / OR SDK 1.3.304 | Spend caps and routing honesty for the new frontier default; local tiers must not swallow audio/video doors | Watch (cap) |
 | 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | Watch (cap) |
@@ -87,7 +106,7 @@ bumps (533), Ollama/vLLM docs (539/540), Portkey 2.36 ports/OAuth
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (do not file yet — backlog ≥20): **533–543** above; LiteLLM
+Watch rows (do not file yet — backlog ≥20): **533–544** above; LiteLLM
 **1.113.x GA** remainder (ITPM/OTPM, LDAP sync, Huawei MaaS, Lens
 key/team tracing + SDK callback, Presidio tool-call PII mask,
 per-key/user/team semantic-cache params; 1.113.5 `silent_model` on
@@ -106,15 +125,19 @@ while the OpenAPI changelog still shows 12-03 alpha routes; daari
 `POST /v1/decisions` stays OpenAI-shaped (list + `input`) and
 extractions stay on `POST /v1/extractions`; OR `auto-pareto-router`
 preset plugin (added 1.3.286, breaking-removed 1.3.287) until it
-restabilizes; OR SDK **1.3.310** (`reasoning.persistent` on models →
-542; `inworld`/`subquadratic` enums; Decisions
-`evidence[].native_sources`); OpenAI
-text-watermarking Admin API (12-11) — org/console plane; Portkey 2.36
+restabilizes; OR SDK **1.3.311** (1.3.310 `reasoning.persistent` on
+models → 542; `inworld`/`subquadratic` enums; Decisions
+`evidence[].native_sources`; 1.3.311 `GET /credits`
+`grant_credits`/`grant_usage` — console billing plane); OpenAI
+text-watermarking Admin API (12-11) + self-serve fine-tuning API
+shutdown (12-15 — compare/docs note when cap allows; local mlx-lm
+learning loop unaffected) + Agents API outcome evaluator (12-14 —
+Agents plane) — org/console plane; Portkey 2.36
 Gemini-on-Messages thought signatures (daari's Messages ingress is
 model-agnostic — revisit if local Gemini tiers emit signatures) +
 Realtime forward-headers (row 8); vLLM `/v1/realtime` and
 `connex`/`sparse_disk` weight-transfer planes until gateway-shaped;
-`0.36.0rc0` hold; Ollama `0.40.23-rc1` hold (MLX Nemotron 3.5 Decision
+`0.36.0rc0` hold; Ollama `0.40.23-rc2` hold (MLX Nemotron 3.5 Decision
 8B — revisit local decisions catalog on GA); OpenAI org Admin API +
 Health alerts + image-edit moderation / subagent token-usage SDK
 surface + Java SDK 5.0 — console/SDK plane until gateway-shaped;
@@ -129,23 +152,31 @@ Admin API + per-item Message Batch spans w/ `traceparent` opt-out
 w/ `content_scan.reason` hyphen→underscore flip (12-14) + API tracing
 for advisor/compaction/chat-completions/MCP + Managed Agents
 limited-sandbox key rejection + Terraform object-shape break (12-15/16)
++ Sign in with Claude beta (12-16 append — OAuth identity plane)
 — org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
 Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
 SCIM / Web IQ — demand-triggered.
 
-Verified this run (12-16): OpenRouter Decisions v1 blog/guide read in
-full — keyed `questions` + `extract_*` on `/api/v1/decisions`; daari
-`decisions.py` still takes a `questions` **list** + `input`, and
-`extractions.py` still takes alpha `fields`; OpenAPI changelog newest
-entry still 12-03; SDK tags through `v1.3.310`. Anthropic release notes
-12-15/16 are tracing/sandbox/Terraform — no Messages wire change.
-LiteLLM tags still `v1.113.5` / `v1.108.31` / `v1.114.0-rc.3`; Portkey
-2.36.0; Kong 2.3.3; OpenAI 12-11; Ollama latest GA 0.40.22 + rc1;
-vLLM 0.35.0. Inward: `tests/unit/test_preauth_spend_skip.py` plus
-TRACKING Done row confirm 528 **Shipped**; zero `gpt-6.3` in catalog
-and zero `reasoning.persistent` / `video_read` handling in `daari/`
-(542). Anthropic Messages async tools (541) still drop
-`tool_result.status` on ingress/bridge. Prior condensed Shipped:
+Verified this run (12-16 pm): llama.cpp v1.2.0 release notes read in
+full — daari pins the **v1.0.0** floor in `compare.md`,
+`compare-litellm.md`, and `llamacpp-local-tier.md`, and the
+`/v1/systemone` facade (`settings.py`, decision-model proxy) points at
+any OpenAI-compatible root, so `llama-server`'s native Nemotron 3.5
+Decision 8B `/v1/systemone` fits with zero code (544).
+`daari/learning/finetune.py` is local mlx-lm LoRA and the gateway has
+no `fine_tuning` routes — OpenAI's self-serve fine-tuning shutdown
+touches nothing in-tree. Anthropic 12-16 block re-read in full — grew
+the Sign in with Claude bullets after the am scan. OR OpenAPI
+changelog still 12-03; MCP blog 11-24 + spec repo docs-only; Kong
+2.3.3; Portkey 2.36.0 (self-hosted backend 1.32.1); LiteLLM tags
+unchanged. Zero merges and zero new issues in the pm window.
+Prior (12-16 am): OR Decisions v1 blog/guide read in full — daari
+`decisions.py` still takes a `questions` **list** + `input`,
+`extractions.py` alpha `fields` (543); SDK through 1.3.310; 528
+**Shipped** (`test_preauth_spend_skip.py` + TRACKING); zero `gpt-6.3`
+/ `reasoning.persistent` / `video_read` in `daari/` (542); Messages
+async tools (541) still drop `tool_result.status` on ingress/bridge.
+Prior condensed Shipped:
 compact-to-fit + MCP grant fail-closed; BYOK triad; speech
 `output_delivery` + batches `/results`; `context_management`;
 data-policy / ZDR / EFS; healthcare + PHI/BAA; 513–517; Seed-TTS 3.0;
@@ -164,7 +195,7 @@ billing; pre-auth spend silence (528).
 2. **Compare freshness (when cap allows)** — LTS 1.108.31 (533) after
    1.108.21 (530); promote stable floor to **1.113.5**; hold
    1.114.0-rc.3; Ollama 0.40.22 GA docs (539); vLLM 0.35.0 GA docs
-   (540).
+   (540); llama.cpp v1.2.0 floor + systemone engine (544, new).
 3. **Retention honesty** — Safety Retention openai (518) +
    google/other (524) **Shipped**; data-policy floor (Shipped);
    zero_retention (Shipped); EFS / image ZDR; `provider.tee` (535) when
@@ -184,6 +215,18 @@ billing; pre-auth spend silence (528).
 
 ## Changelog
 
+- **2026-12-16 pm (llama.cpp v1.2.0 GA; OpenAI fine-tuning shutdown;
+  cap-zero)** — Outward: **llama.cpp v1.2.0** (12-16) — Anthropic
+  named tools + prompt-cache normalization, `/v1/responses`
+  `incomplete` limit stops, service mode, `/v1/systemone` Nemotron 3.5
+  Decision 8B → watch **544**; OpenAI **self-serve fine-tuning API
+  shut down** (12-15) + Agents outcome evaluator (12-14) —
+  console/Agents plane, local mlx-lm learning loop unaffected;
+  Anthropic 12-16 append: Sign in with Claude beta; OR SDK **1.3.311**
+  (`grant_credits`/`grant_usage` on `GET /credits`); Ollama
+  `0.40.23-rc2` hold. Flat elsewhere. Inward: zero merges in the pm
+  window. Eligible backlog 67 → filed **zero**.
+
 - **2026-12-16 (OR Decisions API v1; 528 pre-auth spend Shipped;
   backlog cap)** — Outward: OpenRouter **Decisions API v1** (12-15)
   unifies judgments + extractions → watch **543**; SDK **1.3.310**
@@ -194,34 +237,15 @@ billing; pre-auth spend silence (528).
   changelog 12-03. Inward: pre-auth spend silence **Shipped**.
   Eligible backlog 68 → filed **zero**.
 
-- **2026-12-15 pm → 12-15 (cap-zero band)** — LiteLLM **1.113.5** /
-  LTS 1.108.31 (watch 533); Anthropic Plugins API GA watch; 523–527
-  nearly drained (Retention google/other + `tool_search_call` +
-  cancelled-Responses Shipped). Eligible 69 → filed **zero** each run.
-
-- **2026-12-14 pm (OR `decisions.create()` + `auto-pareto-router`
-  flap; OpenAI healthcare configs append; Retention google/other +
-  `tool_search_call` Shipped; flake filed)** — Unparked the 12-13 pm
-  PRD (CONFLICTING + `test_speech` flake CI failure; flake recurrence
-  filed as a regression issue). Outward: OpenRouter python-sdk
-  **1.3.288** adds `decisions.create()` (daari already ships
-  `POST /v1/decisions` → watch note); **1.3.286→287** added then
-  breaking-removed an `auto-pareto-router` preset plugin (watch note);
-  OpenAI 12-11 block grew healthcare configs (6.3-astra / 6.1-terra /
-  6-luna → folded into watch 542) + text-watermarking Admin API
-  (console plane). Flat elsewhere. Inward: Safety Retention
-  google/other + `tool_search_call` **Shipped** — 523–527 open only on
-  cancelled-Responses + fence. Eligible backlog 69 → gap filings
-  **zero**, one regression filing.
-
-- **2026-12-14 (BYOK `is_required` Shipped; outward flat; backlog
-  cap)** — Outward: no new GA floors — LiteLLM still **1.113.4** /
-  LTS **1.108.31** / hold **1.114.0-rc.3** (`v1.115.0-dev.*` ignored);
-  Portkey 2.36.0, Kong 2.3.3, OR 12-03, Anthropic 12-11, OpenAI
-  GPT-6.3 watch, Ollama 0.40.22, vLLM 0.35.0 unchanged. Inward: BYOK
-  `frontier_is_required` **Shipped** — triad complete; 523–527 open on
-  Retention google/other + `tool_search_call` + cancelled-Responses +
-  fence. Eligible backlog 71 → filed **zero**.
+- **2026-12-15 pm → 12-14 (cap-zero band)** — LiteLLM **1.113.5** /
+  LTS 1.108.31 (watch 533); Anthropic Plugins API GA watch; OR
+  python-sdk `decisions.create()` + `auto-pareto-router` flap; OpenAI
+  healthcare configs append (→ 542) + text-watermarking Admin API; one
+  `test_speech` flake regression filing; 12-13 pm + 12-14 pm PRDs
+  unparked. Inward: BYOK `is_required` **Shipped** (triad complete);
+  Safety Retention google/other + `tool_search_call` +
+  cancelled-Responses **Shipped** — 523–527 open only on the fence.
+  Eligible 69–71 → gap filings **zero** each run.
 
 - **2026-12-13 pm → 12-11 (cap-zero band)** — LiteLLM 1.113.2→1.113.4
   / LTS 1.108.30→31 / 1.114.0-rc hold (watch 533 retargeted each run);
