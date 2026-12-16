@@ -18,12 +18,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterable
 
-IMAGE_BATCH_ENDPOINT = "/v1/images/generations"
-_IMAGE_URL_TTL_SECONDS = 24 * 3600
-
 from daari.gateway.request_log import log_gateway_event
 from daari.observability.batch_webhooks import schedule_batch_completion_webhook
 from daari.security.at_rest import AtRestDecryptError, loads_json_maybe_sealed, seal_text
+
+_IMAGE_URL_TTL_SECONDS = 24 * 3600
 
 STATUS_VALIDATING = "validating"
 STATUS_FAILED = "failed"
