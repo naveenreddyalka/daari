@@ -11,42 +11,36 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-15)
+## Where daari stands (verified in-tree, 2026-12-16)
 
-**Loop velocity.** Second scan of the day — the morning PRD landed
-11:16 UTC; this pm pass also unparked the 12-14 pm PRD again
-(CONFLICTING + the `test_speech` `expires_at` flake recurring in CI —
-already filed as a regression issue). Eligible `auto-dev` backlog is
-**69** (≥20 cap) — **zero** filings. Keep the CI-pinned Sol promo cue
+**Loop velocity.** Eligible `auto-dev` backlog is **68** (≥20 cap) —
+**zero** filings. Keep the CI-pinned Sol promo cue
 (`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
 
-**Outward (pm delta).** One new signal: **Anthropic 12-14 — Plugins
-API out of beta** (no more `ce-plugins-2026-09-01` header;
-`content_scan.reason` flips hyphens→underscores without the header;
-Claude Enterprise plugin inventory/publish/permissions) — org/console
-plane, watch note only. All else flat since the morning scan.
+**Outward (delta since the 12-15 pm scan).** **OpenRouter Decisions
+API v1** (12-15 blog + docs guide): `POST /api/v1/decisions` unifies
+judgments and extractions under a keyed `questions` map (`extract_*` /
+`multi_extract_*`); OpenAPI changelog still newest **12-03** (alpha
+routes). python-sdk **1.3.299 → 1.3.310**: `reasoning.persistent` on
+model discovery (fold into watch **542**); `inworld` / `subquadratic`
+provider enums; Decisions `evidence[].native_sources`. **Anthropic
+12-15/16** API tracing now covers advisor-tool calls, Managed Agents
+compactions, Google Cloud Claude, `/v1/chat/completions`, and MCP
+server traffic; Managed Agents limited-sandbox key rejection;
+Terraform provider object-shape break — org/console/telemetry plane.
+Ollama **`0.40.23-rc1`** (MLX Nemotron 3.5 Decision 8B) — hold until
+GA. llama.cpp daily **b13361**. Flat: LiteLLM **1.113.5** / LTS
+**1.108.31** / hold **1.114.0-rc.3**; Portkey **2.36.0**; Kong
+**2.3.3**; OpenAI API changelog still 12-11; vLLM **0.35.0**
+(`0.36.0rc0` hold); MCP spec 2026-07-28; semantic-router **0.5.0**.
 
-**Outward (delta since the 12-14 scan).** LiteLLM stable **1.113.5**
-(2026-12-15: `silent_model` on Messages/Responses; spend queues unless
-`use_spend_logs_ledger: true`; Azure Redis AKS client-ID cache;
-PgBouncer virtual-key 401; Rust DB pool fail-fast) + **1.112.7**
-backport → retarget watch **533**; LTS still **1.108.31**; hold
-**1.114.0-rc.3** (`v1.115.0-dev.*` ignored). Flat elsewhere: Portkey
-**2.36.0**; Kong **2.3.3** (2.4 not GA); OpenRouter API changelog still
-12-03 (SDK regen → **1.3.299** Decisions extract schemas —
-console/alpha plane); Anthropic (12-11 Compliance API project deletion
-still newest); OpenAI (no post–GPT-6.3 Astra API changelog); Ollama
-**0.40.22** (`0.40.23-rc0` pre only); vLLM **0.35.0** (`0.36.0rc0`
-hold); llama.cpp daily builds; MCP spec. GPT-6.3 Astra watch **542**
-unchanged (still absent from catalog).
-
-**Inward theme: 523–527 nearly drained.** Safety Retention
-google/other, `tool_search_call`, and cancelled-Responses billing
-**Shipped** (12-14→12-15) — band open only on the 11-28→11-29 fence.
-BYOK triad remains complete. Compare bumps (533→1.113.5), Ollama/vLLM
-docs (539/540), Portkey 2.36 ports/OAuth parity (537), pre-auth spend
-silence, Carbon cliff pins, and prior fences remain open under the
-cap.
+**Inward.** Pre-auth spend silence (**528**) **Shipped** overnight
+(missing/malformed/unknown/expired credentials write no `$0` usage or
+spend row). BYOK triad remains complete. 523–527 open only on the
+11-28→11-29 fence. Watch **543** (OR Decisions v1 unify) is the new
+highest wire-shape gap after Messages async tools (**541**). Compare
+bumps (533), Ollama/vLLM docs (539/540), Portkey 2.36 ports/OAuth
+(537), Carbon cliff pins, and prior fences remain open under the cap.
 
 ---
 
@@ -54,7 +48,8 @@ cap.
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
-| 542 | GPT-6.3 Astra: catalog rates ($8/$40, cached $0.40; >272K $16/$80; fast 2×, no Ultrafast; batch-only discount) + capability doors (Responses audio input, `video_read`, persistent reasoning) + healthcare configs (6.3-astra / 6.1-terra / 6-luna) + wrong-door honesty | 4 | 2 | OpenAI 12-11 | Spend caps and routing honesty for the new frontier default; local tiers must not swallow audio/video doors | Watch (cap) |
+| 543 | OR Decisions v1: keyed `questions` map + mixed `extract_*` on `POST /v1/decisions` (keep `/v1/extractions` as the alpha twin) | 4 | 3 | OpenRouter Decisions API v1 12-15 | Local System One can judge+extract without a hosted OR round-trip | Watch (cap) |
+| 542 | GPT-6.3 Astra: catalog rates ($8/$40, cached $0.40; >272K $16/$80; fast 2×, no Ultrafast; batch-only discount) + capability doors (Responses audio input, `video_read`, persistent reasoning, `reasoning.persistent` on `/v1/models`) + healthcare configs (6.3-astra / 6.1-terra / 6-luna) + wrong-door honesty | 4 | 2 | OpenAI 12-11 / OR SDK 1.3.304 | Spend caps and routing honesty for the new frontier default; local tiers must not swallow audio/video doors | Watch (cap) |
 | 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | Watch (cap) |
 | 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Watch (cap) |
 | 533 | Compare LTS floor → 1.108.31; stable → 1.113.5; hold 1.114.0-rc.3 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
@@ -64,7 +59,7 @@ cap.
 | 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) | 3 | 2 | OpenRouter 12-01 discovery | Local catalog honesty for ASR/rerank clients | Watch (cap) |
 | 537 | Portkey 2.36 egress parity: blocked non-HTTP ports + exact `host:port` allowlist entries + MCP OAuth-URL https floor; Decisions Gemini | 3 | 2 | Portkey 2.36.0 | daari already blocks IP-literal egress; allowlist is hostname-only today | Watch (cap) |
 | 538 | OR SCIM-group guardrail assignments + capacity policies | 2 | 3 | OpenRouter Guardrails 12-03 | Demand-triggered cloud IdP / capacity plane | Watch (cap) |
-| 528 | Skip usage/spend rows for pre-authentication refusals | 4 | 2 | LiteLLM 1.111.1 / 1.108.21 | On-box ledger matches invoice without \$0 auth noise | Filed [#2563](https://github.com/naveenreddyalka/daari/issues/2563) |
+| 528 | Skip usage/spend rows for pre-authentication refusals | 4 | 2 | LiteLLM 1.111.1 / 1.108.21 | On-box ledger matches invoice without \$0 auth noise | **Shipped** (12-16) |
 | 529 | Preserve `BatchImageGeneration*` on batch create + `/results` | 3 | 2 | OpenRouter Batches 11-30 | Overnight image jobs without hosted batch plane | Filed [#2564](https://github.com/naveenreddyalka/daari/issues/2564) |
 | 530 | Compare LTS floor → 1.108.21; note 1.111.1 spend silence | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Filed [#2565](https://github.com/naveenreddyalka/daari/issues/2565) |
 | 531 | Hermetic pin Carbon/Argon list rates on/after 2026-12-01 | 3 | 1 | Google AI Studio pricing | Promo cliff agent-verifiable in CI | Filed [#2566](https://github.com/naveenreddyalka/daari/issues/2566) |
@@ -92,7 +87,7 @@ cap.
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (do not file yet — backlog ≥20): **533–542** above; LiteLLM
+Watch rows (do not file yet — backlog ≥20): **533–543** above; LiteLLM
 **1.113.x GA** remainder (ITPM/OTPM, LDAP sync, Huawei MaaS, Lens
 key/team tracing + SDK callback, Presidio tool-call PII mask,
 per-key/user/team semantic-cache params; 1.113.5 `silent_model` on
@@ -106,17 +101,21 @@ plugin; SCIM org-role mappings; OR capacity / SCIM-group guardrails; TEE
 catalog rates until `provider.tee` ships; `SpeechOutputModality.languages`
 until speech-model discovery; OR `3d` generation `api_type` (python-sdk
 1.3.285+) until 3D endpoints/models render on the changelog; OR
-`decisions.create()` (python-sdk 1.3.288) until the decisions API
-renders on the docs changelog — then file compare/parity against
-daari's shipped `POST /v1/decisions`; OR `auto-pareto-router` preset
-plugin (added 1.3.286, breaking-removed 1.3.287) until it restabilizes;
-OR SDK 1.3.299 Decisions extract schemas (console/alpha); OpenAI
+Decisions API v1 (watch **543**) now on the 12-15 blog/docs guide
+while the OpenAPI changelog still shows 12-03 alpha routes; daari
+`POST /v1/decisions` stays OpenAI-shaped (list + `input`) and
+extractions stay on `POST /v1/extractions`; OR `auto-pareto-router`
+preset plugin (added 1.3.286, breaking-removed 1.3.287) until it
+restabilizes; OR SDK **1.3.310** (`reasoning.persistent` on models →
+542; `inworld`/`subquadratic` enums; Decisions
+`evidence[].native_sources`); OpenAI
 text-watermarking Admin API (12-11) — org/console plane; Portkey 2.36
 Gemini-on-Messages thought signatures (daari's Messages ingress is
 model-agnostic — revisit if local Gemini tiers emit signatures) +
 Realtime forward-headers (row 8); vLLM `/v1/realtime` and
 `connex`/`sparse_disk` weight-transfer planes until gateway-shaped;
-`0.36.0rc0` hold; Ollama `0.40.23-rc0` hold; OpenAI org Admin API +
+`0.36.0rc0` hold; Ollama `0.40.23-rc1` hold (MLX Nemotron 3.5 Decision
+8B — revisit local decisions catalog on GA); OpenAI org Admin API +
 Health alerts + image-edit moderation / subagent token-usage SDK
 surface + Java SDK 5.0 — console/SDK plane until gateway-shaped;
 Anthropic Terraform / Managed Agents on Bedrock / Inference hooks file
@@ -127,61 +126,41 @@ IP-allowlist Admin API + custom-tool permission policies + Managed
 Agents async tools + telemetry-destination key limits + project-tags
 Admin API + per-item Message Batch spans w/ `traceparent` opt-out
 (12-10) + Compliance API project deletion (12-11) + Plugins API GA
-w/ `content_scan.reason` hyphen→underscore flip (12-14) —
-org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
+w/ `content_scan.reason` hyphen→underscore flip (12-14) + API tracing
+for advisor/compaction/chat-completions/MCP + Managed Agents
+limited-sandbox key rejection + Terraform object-shape break (12-15/16)
+— org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
 Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
 SCIM / Web IQ — demand-triggered.
 
-Verified this run (pm): Anthropic 12-14 Plugins API GA entry read in
-full — org/console plane; the `plugins` fields in daari's gateways are
-OpenRouter request plugins (`cost_tier.py` auto-router), zero
-`content_scan` anywhere in `daari/`; LiteLLM tags / Portkey 2.36.0 /
-Kong 2.3.3 / OR changelog 12-03 + SDK 1.3.299 / OpenAI 12-11 block /
-Ollama 0.40.23-rc0 pre / vLLM 0.35.0 / MCP blog (11-24) all unchanged.
-Prior (12-15 am): LiteLLM GitHub tags `v1.113.5` / `v1.108.31` /
-`v1.114.0-rc.3` (plus `v1.112.7` backport + `v1.115.0-dev.*` ignore);
-523–527 open only on fence; BYOK triad complete; zero `gpt-6.3` in
-catalog (stops at the 11-17 gpt-6.2-astra/sol wave) and zero
-`video_read` / persistent-reasoning handling in `daari/` — watch 542
-still covers catalog + doors. Prior (12-14 pm): OpenRouter python-sdk
-`v1.3.288` sole diff = `decisions.create()` added; `v1.3.286`/`287`
-`auto-pareto-router` plugin union added then breaking-removed; daari
-ships `daari/gateway/decisions.py` today; healthcare catalog in
-`settings.py` stops at `gpt-6.2-astra-healthcare` /
-`gpt-6-astra-healthcare` — no 6.3-astra/6.1-terra/6-luna configs
-(542). Prior (12-14): BYOK `is_required`
-Shipped; outward flat at 1.113.4. Prior (12-13 pm): LiteLLM
-`v1.112.6` + OR python-sdk `v1.3.285` `3d` `api_type`. Prior (12-13):
-LiteLLM 1.113.4 / LTS 1.108.31; Seed-TTS Shipped. Prior (12-12 pm):
-GPT-6.3 Astra watch opened; `is_byok_only` + ChatAnnotation Shipped.
-Prior (12-12 am): Safety Retention openai dial in-tree; compare floors
-cite older pins until watch 533 lands (stable bump target now
-**1.113.5**, LTS **1.108.31**, hold **1.114.0-rc.3**). Prior
-(12-11 pm): Portkey 2.36 SSRF IP-literal parity already in
-`validate_egress_url` / `is_trusted_custom_host`; real 537 gap is
-hostname-only allowlist + no https floor on MCP OAuth/JWKS. Anthropic
-Messages async tools (541) still drop `tool_result.status` on
-ingress/bridge; no `wait` / `async_tools` capability. Condensed prior
-Shipped: compact-to-fit + MCP grant fail-closed; BYOK `is_exclusive` +
-`is_byok_only` + `is_required` + headers + OAuth `extra_token_params`;
-speech `output_delivery` + batches `/results`; `context_management`
-via compact-to-fit; data-policy / zero_retention / EFS / ZDR metrics;
-healthcare catalog + PHI/BAA tip; image provider prefs +
-priority/cached billing; omit-`X-Daari-*`; flex gate; facade tools;
-tenant-BYOK breaker; Sol promo end-date honesty (gpt-5.6 → baseline
-2026-11-30, pinned by CI); 513–517 band; Seed-TTS 3.0; Safety
-Retention google/other; `tool_search_call`; cancelled-Responses
-billing.
+Verified this run (12-16): OpenRouter Decisions v1 blog/guide read in
+full — keyed `questions` + `extract_*` on `/api/v1/decisions`; daari
+`decisions.py` still takes a `questions` **list** + `input`, and
+`extractions.py` still takes alpha `fields`; OpenAPI changelog newest
+entry still 12-03; SDK tags through `v1.3.310`. Anthropic release notes
+12-15/16 are tracing/sandbox/Terraform — no Messages wire change.
+LiteLLM tags still `v1.113.5` / `v1.108.31` / `v1.114.0-rc.3`; Portkey
+2.36.0; Kong 2.3.3; OpenAI 12-11; Ollama latest GA 0.40.22 + rc1;
+vLLM 0.35.0. Inward: `tests/unit/test_preauth_spend_skip.py` plus
+TRACKING Done row confirm 528 **Shipped**; zero `gpt-6.3` in catalog
+and zero `reasoning.persistent` / `video_read` handling in `daari/`
+(542). Anthropic Messages async tools (541) still drop
+`tool_result.status` on ingress/bridge. Prior condensed Shipped:
+compact-to-fit + MCP grant fail-closed; BYOK triad; speech
+`output_delivery` + batches `/results`; `context_management`;
+data-policy / ZDR / EFS; healthcare + PHI/BAA; 513–517; Seed-TTS 3.0;
+Safety Retention google/other; `tool_search_call`; cancelled-Responses
+billing; pre-auth spend silence (528).
 
 ---
 
 ## Path to enterprise-grade — next 5 milestones
 
-1. **Drain FinOps + retention** — pre-auth spend silence (528);
-   Carbon/Argon cliff pin (531); cancelled Responses billing (526)
-   **Shipped** (12-15); Safety Retention google/other (524)
-   **Shipped** (12-14); BYOK triad **complete**; GPT-6.3 catalog +
-   healthcare honesty (542) when cap allows.
+1. **Drain FinOps + retention** — pre-auth spend silence (528)
+   **Shipped** (12-16); Carbon/Argon cliff pin (531); cancelled
+   Responses billing (526) **Shipped** (12-15); Safety Retention
+   google/other (524) **Shipped** (12-14); BYOK triad **complete**;
+   GPT-6.3 catalog + healthcare honesty (542) when cap allows.
 2. **Compare freshness (when cap allows)** — LTS 1.108.31 (533) after
    1.108.21 (530); promote stable floor to **1.113.5**; hold
    1.114.0-rc.3; Ollama 0.40.22 GA docs (539); vLLM 0.35.0 GA docs
@@ -190,13 +169,12 @@ billing.
    google/other (524) **Shipped**; data-policy floor (Shipped);
    zero_retention (Shipped); EFS / image ZDR; `provider.tee` (535) when
    TEE catalog matters.
-4. **Frontier / batch wire-shape** — Messages async tools (541, highest
-   impact of the watch band); batch image schemas (529) + `id` (534);
-   STT/rerank discovery (536); Portkey Decisions Gemini / MCP auth-URL
-   (537); `tool_search_call` **Shipped** (12-14); Seed-TTS **Shipped**
-   (12-13); GPT-6.3 Responses audio / `video_read` /
-   persistent-reasoning doors (542); OR `decisions.create()` parity
-   when it renders on the changelog.
+4. **Frontier / batch wire-shape** — Messages async tools (541);
+   OR Decisions v1 unify (543, new); batch image schemas (529) + `id`
+   (534); STT/rerank discovery (536); Portkey Decisions Gemini / MCP
+   auth-URL (537); `tool_search_call` **Shipped** (12-14); Seed-TTS
+   **Shipped** (12-13); GPT-6.3 Responses audio / `video_read` /
+   persistent-reasoning doors + `reasoning.persistent` catalog (542).
 5. **Hermetic fences + demand row 8** — fence 532 + 523–527 night fence
    + 518–522 night fence + prior-wave fences (505 evening fence
    Shipped 12-08); OR SCIM/capacity (538) and DCR / A2A / Realtime /
@@ -206,30 +184,20 @@ billing.
 
 ## Changelog
 
-- **2026-12-15 pm (delta scan; Anthropic Plugins API GA; 12-14 pm PRD
-  unparked again; backlog cap)** — Second scan of the day (morning PRD
-  landed 11:16 UTC). Unparked the 12-14 pm PRD a second time
-  (CONFLICTING after two merges + the `test_speech` `expires_at` flake
-  recurring in CI — regression issue already filed 12-14). Outward:
-  **Anthropic 12-14 — Plugins API out of beta** (`ce-plugins-2026-09-01`
-  header retired; `content_scan.reason` hyphens→underscores; Claude
-  Enterprise plugin inventory/publish/permissions) — org/console plane
-  watch note; verified zero plugin/`content_scan` gateway surface
-  in-tree. All else flat. Inward: zero merges in window. Eligible
-  backlog 69 → filed **zero**.
+- **2026-12-16 (OR Decisions API v1; 528 pre-auth spend Shipped;
+  backlog cap)** — Outward: OpenRouter **Decisions API v1** (12-15)
+  unifies judgments + extractions → watch **543**; SDK **1.3.310**
+  (`reasoning.persistent` → 542; inworld/subquadratic enums);
+  Anthropic 12-15/16 tracing + sandbox + Terraform — console plane;
+  Ollama `0.40.23-rc1` hold. Flat: LiteLLM 1.113.5 / LTS 1.108.31,
+  Portkey 2.36.0, Kong 2.3.3, OpenAI 12-11, vLLM 0.35.0, OR OpenAPI
+  changelog 12-03. Inward: pre-auth spend silence **Shipped**.
+  Eligible backlog 68 → filed **zero**.
 
-- **2026-12-15 (LiteLLM 1.113.5; 523–527 nearly drained; backlog
-  cap)** — Outward: LiteLLM stable **1.113.5** (`silent_model` on
-  Messages/Responses; spend-queue default / `use_spend_logs_ledger`;
-  Azure Redis AKS client-ID; PgBouncer virtual-key 401; Rust DB pool
-  fail-fast) + **1.112.7** backport → watch **533** retargeted; LTS
-  **1.108.31** / hold **1.114.0-rc.3** unchanged. Flat: Portkey
-  2.36.0, Kong 2.3.3, OR API 12-03 (SDK 1.3.299 Decisions extract
-  schemas — console/alpha), Anthropic 12-11, OpenAI GPT-6.3 watch,
-  Ollama 0.40.22 (`0.40.23-rc0` pre), vLLM 0.35.0 (`0.36.0rc0` hold).
-  Inward: Safety Retention google/other + `tool_search_call` +
-  cancelled-Responses **Shipped** — 523–527 open only on fence.
-  Eligible backlog 69 → filed **zero**.
+- **2026-12-15 pm → 12-15 (cap-zero band)** — LiteLLM **1.113.5** /
+  LTS 1.108.31 (watch 533); Anthropic Plugins API GA watch; 523–527
+  nearly drained (Retention google/other + `tool_search_call` +
+  cancelled-Responses Shipped). Eligible 69 → filed **zero** each run.
 
 - **2026-12-14 pm (OR `decisions.create()` + `auto-pareto-router`
   flap; OpenAI healthcare configs append; Retention google/other +
