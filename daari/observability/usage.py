@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from daari.observability.preauth_spend import is_preauth_refusal
 from daari.pricing import cost_usd
 
 FRONTIER_TIER = "L6"
@@ -256,6 +257,8 @@ class UsageLedger:
         reported_cost: float | None = None,
         usage_estimated: bool = False,
     ) -> None:
+        if is_preauth_refusal():
+            return
         # Fall back to the chars/4 estimate only when the provider reported
         # nothing, so old call sites keep working (#156).
         tokens_in = max(0, input_tokens if input_tokens is not None else prompt_chars // 4)

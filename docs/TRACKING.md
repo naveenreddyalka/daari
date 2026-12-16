@@ -10748,6 +10748,15 @@ invented spend (`stream_abandon_skipped`) while cancel metrics still increment.
 Chat/messages abandon (#2266) still estimates from relayed text. Covered by
 `tests/unit/test_responses_cancel_spend.py`.
 
+### Spend: skip usage and spend rows for pre-authentication refusals ([#2563](https://github.com/naveenreddyalka/daari/issues/2563))
+
+<!-- tracking:#2563 -->
+**Status:** Done (2026-12-16). Missing, malformed, unknown, and expired
+credentials mark a pre-auth refusal so the usage ledger and opt-in spend log
+write no `$0` row and do not stamp `last_used_at`. Authenticated budget
+refusals still audit `budget.exceeded` and increment reject metrics. Covered by
+`tests/unit/test_preauth_spend_skip.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
