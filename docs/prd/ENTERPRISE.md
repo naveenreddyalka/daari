@@ -73,13 +73,13 @@ bumps (533), Ollama/vLLM docs (539/540), Portkey 2.36 ports/OAuth
 | 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Watch (cap) |
 | 533 | Compare LTS floor → 1.108.31; stable → 1.113.5; hold 1.114.0-rc.3 | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
 | 539 | Docs/setup: Ollama floor → 0.40.22 GA (MLX conversation paging, DeepSeek V4.1 Flash) | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
-| 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | Watch (cap) |
+| 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | **Shipped** (12-16, with 529) |
 | 535 | Honor `provider.tee` on marketplace / OpenRouter legs | 3 | 2 | OpenRouter ProviderPreferences | Local TEE preference without cloud OR console | Watch (cap) |
 | 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) | 3 | 2 | OpenRouter 12-01 discovery | Local catalog honesty for ASR/rerank clients | Watch (cap) |
 | 537 | Portkey 2.36 egress parity: blocked non-HTTP ports + exact `host:port` allowlist entries + MCP OAuth-URL https floor; Decisions Gemini | 3 | 2 | Portkey 2.36.0 | daari already blocks IP-literal egress; allowlist is hostname-only today | Watch (cap) |
 | 538 | OR SCIM-group guardrail assignments + capacity policies | 2 | 3 | OpenRouter Guardrails 12-03 | Demand-triggered cloud IdP / capacity plane | Watch (cap) |
 | 528 | Skip usage/spend rows for pre-authentication refusals | 4 | 2 | LiteLLM 1.111.1 / 1.108.21 | On-box ledger matches invoice without \$0 auth noise | **Shipped** (12-16) |
-| 529 | Preserve `BatchImageGeneration*` on batch create + `/results` | 3 | 2 | OpenRouter Batches 11-30 | Overnight image jobs without hosted batch plane | Filed [#2564](https://github.com/naveenreddyalka/daari/issues/2564) |
+| 529 | Preserve `BatchImageGeneration*` on batch create + `/results` | 3 | 2 | OpenRouter Batches 11-30 | Overnight image jobs without hosted batch plane | **Shipped** (12-16) |
 | 530 | Compare LTS floor → 1.108.21; note 1.111.1 spend silence | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Filed [#2565](https://github.com/naveenreddyalka/daari/issues/2565) |
 | 531 | Hermetic pin Carbon/Argon list rates on/after 2026-12-01 | 3 | 1 | Google AI Studio pricing | Promo cliff agent-verifiable in CI | Filed [#2566](https://github.com/naveenreddyalka/daari/issues/2566) |
 | 532 | Fence 11-29→12-01 pre-auth spend / batch-image / LTS / Carbon wave | 2 | 2 | — (hermetic gate) | Catch fallthrough before next drain | Filed [#2567](https://github.com/naveenreddyalka/daari/issues/2567) |
@@ -202,7 +202,7 @@ billing; pre-auth spend silence (528).
    TEE catalog matters.
 4. **Frontier / batch wire-shape** — Messages async tools (541);
    OR Decisions v1 unify (543, new); batch image schemas (529) + `id`
-   (534); STT/rerank discovery (536); Portkey Decisions Gemini / MCP
+   (534) **Shipped** (12-16); STT/rerank discovery (536); Portkey Decisions Gemini / MCP
    auth-URL (537); `tool_search_call` **Shipped** (12-14); Seed-TTS
    **Shipped** (12-13); GPT-6.3 Responses audio / `video_read` /
    persistent-reasoning doors + `reasoning.persistent` catalog (542).
@@ -224,8 +224,9 @@ billing; pre-auth spend silence (528).
   console/Agents plane, local mlx-lm learning loop unaffected;
   Anthropic 12-16 append: Sign in with Claude beta; OR SDK **1.3.311**
   (`grant_credits`/`grant_usage` on `GET /credits`); Ollama
-  `0.40.23-rc2` hold. Flat elsewhere. Inward: zero merges in the pm
-  window. Eligible backlog 67 → filed **zero**.
+  `0.40.23-rc2` hold. Flat elsewhere. Inward: zero merges in the
+  07:13→17:04 window; batch image preservation (529 + `id` 534)
+  **Shipped** mid-run. Eligible backlog 67 → filed **zero**.
 
 - **2026-12-16 (OR Decisions API v1; 528 pre-auth spend Shipped;
   backlog cap)** — Outward: OpenRouter **Decisions API v1** (12-15)
