@@ -5,6 +5,24 @@ eval/drain jobs can run on idle local tiers. Pair with `/v1/files` for the stock
 SDK flow (`files.create` → `batches.create(input_file_id=…)` → download
 `output_file_id`).
 
+Supported submit `endpoint` values: `/v1/chat/completions` (default) and
+`/v1/images/generations`. Other OpenRouter `BatchSubmitBody` enum values are
+rejected only when an item body cannot be executed.
+
+## Image generation batches
+
+Set `endpoint` to `/v1/images/generations`. Each request `body` needs a `prompt`
+and may include `n`, `size`, `quality`, `response_format`, `user`, and `model`.
+A top-level batch `model` fills items that omit one. Create keeps those fields;
+drain calls the same L6 `/v1/images/generations` door as the live Images API.
+
+Completed jobs return OpenRouter `BatchImageGenerationResponse`-compatible
+objects on `GET /v1/batches/{id}` and `GET /v1/batches/{id}/results`: `created`,
+`expires_at`, and `data` entries that keep gateway fields (`url`, `b64_json`,
+`revised_prompt`) plus `media_type` when present. Unknown future `BatchResult`
+union variants are forwarded; a non-object sibling is skipped so the rest of
+the results array still returns.
+
 ## Linked billing
 
 Anthropic linked billing (`billing_policy.bill_to=user_profile`) applies to

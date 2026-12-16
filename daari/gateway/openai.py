@@ -368,10 +368,62 @@ class BatchCreateRequest(BaseModel):
     # Inline chat-completion bodies or OpenAI JSONL-line objects (tests / local).
     requests: list[dict[str, Any]] | None = None
     metadata: dict[str, Any] | None = None
+    # OpenRouter BatchSubmitBody.model — merged into items that omit model (#2564).
+    model: str | None = None
     # Optional per-job override of alerts.batches_completion_webhook_url (#2069/#2077).
     callback_url: str | None = None
     # Creating-request linked-billing snapshot; user_profile refused on drain (#2410).
     billing_policy: Any | None = None
+
+
+def _merge_batch_submit_model(
+    requests: list[dict[str, Any]] | None, model: str | None
+) -> list[dict[str, Any]] | None:
+    wanted = (model or "").strip()
+    if not wanted or not requests:
+        return requests
+    merged: list[dict[str, Any]] = []
+    for entry in requests:
+        if not isinstance(entry, dict):
+            merged.append(entry)
+            continue
+        row = dict(entry)
+        inner = row.get("body")
+        if isinstance(inner, dict):
+            body = dict(inner)
+            if not str(body.get("model") or "").strip():
+                body["model"] = wanted
+            row["body"] = body
+        elif not str(row.get("model") or "").strip():
+            row["model"] = wanted
+        merged.append(row)
+    return merged
+
+
+async def _execute_batch_item(
+    ctx: AppContext,
+    body_dict: dict[str, Any],
+    *,
+    endpoint: str | None = None,
+    governance: Any | None = None,
+    rate_limiter: Any | None = None,
+) -> dict[str, Any]:
+    from daari.gateway.batches import batch_item_is_image_generation
+    from daari.gateway.images import execute_batch_image_generation
+
+    if batch_item_is_image_generation(endpoint, body_dict):
+        return await execute_batch_image_generation(
+            ctx,
+            body_dict,
+            governance=governance,
+            rate_limiter=rate_limiter,
+        )
+    return await _execute_batch_chat_body(
+        ctx,
+        body_dict,
+        governance=governance,
+        rate_limiter=rate_limiter,
+    )
 
 
 async def _execute_batch_chat_body(
@@ -4672,12 +4724,13 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             apply_batch_webhook_settings(
                 store, ctx.settings, metrics=getattr(ctx, "metrics", None)
             )
+            requests = _merge_batch_submit_model(body.requests, body.model)
             try:
                 job = store.create(
                     endpoint=body.endpoint,
                     completion_window=body.completion_window,
                     input_file_id=body.input_file_id,
-                    requests=body.requests,
+                    requests=requests,
                     metadata=body.metadata,
                     callback_url=body.callback_url,
                     governance=_governance_from_batch_request(request, body),
@@ -4686,11 +4739,13 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
             governance = job.governance
+            endpoint = job.endpoint
 
             async def execute_one(item_body: dict[str, Any]) -> dict[str, Any]:
-                return await _execute_batch_chat_body(
+                return await _execute_batch_item(
                     ctx,
                     item_body,
+                    endpoint=endpoint,
                     governance=governance,
                     rate_limiter=getattr(request.app.state, "rate_limiter", None),
                 )
