@@ -10748,6 +10748,18 @@ invented spend (`stream_abandon_skipped`) while cancel metrics still increment.
 Chat/messages abandon (#2266) still estimates from relayed text. Covered by
 `tests/unit/test_responses_cancel_spend.py`.
 
+### Batches: preserve BatchImageGeneration response schemas on create and /results ([#2564](https://github.com/naveenreddyalka/daari/issues/2564))
+
+<!-- tracking:#2564 -->
+**Status:** Done (2026-12-16). `POST /v1/batches` accepts
+`endpoint=/v1/images/generations` and image-generation bodies (`prompt`, `n`,
+`size`, …) without stripping those fields. Drain runs the L6 images door and
+persists `BatchImageGenerationResponse`-compatible objects (`created`,
+`expires_at`, `data` with `url` / `b64_json` / `revised_prompt`) on
+`GET /v1/batches/{id}` and `/results`. Unknown `BatchResult` variants are
+forwarded; non-object siblings are skipped. Covered by
+`tests/unit/test_batch_image_generation.py`.
+
 ### Spend: skip usage and spend rows for pre-authentication refusals ([#2563](https://github.com/naveenreddyalka/daari/issues/2563))
 
 <!-- tracking:#2563 -->

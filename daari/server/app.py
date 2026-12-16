@@ -188,13 +188,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             def _make_execute(job_id: str):
                 async def execute_one(item_body: dict) -> dict:
-                    from daari.gateway.openai import _execute_batch_chat_body
+                    from daari.gateway.openai import _execute_batch_item
 
                     job = batch_store.get(job_id)
                     gov = job.governance if job is not None else None
-                    return await _execute_batch_chat_body(
+                    endpoint = job.endpoint if job is not None else None
+                    return await _execute_batch_item(
                         app.state.ctx,
                         item_body,
+                        endpoint=endpoint,
                         governance=gov,
                         rate_limiter=limiter,
                     )
