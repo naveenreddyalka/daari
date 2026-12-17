@@ -19,6 +19,27 @@ The [live benchmark](../developer/resources/benchmarks.md) measures tier
 selection and timing. It does **not** say how many developer tasks were
 solved. No comparison here establishes that daari beats a published router.
 
+## Try the accounting example
+
+From a current checkout with daari installed, run
+`python -m daari.eval.research_fixture`. This replays the
+[R0 worked example](../prd/research/index.md) offline. A check rejects a
+lexicographic sort, the retry sorts numerically, and a second task simulates
+a timeout. The independent grader sees the selected answer only after both
+decisions are frozen. No models, gateway, user data or network are involved.
+
+The JSON report contains a `daari.offline.v1` ledger and a summary. The
+estimated charges are **invented for this example**, in integer millionths
+of a dollar. The failed candidate, check and retry cost $0.010 together.
+Counting the timeout adds $0.004, so `usd_per_success` is `"0.014"` for
+one success in two assignments. Missing prices or no successes make that
+field `null`. Episode IDs change on replay; decisions and grades do not.
+
+This first fixture covers serial, equally weighted development tasks only.
+It does not measure provider bills, run a router or implement the full
+study. To test reconciliation, including malformed and incomplete records,
+run `python -m pytest -q tests/unit/test_research_ledger.py` with dev dependencies.
+
 ## What we propose
 
 Measure the cost of **completed, independently checked tasks**, including
