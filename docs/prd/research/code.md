@@ -10,6 +10,29 @@ candidate and a reliable distinction between a broken patch and a broken
 test environment. Begin with offline Python functions and small repairs in
 licensed public fixtures. No automatic execution in a user's checkout.
 
+## Replay the decision rule
+
+Run `python -m daari.eval.code_fixture` from an installed checkout.
+This is a **synthetic replay**, not a sandbox or an execution benchmark.
+It neither accepts patches nor runs code from a candidate. The records
+simulate two observations each of the unchanged base and the proposed
+repair. The digests identify fixture labels, not real build artifacts.
+
+The classifier requires a matching base, candidate, environment, suite
+and check list. An unrelated failure present before and after is not a
+regression. A target must fail consistently on the base and pass consistently
+on the repair. Previously passing checks must stay green. Missing permission,
+missing isolation, timeouts, inconsistent observations and checks marked
+vacuous cannot produce a pass. The replay does not detect vacuous tests
+from source or verify a runner's isolation itself.
+
+Two of the three cases pass the public checks. Only one receives a passing
+final grade; the other fails a separate synthetic criterion. The third
+leaves the target unfixed. Join `decisions` to `ledger.episodes` by episode
+ID to see the distinction. All charges are unknown, so the [R0](index.md)
+summary reports `null` for cost per success. These counts are examples,
+not estimates of a real false-pass rate.
+
 ## Requirements
 
 1. Pin a clean base snapshot, trusted harness, public checks, resource limits
