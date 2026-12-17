@@ -10797,6 +10797,14 @@ Covered by `tests/unit/test_gemini4_carbon_argon_cliff.py`.
 and [R0–R5 requirements](prd/research/index.md). The proposed routing
 features and controlled task comparisons have not shipped.
 
+### Deflake speech url delivery expires_at bound ([#2639](https://github.com/naveenreddyalka/daari/issues/2639))
+
+<!-- tracking:#2639 -->
+**Status:** Done (2026-12-17). `test_output_delivery_url_stores_in_filestore`
+asserts `before <= expires_at <= after + 86400` so a handler-side clock tick
+does not flake CI. A frozen-clock sibling covers the one-second tick. Covered
+by `tests/unit/test_speech.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

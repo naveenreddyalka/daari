@@ -1213,9 +1213,8 @@ async def test_output_delivery_url_stores_in_filestore(settings, tmp_path, monke
         assert set(payload) >= {"url", "expires_at", "media_type"}
         assert payload["media_type"] == "audio/mpeg"
         assert isinstance(payload["expires_at"], int)
-        # Allow a few seconds of wall-clock drift between `before` and FileStore
-        # `created_at + 86400` (CI can tick across the exact bound).
-        assert before <= payload["expires_at"] <= before + 86400 + 5
+        after = int(time.time())
+        assert before <= payload["expires_at"] <= after + 86400
         assert payload["url"].startswith("/v1/files/")
         assert payload["url"].endswith("/content")
         downloaded = await client.get(payload["url"])
@@ -1226,7 +1225,50 @@ async def test_output_delivery_url_stores_in_filestore(settings, tmp_path, monke
     stored = store.get(file_id)
     assert stored is not None
     assert stored.expires_at is not None
-    assert stored.expires_at - stored.created_at <= 86400
+    assert stored.expires_at == stored.created_at + 86400
+
+
+@pytest.mark.asyncio
+async def test_output_delivery_url_expires_at_survives_handler_clock_tick(
+    settings, tmp_path, monkeypatch
+):
+    """Handler clock ticks after the test captures `before` (#2639)."""
+    import time
+
+    clock = {"now": 1_800_000_000.0}
+
+    def fake_time() -> float:
+        return clock["now"]
+
+    monkeypatch.setattr(time, "time", fake_time)
+    monkeypatch.setattr("daari.gateway.files.time.time", fake_time)
+    monkeypatch.setattr("daari.gateway.speech.time.time", fake_time)
+
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.files.enabled = True
+    settings.files.path = str(tmp_path / "files")
+    app = _app(settings)
+    before = int(time.time())
+    clock["now"] = before + 1.0
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "tts-1",
+                "input": "park me",
+                "voice": "alloy",
+                "output_delivery": "url",
+            },
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert isinstance(payload["expires_at"], int)
+        after = int(time.time())
+        assert before <= payload["expires_at"] <= after + 86400
+        assert payload["expires_at"] == before + 1 + 86400
 
 
 @pytest.mark.asyncio
