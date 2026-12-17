@@ -482,7 +482,7 @@ def test_grafana_dashboard_includes_fast_mode_request_rate_panel():
 
 
 def test_grafana_dashboard_includes_schema_ok_panel():
-    """Local SQLite schema lag gauge should chart on the overview (#1823)."""
+    """Schema lag gauge should chart on the overview (#1823 / #1966)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     panel = next(
         (
@@ -496,6 +496,11 @@ def test_grafana_dashboard_includes_schema_ok_panel():
     assert panel.get("type") == "stat"
     exprs = [t.get("expr", "") for t in panel.get("targets", [])]
     assert any("daari_schema_ok" in expr for expr in exprs)
+    description = (panel.get("description") or "").lower()
+    assert "sqlite" in description
+    assert "postgres" in description
+    # Do not regress to SQLite-only wording (#1966).
+    assert "local sqlite store schemas match" not in description
 
 
 def test_grafana_dashboard_includes_systemone_breaker_panel():

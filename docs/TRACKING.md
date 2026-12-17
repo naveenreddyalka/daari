@@ -10863,6 +10863,14 @@ by `tests/unit/test_speech.py`.
 voice / format**. Covered by `tests/unit/test_speech.py` and
 `tests/unit/test_grafana_dashboard.py`.
 
+### Observability: schema_ok HELP covers Postgres skew ([#1966](https://github.com/naveenreddyalka/daari/issues/1966))
+
+<!-- tracking:#1966 -->
+**Status:** Done (2026-12-17). `daari_schema_ok` HELP and the Overview Grafana
+**Schema ok** panel description name both SQLite and Postgres store backends
+(gauge semantics unchanged). Covered by `tests/unit/test_prometheus.py` and
+`tests/unit/test_grafana_dashboard.py`.
+
 
 ## How to update
 

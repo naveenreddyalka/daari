@@ -915,7 +915,7 @@
     {
       "id": 43,
       "title": "Schema ok",
-      "description": "Local SQLite store schemas match the running build (`daari_schema_ok`). 0 means a store lags STORE_SCHEMA_VERSIONS and /ready returns 503.",
+      "description": "Configured store backends (SQLite and Postgres) match the running build (`daari_schema_ok`). 0 means a SQLite file lags STORE_SCHEMA_VERSIONS or a Postgres store is missing required tables/columns; /ready returns 503.",
       "type": "stat",
       "gridPos": {
         "h": 8,
