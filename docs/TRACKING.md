@@ -10830,6 +10830,14 @@ implemented and run (2026-12-16). Typed reuse passed the selected
 changed-state examples but missed the simulated cost gate. Tests:
 `tests/unit/test_plan_pilot.py`. No live cache behavior changed.
 
+### CLI: daari skills list ([#1954](https://github.com/naveenreddyalka/daari/issues/1954))
+
+<!-- tracking:#1954 -->
+**Status:** Done (2026-12-17). `daari skills list` (alias `ls`) prints discovered
+skill titles, kind (`flat` | `package`), and path using the same discovery rules
+as the loader. Empty dirs print a one-liner. Covered by
+`tests/unit/test_skills_list_cli.py`. Docs: CLI and config references.
+
 ### Web UI: TTS voices catalog ([#1953](https://github.com/naveenreddyalka/daari/issues/1953))
 
 <!-- tracking:#1953 -->
