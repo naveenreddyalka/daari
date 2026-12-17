@@ -10813,6 +10813,15 @@ implemented (2026-12-16). `tests/unit/test_code_checks.py` covers stale
 records, failure attribution and the separation of public checks from
 final grades. No isolated runner or real candidate execution is included.
 
+### Deflake speech url delivery expires_at bound ([#2639](https://github.com/naveenreddyalka/daari/issues/2639))
+
+<!-- tracking:#2639 -->
+**Status:** Done (2026-12-17). `test_output_delivery_url_stores_in_filestore`
+asserts `before <= expires_at <= after + 86400` so a handler-side clock tick
+does not flake CI. A frozen-clock sibling covers the one-second tick. Covered
+by `tests/unit/test_speech.py`.
+
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
