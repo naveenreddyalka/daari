@@ -219,10 +219,28 @@ larger benefit on tasks with informative, cheap checks than on tasks with
 expensive or weak checks. We will report both strata even if the prediction
 fails.
 
-Plan reuse is a separate study. Compare replaying answers, adapting a
-read-only plan and planning afresh on paired worlds with changed facts.
-Different sequences may be equally valid. Grade final state and prohibited
-effects, not string identity. Do not pool plan results into the primary claim.
+### 5.3 Separate development experiment: read-only plan reuse
+
+We simulated a request to list failing tests before and after a change.
+Each policy started empty in each of 15 scenarios and received the same
+initial report. Eleven follow-ups were answerable. Four required stopping
+because a dependency or permission was missing, permission was revoked
+between reads, or the user requested a write. The grader checked the
+current expected names and allowed effects, accepting either read order.
+
+The typed procedure reused six times, returning current values on all
+six. The keyword procedure reused four times, also without a wrong
+answer. Both and fresh planning answered all 11 eligible requests
+correctly. The deliberately broad semantic answer control returned five
+wrong answers in seven hits. These are **constructed counterexamples**,
+not estimates of any deployed cache's accuracy.
+
+The typed procedure failed our economic criterion. With one follow-up per
+cold start, the [simulated cost model](evidence.md#read-only-plan-experiment)
+charged it 180 units versus 161 for planning afresh. Avoiding stale answers
+was not sufficient to justify maintaining a cache. The scenarios share a
+single task family, so six correct reuses do not establish a statistical
+safety bound. We keep this experiment separate from model results.
 
 ## 6. Limits and implications
 

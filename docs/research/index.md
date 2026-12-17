@@ -17,6 +17,11 @@ matched 8B alone on verified success (11/24) but used 41 calls instead of
 13 abstentions. These are development observations, not a deployment
 recommendation.
 
+**[Run the separate plan experiment](evidence.md#read-only-plan-experiment).**
+`python -m daari.eval.plan_pilot` compares six simulated policies. Reusing
+a typed procedure avoided stale answers on these fixtures, but cost more
+than planning afresh with one follow-up per cold start.
+
 The existing router combines answer caches, rules, tools and models.
 Its ordinary local answer check returns only zero or one. A threshold change
 from 0.5 to 0.9 therefore cannot change that check's decision. The
