@@ -462,7 +462,7 @@ in `.daari.yaml`, and every key is also settable via environment variable:
 | `alerts.performance_latency_ratio` | float | `1.5` | Last-24h p95 latency must exceed this times the prior-7-day p95. |
 | `alerts.performance_error_rate_ratio` | float | `2.0` | Last-24h 5xx rate must exceed this times the prior-7-day rate. |
 | `alerts.performance_min_baseline_requests` | int | `20` | No spike fires until the prior 7 days contain at least this many samples. |
-| `skills_system_prefix` | str | `''` | Runtime-only: markdown loaded from ~/.daari/skills/ and prepended as a system prefix. Supports flat *.md files and AAIF Agent Skills packages (~/.daari/skills/<name>/SKILL.md, directory name = skill title). Nested depth beyond one level is ignored; empty/unreadable SKILL.md is skipped. |
+| `skills_system_prefix` | str | `''` | Runtime-only: markdown loaded from ~/.daari/skills/ and prepended as a system prefix. Supports flat *.md files and AAIF Agent Skills packages (~/.daari/skills/<name>/SKILL.md, directory name = skill title). Nested depth beyond one level is ignored; empty/unreadable SKILL.md is skipped. Inventory without starting the daemon: `daari skills list` (alias `daari skills ls`). |
 | `model_groups` | dict | `{}` | Named model groups (exact names or globs such as claude-*). Keys and teams reference them by name; enforcement is the union of allowed_models and the referenced groups, intersected across team and key. |
 
 Per-key and per-team `rpd` (requests per UTC day, `0` = unlimited) is not a `rate_limit.*` setting. Set it on the key or team (`daari keys create/update --rpd`, `daari keys team-create/update --rpd`). See [auth and keys](../guides/configuration/auth-and-keys.md).

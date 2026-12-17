@@ -99,6 +99,7 @@ anthropic_app = typer.Typer(help="Anthropic user-profile enforcement sync.")
 service_app = typer.Typer(help="User-level stay-up service (systemd / launchd).")
 route_app = typer.Typer(help="Inspect routing without sending a generation.")
 app_groups_app = typer.Typer(help="App groups — shared budgets and usage across keys/teams.")
+skills_app = typer.Typer(help="List local skills that will be prepended to the system prompt.")
 app.add_typer(setup_app, name="setup")
 app.add_typer(models_app, name="models")
 app.add_typer(service_app, name="service")
@@ -117,6 +118,36 @@ app.add_typer(spend_app, name="spend")
 app.add_typer(alerts_app, name="alerts")
 app.add_typer(route_app, name="route")
 app.add_typer(app_groups_app, name="app-groups")
+app.add_typer(skills_app, name="skills")
+
+
+def _skills_list() -> None:
+    """Print discovered ~/.daari/skills entries using the loader's discovery rules."""
+    from daari.skills.catalog import iter_local_skills
+
+    skills = list(iter_local_skills())
+    if not skills:
+        typer.echo(
+            "No skills found in ~/.daari/skills (flat *.md files or */SKILL.md packages)."
+        )
+        return
+    for skill in skills:
+        kind = "flat" if skill.source == "flat" else "package"
+        path = skill.path
+        display = str(path) if path is not None else skill.id
+        typer.echo(f"{skill.name}\t{kind}\t{display}")
+
+
+@skills_app.command("list")
+def skills_list() -> None:
+    """List discovered skill titles, kind (flat|package), and source path."""
+    _skills_list()
+
+
+@skills_app.command("ls")
+def skills_ls() -> None:
+    """Alias of `daari skills list`."""
+    _skills_list()
 
 
 def parse_rate_family_flag(raw: str) -> tuple[str, dict[str, int]]:
