@@ -920,3 +920,21 @@ def test_grafana_dashboard_includes_server_tool_cost_panel():
     )
     assert any("sum by (tool)" in expr or "sum by(tool)" in expr for expr in exprs)
     assert any("{{tool}}" in legend for legend in legends)
+
+
+def test_grafana_dashboard_includes_tts_volume_panel():
+    """TTS request + audio-byte counters should chart by voice/format (#1955)."""
+    payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
+    panel = next(
+        (
+            p
+            for p in payload["panels"]
+            if "tts" in p.get("title", "").lower()
+            and ("volume" in p.get("title", "").lower() or "audio" in p.get("title", "").lower())
+        ),
+        None,
+    )
+    assert panel is not None, "expected a TTS volume panel in daari-dashboard.json"
+    exprs = " ".join(t.get("expr", "") for t in panel.get("targets", []))
+    assert "daari_tts_requests_total" in exprs
+    assert "daari_tts_audio_bytes_total" in exprs

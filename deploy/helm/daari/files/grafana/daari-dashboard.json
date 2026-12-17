@@ -1334,6 +1334,30 @@
           "refId": "A"
         }
       ]
+    },
+    {
+      "id": 66,
+      "title": "TTS volume by voice / format",
+      "description": "Successful speech finalize volume: request rate (`daari_tts_requests_total`) and audio bytes (`daari_tts_audio_bytes_total`) labeled by voice and format. Flat when TTS is unused; place beside Tokens by modality for Phonon/local TTS watch (#1955).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 272
+      },
+      "targets": [
+        {
+          "expr": "sum by (voice, format) (rate(daari_tts_requests_total[5m]))",
+          "legendFormat": "req {{voice}}/{{format}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (voice, format) (rate(daari_tts_audio_bytes_total[5m]))",
+          "legendFormat": "bytes {{voice}}/{{format}}",
+          "refId": "B"
+        }
+      ]
     }
   ],
   "refresh": "30s",

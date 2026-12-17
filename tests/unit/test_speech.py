@@ -457,6 +457,42 @@ async def test_tts_stream_finalizes_spend_row(settings, tmp_path, monkeypatch):
     await speech.aclose_http()
 
 
+@pytest.mark.asyncio
+async def test_tts_finalize_increments_prometheus_volume_counters(settings, monkeypatch):
+    """Successful speech finalize exposes voice+format TTS volume series (#1955)."""
+    from daari.observability.prometheus import render_prometheus
+
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    app = _app(settings)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "tts-1",
+                "input": "metric me",
+                "voice": "alloy",
+                "response_format": "mp3",
+            },
+        )
+    assert response.status_code == 200, response.text
+    assert response.content == AUDIO
+
+    metrics = app.state.ctx.metrics
+    assert metrics.tts_requests.get("alloy:mp3") == 1
+    assert metrics.tts_audio_bytes.get("alloy:mp3") == len(AUDIO)
+
+    prom = render_prometheus(metrics)
+    assert "daari_tts_requests_total" in prom
+    assert "daari_tts_audio_bytes_total" in prom
+    assert 'voice="alloy"' in prom
+    assert 'format="mp3"' in prom
+    assert f"daari_tts_audio_bytes_total" in prom
+    assert str(len(AUDIO)) in prom
+
+
 def test_map_phonon_voice_openai_aliases():
     from daari.gateway.speech import map_phonon_voice
 

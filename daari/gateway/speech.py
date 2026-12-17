@@ -1521,6 +1521,11 @@ def _finalize_speech(
             "frontier": frontier,
         },
     )
+    metrics = getattr(ctx, "metrics", None)
+    if metrics is not None and hasattr(metrics, "record_tts_volume"):
+        metrics.record_tts_volume(
+            voice=voice_name, format=fmt, audio_bytes=len(audio)
+        )
     caller = _caller_client_id(request)
     reported = priced.cost_usd if frontier else 0.0
     _bind_spend_context(

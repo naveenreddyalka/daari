@@ -353,6 +353,9 @@ class Metrics:
     admission_priority: dict[str, int] = field(default_factory=dict)
     # requested:served → count when Phonon coerces response_format (#1961).
     tts_phonon_format_coerced: dict[str, int] = field(default_factory=dict)
+    # voice:format → successful TTS finalize count / audio byte sum (#1955).
+    tts_requests: dict[str, int] = field(default_factory=dict)
+    tts_audio_bytes: dict[str, int] = field(default_factory=dict)
     rejects: dict[str, int] = field(default_factory=dict)
     # In-flight budget reservation denials (#2198).
     budget_reservation_denied: int = 0
@@ -658,6 +661,16 @@ class Metrics:
             self.tts_phonon_format_coerced[key] = (
                 self.tts_phonon_format_coerced.get(key, 0) + 1
             )
+
+    def record_tts_volume(self, *, voice: str, format: str, audio_bytes: int) -> None:
+        """Successful speech finalize: request count + audio byte sum (#1955)."""
+        voice_label = (voice or "").strip() or "unknown"
+        format_label = (format or "").strip() or "unknown"
+        key = f"{voice_label}:{format_label}"
+        nbytes = max(0, int(audio_bytes))
+        with self._lock:
+            self.tts_requests[key] = self.tts_requests.get(key, 0) + 1
+            self.tts_audio_bytes[key] = self.tts_audio_bytes.get(key, 0) + nbytes
 
     def record_reject(self, kind: str) -> None:
         """Hard 402/429/410 deny (budget, request_quota, rate_limit, body_too_large, retired)."""
@@ -1069,6 +1082,8 @@ class Metrics:
                 "auth_grace_served": self.auth_grace_served,
                 "admission_priority": dict(self.admission_priority),
                 "tts_phonon_format_coerced": dict(self.tts_phonon_format_coerced),
+                "tts_requests": dict(self.tts_requests),
+                "tts_audio_bytes": dict(self.tts_audio_bytes),
                 "rejects": dict(self.rejects),
                 "budget_reservation_denied": self.budget_reservation_denied,
                 "ttft_preferences": dict(self.ttft_preferences),

@@ -955,6 +955,32 @@ def render_prometheus(
                 f"{_labels(requested=requested, served=served)} {int(count)}"
             )
 
+    tts_requests = snap.get("tts_requests") or {}
+    if tts_requests:
+        lines.append(
+            "# HELP daari_tts_requests_total "
+            "Successful TTS speech finalize requests by voice and format."
+        )
+        lines.append("# TYPE daari_tts_requests_total counter")
+        for key, count in sorted(tts_requests.items()):
+            voice, _, fmt = str(key).partition(":")
+            lines.append(
+                f"daari_tts_requests_total{_labels(voice=voice, format=fmt)} {int(count)}"
+            )
+
+    tts_audio_bytes = snap.get("tts_audio_bytes") or {}
+    if tts_audio_bytes:
+        lines.append(
+            "# HELP daari_tts_audio_bytes_total "
+            "Audio bytes returned by successful TTS speech finalize, by voice and format."
+        )
+        lines.append("# TYPE daari_tts_audio_bytes_total counter")
+        for key, total in sorted(tts_audio_bytes.items()):
+            voice, _, fmt = str(key).partition(":")
+            lines.append(
+                f"daari_tts_audio_bytes_total{_labels(voice=voice, format=fmt)} {int(total)}"
+            )
+
     rejects = snap.get("rejects") or {}
     if rejects:
         lines.append(
