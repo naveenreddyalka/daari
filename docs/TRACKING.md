@@ -10797,6 +10797,14 @@ Covered by `tests/unit/test_gemini4_carbon_argon_cliff.py`.
 and [R0–R5 requirements](prd/research/index.md). The proposed routing
 features and controlled task comparisons have not shipped.
 
+### R0 offline ledger fixture ([#2655](https://github.com/naveenreddyalka/daari/issues/2655))
+
+<!-- tracking:#2655 -->
+**Status:** First fixture implemented (2026-12-16). [Replay the synthetic
+example](research/index.md#try-the-accounting-example) to reconcile a
+discarded answer, check, retry and timeout. Covered by
+`tests/unit/test_research_ledger.py`. No live measurements or routing changes.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

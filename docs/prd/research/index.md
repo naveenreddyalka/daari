@@ -31,9 +31,10 @@ a trustworthy measurement path, not a new model.
 5. **[R5: plan reuse](plans.md)** is a separate read-only experiment after
    R0. It does not block the primary paper or share a cache with R1–R4.
 
-Each PRD is a proposal for separately scoped implementation issues. The first
-issue should contain only an offline fixture, grader, ledger and reconciliation
-test. Do not start with live user traffic or automatic promotion.
+The [first offline fixture](../../research/index.md#try-the-accounting-example)
+implements the worked example below, including the grader, serial ledger
+and reconciliation tests. The full experiment contract below remains proposed.
+Do not start with live user traffic or automatic promotion.
 
 ## Shared contract
 
