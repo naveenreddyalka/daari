@@ -104,6 +104,12 @@ Simple rule chain evaluated top-to-bottom; **first match wins** for tier *ceilin
 
 ## Confidence scoring
 
+**Implementation note (December 2026):** the self-evaluation rows and
+logprob improvement below are historical design targets. The ordinary
+local ladder uses the same binary text check across L3–L5. See the
+[reproducible gate analysis](../research/evidence.md) and
+[proposed answer scorer](research/scoring.md).
+
 ### Phase A (MVP)
 
 No confidence scoring. L3 result always returned. L6 disabled.

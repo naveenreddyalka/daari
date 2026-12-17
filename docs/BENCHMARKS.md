@@ -1,5 +1,8 @@
 # Benchmarks
 
+Historical timing notes. For the [technical report](research/paper.md), see
+[reproducible evidence](research/evidence.md) and the [proposed study](research/protocol.md).
+
 > Measured 2026-07-23 on an Apple Silicon MacBook (M-series), daari v1.2.x, Ollama `llama3.2:3b` as L3.
 > Reproduce: `./scripts/bench.sh` against a running daemon (median of 3 runs shown).
 
@@ -13,9 +16,8 @@
 | Lt tool | CLI execution (`git status`) without a model | **~80 ms** | 10× faster |
 | L3 local model | `llama3.2:3b` full generation | **~790 ms** | baseline |
 
-Every row above **costs $0** — no tokens leave the machine. A frontier round-trip for the same
-prompts is typically 1–4 s network-included, so even the local-model *floor* is competitive,
-and cache/rule/tool hits are one to two orders of magnitude faster.
+These local rows incurred no frontier token charge. They do consume device
+resources. The run did not time a matched frontier baseline or grade task outcomes.
 
 ## What that means in money
 
@@ -29,15 +31,15 @@ prices (~$2.50/M input, ~$10/M output):
 | 10k requests | 35% cache/rules/tools, 55% local, 10% frontier | ~$95 | ~$10 | **~90%** |
 | 100k requests | same mix | ~$950 | ~$95 | **~90%** |
 
-*Mix observed on this repo's own development traffic; your `daari report` shows your real
-numbers — including the estimated-savings line computed from your actual token counts.
+*Illustrative workload mix. `daari report` estimates avoided spend from usage;
+it does not measure what a different model would have generated or billed.
 
-## Cache trust (why the cache rate is believable)
+## Cache trust
 
 Semantic-cache hits are only savings if they're *correct*. daari shadow-samples a fraction
-of L1 hits, re-runs them against the model, and reports a measured **false-hit rate** per
-category (`daari report`, `/v1/daari/cache/diversity`). Tune `cache.l1.similarity_threshold`
-until the false-hit rate for your workload is acceptable — measured, not vibes.
+of L1 hits and compares them with fresh answers. Its **false-hit rate** is a
+disagreement signal, not independently graded correctness. Check labeled
+examples before tuning `cache.l1.similarity_threshold`.
 
 ## Decisions and System One
 

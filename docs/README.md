@@ -1,5 +1,10 @@
 # daari documentation
 
+daari routes developer requests to caches, tools, local models and permitted
+frontier services. **[When is another model call worth it?](research/paper.md)**
+is our working technical report. [Reproduce the findings](research/evidence.md)
+or explore the [study design and proposed features](research/index.md).
+
 ## Public developer docs
 
 Start at **[developer/index.md](developer/index.md)** (also published at [naveenreddyalka.github.io/daari](https://naveenreddyalka.github.io/daari/)).

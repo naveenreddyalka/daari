@@ -8,7 +8,7 @@
 |-----------------------------|-------|
 | Fan-out to many cloud providers | Prefer **on-device** tiers first |
 | Keys and rate limits for cloud | Cache + tools + local models cut spend |
-| Observability of provider calls | **Measured cache trust** + savings ledger |
+| Observability of provider calls | Cache disagreement samples + estimated savings ledger |
 
 daari is for developers and product teams who want **local execution** with a controlled escalation path—not a marketplace of 100+ remote models.
 
@@ -28,4 +28,4 @@ daari is for developers and product teams who want **local execution** with a co
 
 ## Next
 
-→ [Routing tiers](routing-tiers.md) · [Quickstart](../get-started/quickstart.md)
+→ [Routing tiers](routing-tiers.md) · [Quickstart](../get-started/quickstart.md) · [Research and evidence](../../research/index.md)

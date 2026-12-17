@@ -2,6 +2,10 @@
 
 Minimal static dashboard for local daari runtime metrics.
 
+For the difference between a routing metric and a verified task outcome,
+see the [technical report](../../docs/research/paper.md) and
+[reproduction notes](../../docs/research/evidence.md).
+
 ## Start
 
 ```bash

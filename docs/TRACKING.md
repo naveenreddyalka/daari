@@ -10781,6 +10781,14 @@ is noted for the same pre-auth / zero-cost spend-row silence. **1.112** /
 for pre-authentication refusals (`tests/unit/test_preauth_spend_skip.py`).
 Covered by `tests/unit/test_compare_litellm_10821.py`.
 
+### Execution routing research ([#2650](https://github.com/naveenreddyalka/daari/issues/2650))
+
+<!-- tracking:#2650 -->
+**Status:** Documentation drafted (2026-12-16). [Working paper](research/paper.md),
+[baseline evidence](research/evidence.md), [study protocol](research/protocol.md)
+and [R0–R5 requirements](prd/research/index.md). The proposed routing
+features and controlled task comparisons have not shipped.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

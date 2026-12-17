@@ -4,6 +4,11 @@
 > **Last updated:** 2026-06-17  
 > **Owner:** Naveen Reddy Alka
 
+**Proposed research extension (December 2026):** [R0–R5](research/index.md)
+define how to test whether the cheapest path actually completes the task.
+The [technical report](../research/paper.md) distinguishes current behavior
+from the proposal. This extension does not change the approved v0.4 scope.
+
 ---
 
 ## Problem Statement

@@ -122,6 +122,19 @@ nav:
       - Request lifecycle: developer/internals/request-lifecycle.md
       - Extension points: developer/internals/extension-points.md
       - Testing: developer/internals/testing.md
+  - Research:
+      - Overview: research/index.md
+      - Technical report (draft): research/paper.md
+      - Evidence and reproduction: research/evidence.md
+      - Evaluation protocol: research/protocol.md
+      - Prior work: research/literature.md
+      - Proposed requirements:
+          - R0 — Evidence and rollout: prd/research/index.md
+          - R1 — Answer scoring: prd/research/scoring.md
+          - R2 — First model: prd/research/selection.md
+          - R3 — Bounded cascade: prd/research/cascade.md
+          - R4 — Code checks: prd/research/code.md
+          - R5 — Plan reuse: prd/research/plans.md
   - Resources:
       - Architecture: developer/resources/architecture.md
       - Benchmarks: developer/resources/benchmarks.md

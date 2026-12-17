@@ -2,6 +2,9 @@
 
 Ollama **runs a model**. daari **chooses a path**. daari uses Ollama as the L3–L5 backend; it does not replace it.
 
+The [working paper](../../research/paper.md) explains when choosing a
+cheaper path can help and what it would take to verify the result.
+
 | | Ollama | daari |
 |--|--------|-------|
 | Job | Serve local GGUF/MLX-class models | Route each request to cache, tools, local, or frontier |

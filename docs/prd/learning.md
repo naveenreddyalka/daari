@@ -5,7 +5,12 @@
 > **Companion to:** [PRD v0.4](PRD.md), [ROADMAP Phase D](ROADMAP.md#phase-d--local-learning--collective-improvement-future), [intelligence PRD](intelligence.md)
 > **Tracking:** GitHub issues labeled `auto-dev`; progress in [TRACKING.md](../TRACKING.md)
 
-## Problem
+**Follow-on proposal:** [R0–R5](research/index.md) distinguish learning a
+category, predicting a model win, and verifying a task. A logged escalation
+is not a correctness label. The [working paper](../research/paper.md)
+explains why tuning a binary answer gate cannot separate borderline cases.
+
+## Original problem
 
 daari now profiles prompts, traces decisions, and reports savings — but it never
 learns from outcomes:
