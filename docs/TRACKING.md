@@ -10822,6 +10822,14 @@ Docker evaluator. The 24 task-seed cases do not qualify for learned
 routing. No gateway change. Coverage: `tests/unit/test_local_pilot.py`,
 `test_research_decision.py` and `test_isolated_eval.py`.
 
+### Read-only plan simulation ([#2661](https://github.com/naveenreddyalka/daari/issues/2661))
+
+<!-- tracking:#2661 -->
+**Status:** [R5 offline experiment](research/evidence.md#read-only-plan-experiment)
+implemented and run (2026-12-16). Typed reuse passed the selected
+changed-state examples but missed the simulated cost gate. Tests:
+`tests/unit/test_plan_pilot.py`. No live cache behavior changed.
+
 ### Deflake speech url delivery expires_at bound ([#2639](https://github.com/naveenreddyalka/daari/issues/2639))
 
 <!-- tracking:#2639 -->

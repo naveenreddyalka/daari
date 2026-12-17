@@ -1,6 +1,6 @@
 # Evidence and reproduction record
 
-**Scope:** a local development pilot, regression diagnostics and historical
+**Scope:** a local development pilot, a read-only simulation, regression diagnostics and historical
 benchmarks. No paid comparison or confirmatory [study](protocol.md).
 
 ## Paired local pilot
@@ -80,6 +80,42 @@ All choices freeze before the three independent cases are used, even for
 discarded candidates. The export contains no raw expressions or prompts.
 Replay can verify assignments and recompute decisions, **not regenerate
 grades from redacted source**. Fresh generation need not be bit identical.
+
+## Read-only plan experiment
+
+Run `python -m daari.eval.plan_pilot` and
+`python -m pytest -q tests/unit/test_plan_pilot.py`. This independent
+[simulation](https://github.com/naveenreddyalka/daari/blob/main/daari/eval/plan_pilot.py)
+has no network, live tools, model inference or production cache access.
+Each arm starts with one independently graded cold request per scenario
+and gets one follow-up. Changed facts may or may not be reflected in a
+previously observed report revision. Typed reuse checks scope, schema,
+policy, expiry and the requested status. It reads the current names and
+outcomes. No prior answer is stored in that arm.
+
+Of 15 follow-ups, 11 are answerable. Every policy returned no answer for
+the other four. The six results below give verified answers, **wrong
+answers among accepted reuses**, and total simulated cost including cold
+starts. They are deliberately simple controls, not measurements of actual
+daari L0/L1 or an embedding model.
+
+- Fresh planning: 11 verified, no reuse (error rate undefined), 161 units.
+- Exact wording: 8 verified, 3 wrong out of 4 hits, 181 units.
+- Prefix proxy (intent and observed revision): 8 verified, 3/5 wrong, 174 units.
+- Broad semantic proxy (all test-list questions): 6 verified, 5/7 wrong, 160 units.
+- Keyword template: 11 verified, 0/4 wrong, 190 units.
+- Typed template: 11 verified, 0/6 wrong, 180 units.
+
+Planning costs four units, each column read one, and lookup/validation
+and insertion one each. All are assumptions, not dollars or measured
+compute time. A cold typed plan costs eight versus six for fresh planning.
+A successful repeat costs three versus six, so one hit pays back the
+two-unit initial premium **if there are no misses**. In the tested mix,
+15 cold starts cost 120 versus 90; follow-ups cost 60 versus 71. That
+leaves the typed plan 19 units behind. No prohibited effects were observed.
+`p95_ns` measures local simulator work on the follow-up only. With 15
+observations it is the maximum and varies across runs. It is not service
+latency. The fixtures are correlated; do not apply a binomial bound.
 
 ## Reproduce the local checks
 

@@ -1,6 +1,11 @@
 # R5 — Reuse a procedure, not a stale answer
 
-**Proposed · depends on [R0](index.md) · informed by [Agentic Plan Caching](../../research/literature.md).**
+**Offline pilot only · depends on [R0](index.md) · informed by [Agentic Plan Caching](../../research/literature.md).**
+
+The [six-arm simulation](../../research/evidence.md#read-only-plan-experiment)
+found no stale answers in six typed reuses, but the cost including cold
+starts exceeded fresh planning. The pilot did not pass the cost gate.
+Do not enable live reuse on the strength of these fixtures.
 
 ## Problem and scope
 
