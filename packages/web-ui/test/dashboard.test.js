@@ -145,6 +145,7 @@ function routes(overrides = {}) {
     "/v1/daari/anthropic/enforcement": { profiles: [], enforced_count: 0 },
     "/v1/org-learning/profile": { status: 404 },
     "/ready": { status: "ready", schema_ok: true },
+    "/v1/audio/voices": { object: "list", data: [] },
     ...overrides,
   };
 }
@@ -1649,6 +1650,65 @@ test("cache invalidate form posts scope and shows removed counts", async (t) => 
   assert.equal(body.key_id, "k1");
   assert.match(doc.getElementById("cache-invalidate-status").textContent, /Removed 3/);
   assert.match(doc.getElementById("cache-invalidate-status").textContent, /L0 2/);
+});
+
+const VOICES = {
+  object: "list",
+  data: [
+    { id: "alloy", object: "voice", owned_by: "daari" },
+    { id: "Zoey", object: "voice", owned_by: "daari" },
+  ],
+};
+
+test("TTS voices table renders data[].id from GET /v1/audio/voices", async (t) => {
+  const fetch = fakeFetch(routes({ "/v1/audio/voices": VOICES }));
+  const dom = loadDashboard({ fetch });
+  t.after(() => dom.window.close());
+  await settle();
+
+  const doc = dom.window.document;
+  const rows = [...doc.querySelectorAll("#audio-voices-table tr")];
+  assert.equal(rows.length, 2);
+  const text = rows.map((r) => r.textContent).join("|");
+  assert.match(text, /alloy/);
+  assert.match(text, /Zoey/);
+  assert.ok(
+    fetch.calls.some((c) => String(c.url).includes("/v1/audio/voices")),
+    "expected GET /v1/audio/voices"
+  );
+});
+
+test("TTS voices 501 shows a quiet empty state, not a hard error", async (t) => {
+  const fetch = fakeFetch(
+    routes({
+      "/v1/audio/voices": { __http: 501, error: { type: "tts_unavailable" } },
+    })
+  );
+  const dom = loadDashboard({ fetch });
+  t.after(() => dom.window.close());
+  await settle();
+
+  const doc = dom.window.document;
+  const table = doc.getElementById("audio-voices-table");
+  assert.ok(table);
+  const status = doc.getElementById("audio-voices-status");
+  const combined = `${table.textContent} ${status ? status.textContent : ""}`;
+  assert.match(combined, /no .*voice|tts|empty|not configured|unavailable/i);
+  assert.doesNotMatch(combined, /401|403|toast|hard error/i);
+  const pageStatus = doc.getElementById("status").textContent;
+  assert.doesNotMatch(pageStatus, /501/);
+});
+
+test("TTS voices empty data list shows a quiet empty state", async (t) => {
+  const fetch = fakeFetch(routes({ "/v1/audio/voices": { object: "list", data: [] } }));
+  const dom = loadDashboard({ fetch });
+  t.after(() => dom.window.close());
+  await settle();
+
+  const doc = dom.window.document;
+  const table = doc.getElementById("audio-voices-table");
+  assert.ok(table);
+  assert.match(table.textContent, /no .*voice|empty|none/i);
 });
 
 test("cache invalidate form shows error text on failure", async (t) => {

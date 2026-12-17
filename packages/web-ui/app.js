@@ -16,6 +16,8 @@ const mcpTasksSummaryNode = document.getElementById("mcp-tasks-summary");
 const teamRateLimitsNode = document.getElementById("team-rate-limits-table");
 const keyRateLimitsNode = document.getElementById("key-rate-limits-table");
 const backendsNode = document.getElementById("backends-table");
+const audioVoicesTableNode = document.getElementById("audio-voices-table");
+const audioVoicesStatusNode = document.getElementById("audio-voices-status");
 const backendSummaryTotalNode = document.getElementById("backend-summary-total");
 const backendSummaryHealthyNode = document.getElementById("backend-summary-healthy");
 const backendSummaryUnhealthyNode = document.getElementById("backend-summary-unhealthy");
@@ -414,6 +416,62 @@ function renderTeamRateLimits(rows) {
     const remaining = item?.remaining != null ? String(item.remaining) : "-";
     appendTextCells(tr, [team, kind, limit, remaining]);
     teamRateLimitsNode.appendChild(tr);
+  }
+}
+
+function renderAudioVoices(voices) {
+  if (!audioVoicesTableNode) {
+    return;
+  }
+  const rows = Array.isArray(voices) ? voices : [];
+  if (rows.length === 0) {
+    setEmptyRow(audioVoicesTableNode, 2, "No TTS voices configured.");
+    if (audioVoicesStatusNode) {
+      audioVoicesStatusNode.textContent = "No TTS voices. Configure tts.base_url or leave TTS empty.";
+    }
+    return;
+  }
+  clearNode(audioVoicesTableNode);
+  for (const voice of rows) {
+    const row = document.createElement("tr");
+    const id = voice && voice.id != null ? String(voice.id) : "";
+    const ownedBy = voice && voice.owned_by != null ? String(voice.owned_by) : "-";
+    appendTextCells(row, [id, ownedBy]);
+    audioVoicesTableNode.appendChild(row);
+  }
+  if (audioVoicesStatusNode) {
+    audioVoicesStatusNode.textContent = `${rows.length} voice(s).`;
+  }
+}
+
+async function loadAudioVoices() {
+  if (!audioVoicesTableNode) {
+    return;
+  }
+  try {
+    const response = await fetch(`${apiBaseUrl}/v1/audio/voices`, { headers: authHeaders() });
+    if (response.status === 501) {
+      renderAudioVoices([]);
+      if (audioVoicesStatusNode) {
+        audioVoicesStatusNode.textContent = "TTS is not configured (HTTP 501).";
+      }
+      return;
+    }
+    if (!response.ok) {
+      renderAudioVoices([]);
+      if (audioVoicesStatusNode) {
+        audioVoicesStatusNode.textContent = `Voices unavailable (${response.status}).`;
+      }
+      return;
+    }
+    const payload = await response.json();
+    const data = Array.isArray(payload?.data) ? payload.data : [];
+    renderAudioVoices(data);
+  } catch {
+    renderAudioVoices([]);
+    if (audioVoicesStatusNode) {
+      audioVoicesStatusNode.textContent = "Voices unavailable.";
+    }
   }
 }
 
@@ -1249,6 +1307,7 @@ async function loadStats() {
 
     statusNode.textContent = `Last refreshed: ${new Date().toLocaleTimeString()}`;
     void loadReport();
+    void loadAudioVoices();
     void loadAdminKeys();
     void loadAdminTeams();
     void loadLockouts();
@@ -1274,6 +1333,10 @@ async function loadStats() {
     renderTeamRateLimits([]);
     renderKeyRateLimits([]);
     renderBackends([]);
+    renderAudioVoices([]);
+    if (audioVoicesStatusNode) {
+      audioVoicesStatusNode.textContent = "";
+    }
     renderVirtualModelLatencySlos(undefined);
     renderLockouts([]);
     if (lockoutsStatusNode) {

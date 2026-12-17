@@ -10830,6 +10830,14 @@ implemented and run (2026-12-16). Typed reuse passed the selected
 changed-state examples but missed the simulated cost gate. Tests:
 `tests/unit/test_plan_pilot.py`. No live cache behavior changed.
 
+### Web UI: TTS voices catalog ([#1953](https://github.com/naveenreddyalka/daari/issues/1953))
+
+<!-- tracking:#1953 -->
+**Status:** Done (2026-12-17). The stats dashboard fetches `GET /v1/audio/voices`
+and lists `data[].id` / `owned_by`. HTTP 501 or an empty catalog is a quiet
+empty state. Covered by `tests/unit/test_web_ui_audio_voices.py` and
+`packages/web-ui/test/dashboard.test.js`. Docs: TTS guide and web-ui README.
+
 ### Deflake speech url delivery expires_at bound ([#2639](https://github.com/naveenreddyalka/daari/issues/2639))
 
 <!-- tracking:#2639 -->
