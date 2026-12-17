@@ -8,7 +8,7 @@ Route Cursor, Claude Code, and OpenAI-compatible clients through a local daemon.
 
 **Research:** [When is another model call worth it?](https://naveenreddyalka.github.io/daari/research/paper/) · [Reproduce the observations](https://naveenreddyalka.github.io/daari/research/evidence/) · [Proposed experiments and PRDs](https://naveenreddyalka.github.io/daari/research/)
 
-The working paper examines a limitation of the current router: changing its threshold within the tuning range cannot change a binary confidence decision. It proposes measuring cost per verified task. Existing [benchmarks](https://naveenreddyalka.github.io/daari/developer/resources/benchmarks/) measure routing and latency, not a win on task quality.
+In our [local development pilot](https://naveenreddyalka.github.io/daari/research/evidence/#paired-local-pilot), trying a smaller model first with executable checks matched the larger model alone on 11 of 24 verified task-seed cases, but used 41 model calls instead of 24. The eight tasks are too few to claim a cost advantage. The separate [gateway benchmarks](https://naveenreddyalka.github.io/daari/developer/resources/benchmarks/) measure routing and latency.
 
 ## Quick start
 

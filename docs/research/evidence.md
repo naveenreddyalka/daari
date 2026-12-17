@@ -1,9 +1,85 @@
 # Evidence and reproduction record
 
-**Scope:** static analysis, a constructed counterexample, regression tests
-and a re-reading of archived product benchmarks. No new live inference or
-paid comparison. The commands below reproduce diagnostics, not the proposed
-[study](protocol.md).
+**Scope:** a local development pilot, regression diagnostics and historical
+benchmarks. No paid comparison or confirmatory [study](protocol.md).
+
+## Paired local pilot
+
+From the repository root with Python 3.12 and `pip install -e '.[dev]'`,
+recompute the [paper's pilot](paper.md#51-local-development-pilot-was-the-second-call-worth-it)
+without Docker, inference or network access:
+
+```bash
+python -m daari.eval.local_pilot --replay evals/routing/paired-lists-v1.json
+python -m daari.eval.local_pilot --replay evals/routing/paired-lists-v2.json
+python -m pytest -q tests/unit/test_local_pilot.py
+```
+
+The [first run](https://github.com/naveenreddyalka/daari/blob/main/evals/routing/paired-lists-v1.json)
+is accepted only with its original canonical digest. The
+[repeat](https://github.com/naveenreddyalka/daari/blob/main/evals/routing/paired-lists-v2.json)
+also binds each grade to the task, seed, model revision, candidate, audit
+cases and environment. File SHA-256 values, respectively:
+
+- `34cf2470d6db91c7ed05425f369ed84bcca681aede6b19e89fb625ef0f41e501`
+- `3f5467dfb5d9c4318c8aecc58e25e701fe609661eb117c11b8f5c7453dc65270`
+
+**What the rows mean.** Each run contains eight hand-authored list
+transformations × three seeds × two local model revisions. `order` records
+the seeded generation order. Observations and grades are indexed by
+model (0 = 3B, 1 = 8B), not execution order. A `null` choice is an
+abstention. All 48 calls per run produced a response. Of the 48 candidates,
+14 were invalid for the restricted evaluator, nine left the target unfixed,
+seven broke a preservation case and 18 passed the public checks. The 18
+also passed the independent cases here. The tiny fixture set cannot
+establish a reliable false-pass rate.
+
+`small` and `large` always submit that model's output. `binary` tries
+3B then 8B and stops at the first extracted expression meeting the
+existing 0.7 threshold. `checks_only` instead requires the public target
+and preservation cases to pass. `checked` requires both conditions.
+`adaptive` is a **fallback control**: no development pairs or calibrated
+scores are supplied. `posthoc_large_with_checks` was computed after the
+two runs and is not a preregistered policy. These are selectors over the
+same frozen outputs. They do not call the production gateway.
+
+`checks` counts logical acceptance checks, including the binary gate;
+`public_checks` counts public validations, each with two executions for
+well-formed candidates. `check_us` includes validation, startup and
+execution, not just computation. `replayed_us` sums observed wall times
+for the selected path. `p95_us` uses the 23rd ordered duration out of 24.
+These are replay estimates, not measured deployment latency. Model
+residency, generation order and startup time can change them. For example,
+the checks-only ladder took an estimated 38.83 s in aggregate in run one
+and 29.52 s in run two. Baseline setup (3.75 s and 3.61 s) and independent
+grading (8.33 s and 8.41 s) are reported separately. Local cost is unknown;
+neither token counts nor these timings are dollar savings.
+
+### Collect another development run
+
+This is opt-in. The original environment was an Apple M4 Pro with 48 GiB,
+macOS 26.6.2, Ollama 0.34.4, `llama3.2:3b` and `llama3.1:8b` (both Q4_K_M),
+Docker 29.9.2, Linux arm64 with cgroup v2. The manifest pins both local
+model digests, task and prompt digests, decoding settings and the Python
+image. Preinstall these versions; the runner does not pull them.
+
+```bash
+python -m daari.eval.local_pilot --run-local new-run.json
+python -m daari.eval.local_pilot --replay new-run.json
+```
+
+The [collector](https://github.com/naveenreddyalka/daari/blob/main/daari/eval/local_pilot.py)
+calls only loopback Ollama with fixed [development tasks](https://github.com/naveenreddyalka/daari/blob/main/daari/eval/pilot_tasks.py).
+Target and preservation cases are checked twice against the unchanged
+identity function first. The candidate must be a constrained integer-list
+expression. A fresh, non-root Docker container runs each allowed check
+with no network or host mounts, a read-only root, 64 MiB memory, half
+a CPU, 16 processes and a six-second Docker run timeout. The expression
+is never evaluated by host Python. This is not a general-purpose code runner.
+All choices freeze before the three independent cases are used, even for
+discarded candidates. The export contains no raw expressions or prompts.
+Replay can verify assignments and recompute decisions, **not regenerate
+grades from redacted source**. Fresh generation need not be bit identical.
 
 ## Reproduce the local checks
 

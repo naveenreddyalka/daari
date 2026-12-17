@@ -10813,6 +10813,15 @@ implemented (2026-12-16). `tests/unit/test_code_checks.py` covers stale
 records, failure attribution and the separation of public checks from
 final grades. No isolated runner or real candidate execution is included.
 
+### Paired local development pilot ([#2660](https://github.com/naveenreddyalka/daari/issues/2660))
+
+<!-- tracking:#2660 -->
+**Status:** Implemented and run (2026-12-16). [Reproduce two paired runs](research/evidence.md#paired-local-pilot)
+with R0 reconciliation, R1–R3 offline decisions and the R4 constrained
+Docker evaluator. The 24 task-seed cases do not qualify for learned
+routing. No gateway change. Coverage: `tests/unit/test_local_pilot.py`,
+`test_research_decision.py` and `test_isolated_eval.py`.
+
 ### Deflake speech url delivery expires_at bound ([#2639](https://github.com/naveenreddyalka/daari/issues/2639))
 
 <!-- tracking:#2639 -->

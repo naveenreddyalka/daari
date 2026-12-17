@@ -32,9 +32,14 @@ a trustworthy measurement path, not a new model.
    R0. It does not block the primary paper or share a cache with R1–R4.
 
 The [first offline fixture](../../research/index.md#try-the-accounting-example)
-implements the worked example below, including the grader, serial ledger
-and reconciliation tests. The full experiment contract below remains proposed.
-Do not start with live user traffic or automatic promotion.
+implements the worked example below. The [paired pilot](../../research/evidence.md#paired-local-pilot)
+now uses that ledger for model-generated candidates. The
+[decision helpers](https://github.com/naveenreddyalka/daari/blob/main/daari/eval/decision.py)
+implement a frequency classifier with disjoint calibration, pairwise
+outcome counts, legal-action filtering and bounded gain ranking. They
+require independent development support; the pilot tests fallback only.
+No production dispatch, paid reservation, live learning or deployment
+is enabled. The full experiment contract below remains proposed.
 
 ## Shared contract
 
