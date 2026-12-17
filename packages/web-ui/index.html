@@ -235,6 +235,21 @@
       </section>
 
       <section class="card">
+        <h2>TTS voices</h2>
+        <p class="subtle">Catalog from <code>GET /v1/audio/voices</code> when local TTS is configured. Empty TTS or HTTP 501 is a quiet empty state.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Owned by</th>
+            </tr>
+          </thead>
+          <tbody id="audio-voices-table"></tbody>
+        </table>
+        <p id="audio-voices-status" class="subtle"></p>
+      </section>
+
+      <section class="card">
         <div class="card-heading">
           <h2>Usage &amp; savings</h2>
           <div class="controls">
