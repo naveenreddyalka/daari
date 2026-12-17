@@ -736,8 +736,10 @@ def render_prometheus(
 
     if schema_ok is not None:
         lines.append(
-            "# HELP daari_schema_ok 1 when local SQLite store schemas match"
-            " STORE_SCHEMA_VERSIONS; 0 when any file lags or errors."
+            "# HELP daari_schema_ok 1 when configured store backends (SQLite and"
+            " Postgres) match the running build; 0 when any SQLite file lags"
+            " STORE_SCHEMA_VERSIONS or a Postgres store is missing required"
+            " tables/columns."
         )
         lines.append("# TYPE daari_schema_ok gauge")
         lines.append(f"daari_schema_ok {1 if schema_ok else 0}")
