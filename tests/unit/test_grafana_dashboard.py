@@ -187,16 +187,10 @@ def test_grafana_dashboard_includes_team_rate_limit_remaining_panel():
     """Team RPM/TPM remaining gauges from #617 should be visible (#627)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     panel = next(
-        (
-            p
-            for p in payload["panels"]
-            if "Team rate-limit remaining" in p.get("title", "")
-        ),
+        (p for p in payload["panels"] if "Team rate-limit remaining" in p.get("title", "")),
         None,
     )
-    assert panel is not None, (
-        "expected a team rate-limit remaining panel in daari-dashboard.json"
-    )
+    assert panel is not None, "expected a team rate-limit remaining panel in daari-dashboard.json"
     exprs = [t.get("expr", "") for t in panel.get("targets", [])]
     assert any("daari_team_rate_limit_remaining" in expr for expr in exprs)
     assert any("daari_team_rate_limit_limit" in expr for expr in exprs)
@@ -206,16 +200,10 @@ def test_grafana_dashboard_includes_key_rate_limit_remaining_panel():
     """Per-key RPD remaining gauges should be visible on the overview (#750)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     panel = next(
-        (
-            p
-            for p in payload["panels"]
-            if "Key rate-limit remaining" in p.get("title", "")
-        ),
+        (p for p in payload["panels"] if "Key rate-limit remaining" in p.get("title", "")),
         None,
     )
-    assert panel is not None, (
-        "expected a key rate-limit remaining panel in daari-dashboard.json"
-    )
+    assert panel is not None, "expected a key rate-limit remaining panel in daari-dashboard.json"
     targets = panel.get("targets", [])
     exprs = [t.get("expr", "") for t in targets]
     legends = [t.get("legendFormat", "") for t in targets]
@@ -231,13 +219,12 @@ def test_grafana_dashboard_includes_soft_usd_budget_warnings_panel():
         (p for p in payload["panels"] if "Soft USD budget" in p.get("title", "")),
         None,
     )
-    assert panel is not None, (
-        "expected a Soft USD budget warnings panel in daari-dashboard.json"
-    )
+    assert panel is not None, "expected a Soft USD budget warnings panel in daari-dashboard.json"
     exprs = [t.get("expr", "") for t in panel.get("targets", [])]
     assert any("daari_soft_warnings_total" in expr for expr in exprs)
     assert any('kind="budget"' in expr for expr in exprs)
     assert any("rate(" in expr for expr in exprs)
+
 
 def test_grafana_dashboard_includes_tier_shadow_panel():
     """Tier shadow agree/disagree counter should be visible on the overview (#689)."""
@@ -250,6 +237,7 @@ def test_grafana_dashboard_includes_tier_shadow_panel():
     exprs = [t.get("expr", "") for t in panel.get("targets", [])]
     assert any("daari_tier_shadow_samples_total" in expr for expr in exprs)
     assert any("rate(" in expr for expr in exprs)
+
 
 def test_grafana_dashboard_includes_boundary_decisions_panel():
     """Product-boundary decision counter should be visible on the overview (#690)."""
@@ -299,11 +287,7 @@ def test_grafana_dashboard_includes_compact_to_fit_applied_panel():
     """Compact-to-fit trim counter should be visible on the overview (#1391)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     panel = next(
-        (
-            p
-            for p in payload["panels"]
-            if p.get("title") == "Compact-to-fit applied"
-        ),
+        (p for p in payload["panels"] if p.get("title") == "Compact-to-fit applied"),
         None,
     )
     assert panel is not None, "expected a compact-to-fit panel in daari-dashboard.json"
@@ -316,11 +300,7 @@ def test_grafana_dashboard_includes_compact_to_fit_tokens_dropped_panel():
     """Estimated tokens dropped by compact-to-fit should chart on overview (#1400)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     panel = next(
-        (
-            p
-            for p in payload["panels"]
-            if "tokens dropped" in p.get("title", "").lower()
-        ),
+        (p for p in payload["panels"] if "tokens dropped" in p.get("title", "").lower()),
         None,
     )
     assert panel is not None, "expected a tokens-dropped panel in daari-dashboard.json"
@@ -370,8 +350,7 @@ def test_grafana_dashboard_includes_mcp_grant_denied_panel():
         (
             p
             for p in payload["panels"]
-            if "grant denied" in p.get("title", "").lower()
-            or p.get("title") == "MCP grant denied"
+            if "grant denied" in p.get("title", "").lower() or p.get("title") == "MCP grant denied"
         ),
         None,
     )
@@ -405,11 +384,7 @@ def test_grafana_dashboard_includes_retired_rejects_series():
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     panels = payload["panels"]
     dedicated = next(
-        (
-            p
-            for p in panels
-            if "retired" in p.get("title", "").lower()
-        ),
+        (p for p in panels if "retired" in p.get("title", "").lower()),
         None,
     )
     exprs: list[str] = []
@@ -440,11 +415,7 @@ def test_grafana_dashboard_includes_cache_invalidate_panels():
     assert any("rate(" in expr for expr in exprs)
 
     removed = next(
-        (
-            p
-            for p in payload["panels"]
-            if "Cache invalidate entries removed" in p.get("title", "")
-        ),
+        (p for p in payload["panels"] if "Cache invalidate entries removed" in p.get("title", "")),
         None,
     )
     assert removed is not None, "expected a cache-invalidate entries-removed panel"
@@ -482,8 +453,7 @@ def test_grafana_dashboard_includes_cloud_vs_local_spend_share_panel():
         (
             p
             for p in payload["panels"]
-            if "cloud" in p.get("title", "").lower()
-            and "local" in p.get("title", "").lower()
+            if "cloud" in p.get("title", "").lower() and "local" in p.get("title", "").lower()
         ),
         None,
     )
@@ -500,8 +470,7 @@ def test_grafana_dashboard_includes_fast_mode_request_rate_panel():
         (
             p
             for p in payload["panels"]
-            if "fast" in p.get("title", "").lower()
-            and "mode" in p.get("title", "").lower()
+            if "fast" in p.get("title", "").lower() and "mode" in p.get("title", "").lower()
         ),
         None,
     )
@@ -519,8 +488,7 @@ def test_grafana_dashboard_includes_schema_ok_panel():
         (
             p
             for p in payload["panels"]
-            if "schema" in p.get("title", "").lower()
-            and "ok" in p.get("title", "").lower()
+            if "schema" in p.get("title", "").lower() and "ok" in p.get("title", "").lower()
         ),
         None,
     )
@@ -537,8 +505,7 @@ def test_grafana_dashboard_includes_systemone_breaker_panel():
         (
             p
             for p in payload["panels"]
-            if "systemone" in p.get("title", "").lower()
-            and "breaker" in p.get("title", "").lower()
+            if "systemone" in p.get("title", "").lower() and "breaker" in p.get("title", "").lower()
         ),
         None,
     )
@@ -553,17 +520,12 @@ def test_grafana_dashboard_includes_fleet_breaker_state_panel():
     """Fleet breaker state gauge should chart all families (#1932)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     panel = next(
-        (
-            p
-            for p in payload["panels"]
-            if "breaker state" in p.get("title", "").lower()
-        ),
+        (p for p in payload["panels"] if "breaker state" in p.get("title", "").lower()),
         None,
     )
     assert panel is not None, "expected a breaker-state panel in daari-dashboard.json"
     exprs = [t.get("expr", "") for t in panel.get("targets", [])]
     assert any("daari_breaker_state" in expr for expr in exprs)
-
 
 
 def test_grafana_dashboard_includes_gzip_panels():
@@ -573,8 +535,7 @@ def test_grafana_dashboard_includes_gzip_panels():
         (
             p
             for p in payload["panels"]
-            if "gzip" in p.get("title", "").lower()
-            and "byte" not in p.get("title", "").lower()
+            if "gzip" in p.get("title", "").lower() and "byte" not in p.get("title", "").lower()
         ),
         None,
     )
@@ -588,8 +549,7 @@ def test_grafana_dashboard_includes_gzip_panels():
         (
             p
             for p in payload["panels"]
-            if "gzip" in p.get("title", "").lower()
-            and "byte" in p.get("title", "").lower()
+            if "gzip" in p.get("title", "").lower() and "byte" in p.get("title", "").lower()
         ),
         None,
     )
@@ -625,8 +585,7 @@ def test_grafana_dashboard_includes_anthropic_sampling_stripped_panel():
         (
             p
             for p in payload["panels"]
-            if "sampling" in p.get("title", "").lower()
-            and "stripped" in p.get("title", "").lower()
+            if "sampling" in p.get("title", "").lower() and "stripped" in p.get("title", "").lower()
         ),
         None,
     )
@@ -644,8 +603,7 @@ def test_grafana_dashboard_includes_anthropic_document_stripped_panel():
         (
             p
             for p in payload["panels"]
-            if "document" in p.get("title", "").lower()
-            and "stripped" in p.get("title", "").lower()
+            if "document" in p.get("title", "").lower() and "stripped" in p.get("title", "").lower()
         ),
         None,
     )
@@ -663,8 +621,7 @@ def test_grafana_dashboard_includes_anthropic_citations_stripped_panel():
         (
             p
             for p in payload["panels"]
-            if "citation" in p.get("title", "").lower()
-            and "stripped" in p.get("title", "").lower()
+            if "citation" in p.get("title", "").lower() and "stripped" in p.get("title", "").lower()
         ),
         None,
     )
@@ -682,8 +639,7 @@ def test_grafana_dashboard_includes_anthropic_enforced_profiles_panel():
         (
             p
             for p in payload["panels"]
-            if "enforced" in p.get("title", "").lower()
-            and "profile" in p.get("title", "").lower()
+            if "enforced" in p.get("title", "").lower() and "profile" in p.get("title", "").lower()
         ),
         None,
     )
@@ -719,8 +675,7 @@ def test_grafana_dashboard_includes_responses_webhooks_panel():
         (
             p
             for p in payload["panels"]
-            if "responses" in p.get("title", "").lower()
-            and "webhook" in p.get("title", "").lower()
+            if "responses" in p.get("title", "").lower() and "webhook" in p.get("title", "").lower()
         ),
         None,
     )
@@ -758,8 +713,7 @@ def test_grafana_dashboard_includes_virtual_model_selection_panel():
         (
             p
             for p in payload["panels"]
-            if "virtual" in p.get("title", "").lower()
-            and "selection" in p.get("title", "").lower()
+            if "virtual" in p.get("title", "").lower() and "selection" in p.get("title", "").lower()
         ),
         None,
     )
@@ -776,11 +730,7 @@ def test_grafana_dashboard_includes_admission_priority_panel():
     """X-Daari-Priority admission outcomes should chart on the overview (#2113)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     panel = next(
-        (
-            p
-            for p in payload["panels"]
-            if "admission priority" in p.get("title", "").lower()
-        ),
+        (p for p in payload["panels"] if "admission priority" in p.get("title", "").lower()),
         None,
     )
     assert panel is not None, "expected an admission priority panel"
@@ -851,9 +801,7 @@ def test_grafana_dashboard_includes_service_tier_not_allowed_panels():
     assert degraded is not None, "expected a service_tier_not_allowed_degraded panel"
     soft_exprs = [t.get("expr", "") for t in degraded.get("targets", [])]
     assert any("daari_soft_warnings_total" in expr for expr in soft_exprs)
-    assert any(
-        'kind="service_tier_not_allowed_degraded"' in expr for expr in soft_exprs
-    )
+    assert any('kind="service_tier_not_allowed_degraded"' in expr for expr in soft_exprs)
     assert any("rate(" in expr for expr in soft_exprs)
 
 
@@ -861,11 +809,7 @@ def test_grafana_dashboard_includes_budget_reservation_denied_panel():
     """In-flight budget reservation denials should chart on the overview (#2289)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     panel = next(
-        (
-            p
-            for p in payload["panels"]
-            if "budget reservation" in p.get("title", "").lower()
-        ),
+        (p for p in payload["panels"] if "budget reservation" in p.get("title", "").lower()),
         None,
     )
     assert panel is not None, "expected a budget-reservation-denials panel"

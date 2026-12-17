@@ -12,9 +12,7 @@ TTFT_BUCKETS_MS: tuple[float, ...] = LATENCY_BUCKETS_MS
 # Decision-classifier hop latency (#1452); same bounds as request latency.
 DECISION_CLASSIFIER_LATENCY_BUCKETS_MS: tuple[float, ...] = LATENCY_BUCKETS_MS
 
-DECISION_CLASSIFIER_OUTCOMES = frozenset(
-    {"success", "heuristic_fallback", "error", "skipped"}
-)
+DECISION_CLASSIFIER_OUTCOMES = frozenset({"success", "heuristic_fallback", "error", "skipped"})
 
 # Bounded TTL classes for cache-write token counters (#1872).
 CACHE_WRITE_TTL_LABELS = frozenset({"30m", "12h", "1h", "unset"})
@@ -50,6 +48,7 @@ def _finish_reason_label(reason: str | None) -> str:
     if token not in _FINISH_REASON_LABELS:
         return "other"
     return token
+
 
 # Prometheus modality label values (#1106).
 MODALITIES = frozenset(
@@ -486,9 +485,7 @@ class Metrics:
 
     def _bound_key(self, key: str | None) -> str:
         raw = key if key is not None else _key_from_spend_context()
-        return key_metric_label(
-            raw, max_keys=self.key_metrics_max_keys, seen=self.key_seen
-        )
+        return key_metric_label(raw, max_keys=self.key_metrics_max_keys, seen=self.key_seen)
 
     def record(
         self,
@@ -532,9 +529,7 @@ class Metrics:
                 self.key_requests[kreq] = self.key_requests.get(kreq, 0) + 1
                 if input_tokens:
                     ktok = (mod, tier, "input", key_label)
-                    self.key_tokens[ktok] = self.key_tokens.get(ktok, 0) + max(
-                        0, int(input_tokens)
-                    )
+                    self.key_tokens[ktok] = self.key_tokens.get(ktok, 0) + max(0, int(input_tokens))
                 if output_tokens:
                     ktok = (mod, tier, "output", key_label)
                     self.key_tokens[ktok] = self.key_tokens.get(ktok, 0) + max(
@@ -546,9 +541,7 @@ class Metrics:
         with self._lock:
             self.ttft.setdefault(tier, TtftStats()).observe(ttft_ms)
 
-    def record_error(
-        self, status: int | str | None = None, *, team: str | None = None
-    ) -> None:
+    def record_error(self, status: int | str | None = None, *, team: str | None = None) -> None:
         """Count a gateway/router error; optional HTTP status for Prom labels (#1661)."""
         label = error_status_label(status)
         with self._lock:
@@ -634,9 +627,7 @@ class Metrics:
         """Anthropic org enforcement webhook ingest outcome (#1914)."""
         label = (result or "").strip().lower() or "error"
         with self._lock:
-            self.org_enforcement_webhooks[label] = (
-                self.org_enforcement_webhooks.get(label, 0) + 1
-            )
+            self.org_enforcement_webhooks[label] = self.org_enforcement_webhooks.get(label, 0) + 1
 
     def record_soft_warning(self, kind: str) -> None:
         """Soft band before hard 402/429 (request_quota or rate_limit, #526)."""
@@ -658,9 +649,7 @@ class Metrics:
         """Phonon rewrote an unsupported OpenAI TTS response_format (#1961)."""
         key = f"{requested}:{served}"
         with self._lock:
-            self.tts_phonon_format_coerced[key] = (
-                self.tts_phonon_format_coerced.get(key, 0) + 1
-            )
+            self.tts_phonon_format_coerced[key] = self.tts_phonon_format_coerced.get(key, 0) + 1
 
     def record_tts_volume(self, *, voice: str, format: str, audio_bytes: int) -> None:
         """Successful speech finalize: request count + audio byte sum (#1955)."""
@@ -681,9 +670,7 @@ class Metrics:
         """Admission denied because settled + reserved would exceed a USD cap (#2198)."""
         with self._lock:
             self.budget_reservation_denied += 1
-            self.rejects["budget_reservation"] = (
-                self.rejects.get("budget_reservation", 0) + 1
-            )
+            self.rejects["budget_reservation"] = self.rejects.get("budget_reservation", 0) + 1
 
     def record_ttft_preference(self, *, from_tier: str, to_tier: str) -> None:
         """TTFT-aware routing rewrote the heuristic pick (#539)."""
@@ -779,6 +766,7 @@ class Metrics:
         """Responses input rejected with ``context_length_exceeded`` 400 (#2306)."""
         with self._lock:
             self.responses_truncation_rejected += 1
+
     def record_auto_caching_applied(self) -> None:
         """``frontier.auto_caching`` injected top-level ``cache_control`` on an Anthropic hop."""
         with self._lock:
@@ -841,9 +829,7 @@ class Metrics:
         if label not in allowed:
             label = "create"
         with self._lock:
-            self.anthropic_message_thread[label] = (
-                self.anthropic_message_thread.get(label, 0) + 1
-            )
+            self.anthropic_message_thread[label] = self.anthropic_message_thread.get(label, 0) + 1
 
     def record_signal_override(self, *, rule: str, scope: str = "global") -> None:
         """A signal_overrides rule matched and applied a lever (#1996/#2050)."""
@@ -976,9 +962,7 @@ class Metrics:
                 usd = max(0.0, float(amount or 0.0))
                 if not name or usd <= 0.0:
                     continue
-                self.server_tool_cost_usd[name] = (
-                    self.server_tool_cost_usd.get(name, 0.0) + usd
-                )
+                self.server_tool_cost_usd[name] = self.server_tool_cost_usd.get(name, 0.0) + usd
 
     def record_regional_processing(self, *, region: str | None, uplift_usd: float) -> None:
         """One request billed at the regional-processing 1.10× under ``region`` (#2323).
