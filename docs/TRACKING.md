@@ -10805,6 +10805,14 @@ example](research/index.md#try-the-accounting-example) to reconcile a
 discarded answer, check, retry and timeout. Covered by
 `tests/unit/test_research_ledger.py`. No live measurements or routing changes.
 
+### R4 recorded check evidence ([#2657](https://github.com/naveenreddyalka/daari/issues/2657))
+
+<!-- tracking:#2657 -->
+**Status:** [Offline replay](prd/research/code.md#replay-the-decision-rule)
+implemented (2026-12-16). `tests/unit/test_code_checks.py` covers stale
+records, failure attribution and the separation of public checks from
+final grades. No isolated runner or real candidate execution is included.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

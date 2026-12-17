@@ -40,6 +40,10 @@ It does not measure provider bills, run a router or implement the full
 study. To test reconciliation, including malformed and incomplete records,
 run `python -m pytest -q tests/unit/test_research_ledger.py` with dev dependencies.
 
+To see why a passing public check is not a final grade, run
+`python -m daari.eval.code_fixture`. The [R4 replay](../prd/research/code.md#replay-the-decision-rule)
+uses synthetic observations only and never executes candidate code.
+
 ## What we propose
 
 Measure the cost of **completed, independently checked tasks**, including
