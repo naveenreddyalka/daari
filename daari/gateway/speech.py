@@ -166,9 +166,7 @@ def is_frontier_tts_base(base_url: str) -> bool:
     return "api.openai.com" in blob
 
 
-def audio_output_tokens_from_duration(
-    seconds: float, *, speed: float = 1.0
-) -> int:
+def audio_output_tokens_from_duration(seconds: float, *, speed: float = 1.0) -> int:
     """OpenAI audio-output tokens: 20 per second of played audio (#2421)."""
     if seconds <= 0:
         return 0
@@ -218,9 +216,7 @@ def _bitrate_estimate_seconds(audio: bytes, fmt: str) -> float | None:
     return (len(audio) * 8) / float(bps)
 
 
-def estimate_audio_duration_seconds(
-    audio: bytes, response_format: str
-) -> tuple[float, bool]:
+def estimate_audio_duration_seconds(audio: bytes, response_format: str) -> tuple[float, bool]:
     """Return (seconds, estimated) from a returned speech payload (#2421).
 
     ``wav`` / ``pcm`` use header or fixed PCM rates (exact). ``mp3`` prefers a
@@ -260,9 +256,7 @@ def _tts_catalog_entry(model: str, pricing: Any) -> Any | None:
     while True:
         alias = None
         for name in ("alias_of", "pricing_provider"):
-            raw = (
-                entry.get(name) if isinstance(entry, dict) else getattr(entry, name, None)
-            )
+            raw = entry.get(name) if isinstance(entry, dict) else getattr(entry, name, None)
             text = str(raw or "").strip()
             if text:
                 alias = text
@@ -277,8 +271,10 @@ def _tts_catalog_entry(model: str, pricing: Any) -> Any | None:
 
 
 def _catalog_billing_unit(entry: Any) -> str | None:
-    raw = entry.get("billing_unit") if isinstance(entry, dict) else getattr(
-        entry, "billing_unit", None
+    raw = (
+        entry.get("billing_unit")
+        if isinstance(entry, dict)
+        else getattr(entry, "billing_unit", None)
     )
     text = str(raw or "").strip().lower()
     return text or None
@@ -688,7 +684,9 @@ async def _inline_reference_part(part: dict[str, Any], *, timeout: float) -> dic
         url = audio.get("url")
         if isinstance(url, str):
             audio.pop("url", None)
-            audio["data"] = await _download_reference_as_data_uri(url, kind="audio", timeout=timeout)
+            audio["data"] = await _download_reference_as_data_uri(
+                url, kind="audio", timeout=timeout
+            )
         return {"type": "input_audio", "input_audio": audio}
     image = dict(part["image_url"])
     url = str(image.get("url") or "")
@@ -954,9 +952,7 @@ async def post_speech(
     )
 
     async def attempt() -> httpx.Response:
-        response = await _shared_client().post(
-            url, headers=headers, json=payload, timeout=timeout
-        )
+        response = await _shared_client().post(url, headers=headers, json=payload, timeout=timeout)
         if is_retryable_status(
             response.status_code, failover_on_http_5xx=policy.failover_on_http_5xx
         ):
@@ -1093,9 +1089,7 @@ async def handle_list_voices(request: Request) -> JSONResponse:
     if is_phonon_tts(target, model_name):
         names = await fetch_phonon_voice_names(target, model_name=model_name)
         # Also advertise OpenAI aliases clients already send.
-        alias_targets = sorted(
-            {_OPENAI_TO_PHONON[k] for k in _OPENAI_TO_PHONON}, key=str.casefold
-        )
+        alias_targets = sorted({_OPENAI_TO_PHONON[k] for k in _OPENAI_TO_PHONON}, key=str.casefold)
         # Prefer catalog order; append OpenAI alias labels as separate ids so
         # clients can still send alloy/echo while discovering Phonon names.
         seen: set[str] = set()
@@ -1167,9 +1161,7 @@ def _store_speech_url_payload(
         return None
     claims = getattr(request.state, "auth_claims", None)
     owner_key_id = (
-        getattr(claims, "key_id", None)
-        if getattr(claims, "kind", None) == "virtual"
-        else None
+        getattr(claims, "key_id", None) if getattr(claims, "kind", None) == "virtual" else None
     )
     extension = (fmt or "mp3").strip().lower() or "mp3"
     try:
@@ -1319,8 +1311,7 @@ async def handle_speech(
         fmt = coerce_phonon_response_format(fmt)
         if fmt != requested_fmt:
             format_warning = (
-                f"response_format {requested_fmt} not supported by phonon; "
-                f"served {fmt}"
+                f"response_format {requested_fmt} not supported by phonon; served {fmt}"
             )
             log_gateway_event(
                 "tts_phonon_format_coerced",
@@ -1331,12 +1322,8 @@ async def handle_speech(
                 },
             )
             metrics = getattr(ctx, "metrics", None)
-            if metrics is not None and hasattr(
-                metrics, "record_tts_phonon_format_coerced"
-            ):
-                metrics.record_tts_phonon_format_coerced(
-                    requested=requested_fmt, served=fmt
-                )
+            if metrics is not None and hasattr(metrics, "record_tts_phonon_format_coerced"):
+                metrics.record_tts_phonon_format_coerced(requested=requested_fmt, served=fmt)
     forwarded_references: list[dict[str, Any]] | None = None
     if parsed_references is not None and clone_caps is not None:
         try:
@@ -1521,6 +1508,9 @@ def _finalize_speech(
             "frontier": frontier,
         },
     )
+    metrics = getattr(ctx, "metrics", None)
+    if metrics is not None and hasattr(metrics, "record_tts_volume"):
+        metrics.record_tts_volume(voice=voice_name, format=fmt, audio_bytes=len(audio))
     caller = _caller_client_id(request)
     reported = priced.cost_usd if frontier else 0.0
     _bind_spend_context(
@@ -1543,9 +1533,7 @@ def _finalize_speech(
         reported_cost=reported,
     )
     if complete_idempotency:
-        complete_binary_slot(
-            idem_slot, status_code=200, data=audio, media_type=media_type
-        )
+        complete_binary_slot(idem_slot, status_code=200, data=audio, media_type=media_type)
     return priced
 
 
@@ -1614,9 +1602,7 @@ def _speech_bytes_response(
         )
         complete_json_slot(idem_slot, status_code=200, payload=url_payload)
         return JSONResponse(content=url_payload, headers=headers)
-    complete_binary_slot(
-        idem_slot, status_code=200, data=audio, media_type=media_type
-    )
+    complete_binary_slot(idem_slot, status_code=200, data=audio, media_type=media_type)
     return Response(content=audio, media_type=media_type, headers=headers)
 
 
@@ -1682,9 +1668,7 @@ async def _relay_speech(
             audio = await upstream.aread() or b""
             if not audio:
                 abandon_slot(idem_slot)
-                return _error(
-                    502, "tts_upstream_error", "TTS upstream returned an empty body"
-                )
+                return _error(502, "tts_upstream_error", "TTS upstream returned an empty body")
             return _speech_bytes_response(
                 request,
                 ctx,
@@ -1708,9 +1692,7 @@ async def _relay_speech(
             first = await byte_iter.__anext__()
         except StopAsyncIteration:
             abandon_slot(idem_slot)
-            return _error(
-                502, "tts_upstream_error", "TTS upstream returned an empty body"
-            )
+            return _error(502, "tts_upstream_error", "TTS upstream returned an empty body")
         except RequestDeadlineExceeded:
             abandon_slot(idem_slot)
             raise
@@ -1720,9 +1702,7 @@ async def _relay_speech(
                 first = await byte_iter.__anext__()
             except StopAsyncIteration:
                 abandon_slot(idem_slot)
-                return _error(
-                    502, "tts_upstream_error", "TTS upstream returned an empty body"
-                )
+                return _error(502, "tts_upstream_error", "TTS upstream returned an empty body")
 
         collected = bytearray(first)
         close_needed = False  # generator owns shutdown

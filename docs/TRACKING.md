@@ -10854,6 +10854,15 @@ asserts `before <= expires_at <= after + 86400` so a handler-side clock tick
 does not flake CI. A frozen-clock sibling covers the one-second tick. Covered
 by `tests/unit/test_speech.py`.
 
+### Observability: TTS Prometheus volume counters ([#1955](https://github.com/naveenreddyalka/daari/issues/1955))
+
+<!-- tracking:#1955 -->
+**Status:** Done (2026-12-17). Successful speech finalize increments
+`daari_tts_requests_total` and `daari_tts_audio_bytes_total` with `voice` +
+`format` labels (stream and buffered). Overview Grafana adds **TTS volume by
+voice / format**. Covered by `tests/unit/test_speech.py` and
+`tests/unit/test_grafana_dashboard.py`.
+
 
 ## How to update
 
