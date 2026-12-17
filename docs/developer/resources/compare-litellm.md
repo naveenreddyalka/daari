@@ -1,12 +1,16 @@
 # daari vs LiteLLM
 
+[Benchmark interpretation](../../research/evidence.md): the historical median
+latency ratio was 0.98× overall and 27× on five fast-path rows. This is
+an adapter comparison, not a measure of answer quality.
+
 LiteLLM is a **provider gateway**: one OpenAI-shaped API in front of 100+ cloud models. daari is a **local cost optimizer**: cache, tools, and Ollama/MLX first, frontier last. Local engine floor for OpenAI-compat slots is [llama.cpp v1.0.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0) ([operator guide](../guides/configuration/llamacpp-local-tier.md)).
 
 | | LiteLLM | daari |
 |--|---------|-------|
 | Job | Talk to many remote providers | Keep repeat agent work on your machine |
 | Default path | Cloud / configured backends | L0/L1 cache → tools → local → L6 |
-| Cache | Optional Redis/Qdrant | Built-in exact + semantic, measured false-hit rate |
+| Cache | Optional Redis/Qdrant | Built-in exact + semantic, sampled answer disagreement |
 | Router core | Rust router core behind a Python host (1.110+; Python core deleted) | Pure-Python single process, `pip install`, pdb-debuggable |
 | Spend accounting | SpendLogs ledger is the default path (1.110+) | On-box SQLite usage ledger (per-key / team / user / tier rows; Postgres is the optional control-plane store) |
 | FIPS mode | Startup gate + PBKDF2 / KBKDF hashes (1.110+) | **No FIPS gate** — watch row, not a parity claim |

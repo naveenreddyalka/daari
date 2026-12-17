@@ -6,7 +6,7 @@ Use with [What is daari?](../concepts/what-is-daari.md) and the routing diagram 
 2. **Insight** — Own the execution path: cache → tools → local → frontier last.
 3. **Product** — Local-first router with measured cache trust and one-click IDE clients.
 4. **How it works** — Tier pipeline L0–L6; optional product boundaries.
-5. **Proof** — Quickstart L0 hit; `daari report` savings; smoke scripts.
+5. **Evidence** — Show a Quickstart L0 hit and label `daari report` savings as estimates. Use [the research record](../../research/evidence.md) for benchmark scope; no verified task-quality gain is established.
 6. **Enterprise** — Redis/Postgres, Helm, org cache, SSO/virtual keys.
 7. **Ask** — Try Docker Compose / star the repo / design partner for fleet deploy.
 

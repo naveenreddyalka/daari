@@ -11,6 +11,7 @@ daari is a **local-first LLM execution router**. It sits in front of your IDE, S
 | Wire Cursor, Claude Code, ChatGPT Desktop, Codex CLI, MCP, or an SDK | [Guides → Clients](guides/clients/cursor.md) |
 | Look up HTTP routes or config keys | [Reference](reference/index.md) |
 | Learn the codebase | [Internals](internals/index.md) |
+| Evaluate the router | [Working paper](../research/paper.md) · [Reproduction](../research/evidence.md) · [Research PRDs](../prd/research/index.md) |
 
 ## Site map
 
@@ -20,6 +21,7 @@ daari is a **local-first LLM execution router**. It sits in front of your IDE, S
 - **Tutorials** — end-to-end recipes
 - **Reference** — API, config, CLI, headers
 - **Internals** — packages, request lifecycle, testing
+- **[Research](../research/index.md)** — current evidence, prior work and proposed experiments
 - **Resources** — architecture, security, FAQ, compare
 
 Public docs site: [naveenreddyalka.github.io/daari](https://naveenreddyalka.github.io/daari/).

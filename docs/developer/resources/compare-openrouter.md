@@ -7,7 +7,7 @@ OpenRouter is a **hosted marketplace** (400+ models, one key, price/latency rout
 | Where it runs | Their API | Your localhost (or your cluster) |
 | Default inference | Remote, billed | On-device $0 tiers first |
 | Model choice | Marketplace + provider object | Task-aware local tiers, then one L6 slot |
-| Privacy | Prompts leave the machine | Stay local until L6 |
+| Privacy | Prompts leave the machine | Depends on configured endpoints, shared services and permitted frontier use; [measurement protocol](../../research/protocol.md) |
 | License | Hosted product | Apache 2.0 |
 
 **Pick OpenRouter** when you want one key and many remote models.

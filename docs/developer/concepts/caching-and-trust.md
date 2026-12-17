@@ -17,7 +17,10 @@ so concurrent puts do not clobber each other's entries. Embed text folds
 `input_audio` or images, so identical captions with different clips or pictures
 cannot near-miss collide. Agent-prefix L1 (`agent_prefix_text`) uses the same
 `_message_embed_chunk` path, so tool-loop prefixes with different screenshots or
-clips also stay distinct.
+clips also stay distinct. The agent-prefix key includes a hash of trailing
+tool results. This does not detect an external change that the conversation
+has not observed. [Revalidating a reusable plan](../../prd/research/plans.md)
+is a separate proposal.
 
 ## Only complete turns are written
 
@@ -44,10 +47,10 @@ only if that check agrees. `cache.l1.verify` selects the mode:
 |------|----------|
 | `none` | Serve any candidate above the threshold (pre-verification behavior) |
 | `lexical` *(default)* | Reject when numbers, units, negation, or a key content word differ |
-| `model` | Lexical checks, then ask a local model to confirm the two prompts are equivalent |
+| `model` | Reserved; currently uses the lexical verifier, without a model call |
 
 `lexical` costs microseconds and needs no model call, which is why it is the
-default. Every rejection is a false hit that would otherwise have been served; it
+default. A rejection is a potential false hit, not proof of a wrong answer. It
 falls through to normal routing and increments
 `daari_cache_false_hits_avoided_total`, also visible as
 `cache_false_hits_avoided` in `daari report`.
@@ -58,14 +61,16 @@ the verifier cannot silently regress either direction.
 
 ## Cache trust
 
-Unlike most proxies, daari tracks:
+daari tracks:
 
-- **False hits avoided** — near-misses rejected by verification before reaching a client
-- **False-hit rate** — shadow-sample whether a cache answer would disagree with a fresh model
+- **False hits avoided** — candidate matches rejected by verification
+- **False-hit rate** — sampled embedding disagreement with a fresh answer, not independently graded error
 - **Diversity** — whether a category collapses to one answer
 - **Input normalization** — whitespace/punctuation so equivalent prompts share keys
 
 Inspect via `daari report`, web UI cache-trust panel, or `/v1/daari/cache/diversity`.
+
+See [what the verifier fixtures and live benchmarks measure](../../research/evidence.md).
 
 The same shadow-sampling idea audits **tier decisions** too: see
 [Shadow evals for tier decisions](routing-tiers.md#shadow-evals-for-tier-decisions).

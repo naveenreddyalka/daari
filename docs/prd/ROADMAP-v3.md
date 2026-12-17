@@ -1,5 +1,11 @@
 # daari — Roadmap v3: ahead of OpenRouter
 
+**December 2026 research track:** [R0–R5](research/index.md) propose measuring
+verified task completion before changing routing. The competitive snapshot
+below describes August, not current cache behavior. See [routing tiers](../developer/concepts/routing-tiers.md)
+for exact and agent-prefix reuse, and the [working paper](../research/paper.md)
+for current limitations.
+
 > **Status:** Active — supersedes [ROADMAP-v2.md](ROADMAP-v2.md) for *what to build next*  
 > **Date:** 2026-08-26  
 > **Trigger:** Stripe agreed to acquire OpenRouter (terms undisclosed; Reuters reported ~$8B). Agent traffic on that network now burns ~5× the tokens of a human on the same model.  

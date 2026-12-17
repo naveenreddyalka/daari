@@ -1,10 +1,13 @@
 # Compare (short)
 
+For a comparison of research methods rather than product features, see
+[prior work](../../research/literature.md) and the [evaluation protocol](../../research/protocol.md).
+
 | | daari | OpenRouter | LiteLLM-style proxy |
 |--|-------|------------|---------------------|
 | Primary goal | Local $0 + trusted cache | Hosted 400-model marketplace | Many cloud providers, self-host |
 | Default inference | On-device | Remote, billed | Remote / Ollama as one backend |
-| Agent prompt reread | Exact L0 on identical `tools` + history (G1); L1 still off | Provider prompt-cache, cheaper not free | Optional Redis/Qdrant |
+| Agent prompt reread | Exact L0; eligible non-streaming prefix L1 requires matching trailing tool results | Provider prompt-cache, cheaper not free | Optional Redis/Qdrant |
 | Same-model provider pick | Honors OpenRouter `provider` on L6 (G2); ZDR fail-closed | Price / latency / throughput + ZDR; Private Endpoints still via OpenRouter API | Fallback between deployments |
 | Live provider / hop scoring | Opt-in `routing.virtual_model_selection: performance` (on-box EWMA) or `cost` (blended $/1M, local=0) | Rebuilt default routing (price/TTFT/throughput/errors; `preferred_*` soft knobs) | Fallback between deployments |
 | IDE one-click | Cursor/Claude/JB/VS Code | API + playground | DIY |

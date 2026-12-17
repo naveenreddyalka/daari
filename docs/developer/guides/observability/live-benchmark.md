@@ -4,16 +4,18 @@
 user would — `daari serve` + Ollama, labeled prompts, no stubbed executors —
 and publishes the results to
 [docs/developer/resources/benchmarks.md](../../resources/benchmarks.md).
-It backs the routing-accuracy and cache-trust claims that the mocked CI suite
-cannot.
+It tests routing and cache behavior. Expected-tier matches are not correct
+answers, and list-price savings are not billed savings. See the
+[reproduction record](../../../research/evidence.md) and the
+[proposed task-level evaluation](../../../research/protocol.md).
 
 ## What it measures
 
 | Metric | Source |
 |--------|--------|
 | Routing accuracy | `evals/routing/prompts.jsonl` — observed tier vs `expected_tier_v1` (slash-separated alternatives allowed) |
-| $0-tier rate | share of served requests answered off-machine-free (any tier except L6) |
-| Agent $0-tier rate | `evals/routing/agent.jsonl` posted with a Cursor-shaped `tools` array — share that never left the device |
+| $0-tier rate | share served outside L6; not a network audit or a measure of device cost |
+| Agent $0-tier rate | `evals/routing/agent.jsonl` with a Cursor-shaped `tools` array — share served outside L6 |
 | Cost of pass | retries each routing row until the expected tier matches, or `--cost-of-pass-cap` (default 3); publishes attempts, ms, and implied $ |
 | L1 paraphrase retention | `evals/cache/verification.jsonl` rows labeled `paraphrase` / `synonym_substitution` — candidate should hit L1 |
 | L1 near-miss rejection | rows labeled `near_miss` — candidate must **not** hit L1 |
