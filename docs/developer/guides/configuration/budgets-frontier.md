@@ -437,8 +437,8 @@ allowlist selects a healthcare id.
 | `gpt-5.6-terra` | 2.00 | 0.20 | — | 12.00 | OpenAI API pricing (historical pin; prefer `gpt-6.1-terra`) |
 | `gpt-5.6-luna` | 0.20 | 0.02 | — | 1.20 | OpenAI API pricing |
 | `gemini-3.8-flash` | 0.75 | 0.075 | — | 3.75 | [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) intro rate through 2026-12-31 |
-| `gemini-4-carbon` | 2.00 | 0.10 | — | 10.00 | [Gemini 4](https://aistudio.google.com/docs/pricing) intro through 2026-11-30; list $4 / $0.20 / $20 from 2026-12-01 |
-| `gemini-4-argon` | 2.00 | 0.10 | — | 10.00 | Same intro window and list rates as Carbon |
+| `gemini-4-carbon` | 4.00 | 0.20 | — | 20.00 | [Gemini 4](https://aistudio.google.com/docs/pricing) list from 2026-12-01; intro $2 / $0.10 / $10 through 2026-11-30 (`effective_to`) |
+| `gemini-4-argon` | 4.00 | 0.20 | — | 20.00 | Same list rates as Carbon; intro window closed 2026-12-01 |
 | `gemini-4-hydrogen` | 1.50 | 0.075 | — | 7.50 | Flat across 1M context. Flex/Batch 0.5×; Priority 1.8× (not the shared 2×). Thinking level `xhigh` |
 | `gemini-4-neon` | 3.00 | 0.15 | — | 15.00 | Flat across 1M context. Flex/Batch/Priority via shared multipliers. Thinking levels include `xhigh` (default `high`) |
 | `grok-4.7` | 2.00 | 0.50 | — | 6.00 | xAI / LiteLLM 1.105 RC lab bar (2026-10-04); OpenRouter ~$1.6/$4.8 |

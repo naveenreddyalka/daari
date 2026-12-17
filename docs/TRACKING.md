@@ -10781,10 +10781,18 @@ is noted for the same pre-auth / zero-cost spend-row silence. **1.112** /
 for pre-authentication refusals (`tests/unit/test_preauth_spend_skip.py`).
 Covered by `tests/unit/test_compare_litellm_10821.py`.
 
+### Pricing: hermetic pin Gemini 4 Carbon/Argon list rates on/after 2026-12-01 ([#2566](https://github.com/naveenreddyalka/daari/issues/2566))
+
+<!-- tracking:#2566 -->
+**Status:** Done (2026-12-16). Frozen-clock tests bill Carbon/Argon intro
+$2/$10 (cache $0.10) on 2026-11-30 and list $4/$20 (cache $0.20) on/after
+2026-12-01. `budgets-frontier.md` now shows the post-cliff list columns.
+Covered by `tests/unit/test_gemini4_carbon_argon_cliff.py`.
+
 ### Execution routing research ([#2650](https://github.com/naveenreddyalka/daari/issues/2650))
 
 <!-- tracking:#2650 -->
-**Status:** Documentation drafted (2026-12-16). [Working paper](research/paper.md),
+**Status:** Documentation reviewed (2026-12-16). [Working paper](research/paper.md),
 [baseline evidence](research/evidence.md), [study protocol](research/protocol.md)
 and [R0–R5 requirements](prd/research/index.md). The proposed routing
 features and controlled task comparisons have not shipped.
