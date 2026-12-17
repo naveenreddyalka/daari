@@ -10,6 +10,13 @@ procedure, run a tool, try a local model, or pay for another attempt?
 
 ## What we know
 
+**[Replay the paired pilot](evidence.md#paired-local-pilot).** On eight
+integer-list tasks with three seeds each, a checked 3B-first ladder
+matched 8B alone on verified success (11/24) but used 41 calls instead of
+24. In a post-hoc replay, checking 8B alone also retained the ladder's
+13 abstentions. These are development observations, not a deployment
+recommendation.
+
 The existing router combines answer caches, rules, tools and models.
 Its ordinary local answer check returns only zero or one. A threshold change
 from 0.5 to 0.9 therefore cannot change that check's decision. The
@@ -56,7 +63,8 @@ components only when their individual benefit survives a held-out test.
 - [Choose the next action](../prd/research/cascade.md) — including stopping without a satisfactory answer.
 - [Check code](../prd/research/code.md) and [reuse read-only plans](../prd/research/plans.md) — independent, optional extensions.
 
-These are proposals, not configuration instructions. The report is a working
+The offline decision helpers and development pilots are not gateway
+configuration options. The report is a working
 systems manuscript, not a peer-reviewed result. The protocol is a proposal,
 not a registered study. To cite software, use the repository's
 [citation metadata](https://github.com/naveenreddyalka/daari/blob/main/CITATION.cff)

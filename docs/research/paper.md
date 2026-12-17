@@ -3,7 +3,8 @@
 **daari project · Technical report, working draft · 16 December 2026**
 
 System snapshot: [b88b2ee0](https://github.com/naveenreddyalka/daari/tree/b88b2ee0b7c309db51dba3915ea75c690d2843d6).
-Sections 2–3 describe existing behavior. Sections 4–6 propose a method and its evaluation.
+Sections 2–3 describe that snapshot. Section 4 describes the proposed method.
+Section 5 separates an executed development pilot from the proposed full study.
 
 ## Abstract
 
@@ -18,8 +19,12 @@ and tier matches cannot establish task quality. We propose to compare the
 cost of independently verified task completion under identical execution
 permissions. We describe a bounded policy that can select a model, check an
 answer or decline further work, and a separate experiment on reusing a
-procedure when its previous answer is stale. We report diagnostic observations,
-not an improvement in task success or cost.
+procedure when its previous answer is stale. In a small local pilot, a
+two-model ladder with executable checks solved 11 of 24 task-seed cases
+using 41 model calls in replay. The larger model alone solved the same
+11 with 24 calls. Adding a binary gate to the checked ladder rejected
+one correct expression. This is a diagnostic result on eight tasks, not
+evidence of lower cost or better routing in deployment.
 
 ## 1. Motivation and prior work
 
@@ -162,6 +167,50 @@ never enters the comparison. The final grader remains unseen.
 
 ## 5. Evaluation and falsification
 
+### 5.1 Local development pilot: was the second call worth it?
+
+We asked Llama 3.2 3B and Llama 3.1 8B for a single Python expression on
+eight integer-list tasks, using seeds 17, 29 and 43. We randomized model
+order within each pair. The harness checked a target and a preservation
+case twice in fresh containers. After freezing **all** choices it graded
+each candidate, including discarded ones, against three additional cases.
+The grader used the same restricted expression language but different
+inputs and hand-authored references. Invalid outputs counted as failures.
+These are development fixtures, not sealed tests.
+
+In the first 48 generations, seven pairs passed for both models, four
+only for 8B, none only for 3B, and thirteen for neither. All four gains
+were on just two tasks: numeric sorting and clamping negatives. A second
+48-generation run reproduced the choices and grades. Repeating the same
+tasks does not increase the number of independent task families.
+
+Replaying the 3B-first ladder, the binary gate accepted every first
+expression, yielding 7/24 successes. Replacing the gate with public checks
+caused 17 additional calls. Four recovered a success; thirteen did not.
+That gave 11/24 successes and 13 abstentions. Always using 8B also gave
+11/24, with 13 unsuccessful submissions instead of abstentions. The two
+policies therefore differ in what users would receive even at equal
+verified success. The checked ladder consumed 774 completion tokens
+versus 459 for 8B alone, before accounting for check execution.
+
+Requiring **both** public checks and the binary gate gave 10/24. On
+`ascending`, seed 43, the larger model's expression passed the public
+and final tests but failed the gate. We scored the **extracted expression**,
+not the JSON envelope or a response served by the gateway. This result
+concerns the controlled selector, not a stock daari deployment.
+
+The [reproduction record](evidence.md#paired-local-pilot) supplies both
+archives and limits. Policy totals are static replays of the same model
+outputs, not independent online runs. There was no fitted artifact or
+independent calibration set. The adaptive arm verified fallback to the
+checked ladder in all 24 cases. It is **not** a learned-policy result.
+We did not assign a dollar rate to the device; cost per success remains
+unknown. In a **post-hoc** control, 8B with the same public checks and no
+binary gate retained all 11 successes and 13 abstentions in 24 calls.
+That simpler policy merits a fresh comparison on unseen tasks.
+
+### 5.2 Confirmatory comparison (not yet run)
+
 The [protocol](protocol.md) pairs each task across policies. The main test
 compares the proposed policy with a fixed ladder **equipped with the same
 checks**, holding tools, models, budgets and permissions fixed. The unmodified
@@ -185,8 +234,10 @@ is neither truth nor an unbiased sample of rejected alternatives. We therefore
 need separate graders, project and time holdouts, all-attempt accounting,
 explicit missingness and randomized execution order.
 
-The defensible result today is that tuning within `(0, 1]` cannot change
-this binary gate. Whether additional checks justify their cost remains open.
+Tuning within `(0, 1]` cannot change this binary gate. In the pilot, checks
+changed both coverage and call counts; a smaller first model did not
+reduce total generated tokens. Whether checks justify their cost across
+developer workloads remains open.
 If simple deterministic checks match the learned controller, the simpler
 system is the preferred product result.
 

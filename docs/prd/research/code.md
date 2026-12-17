@@ -10,6 +10,11 @@ candidate and a reliable distinction between a broken patch and a broken
 test environment. Begin with offline Python functions and small repairs in
 licensed public fixtures. No automatic execution in a user's checkout.
 
+**Implemented pilot:** the [local paired runner](../../research/evidence.md#paired-local-pilot)
+tests restricted model-generated integer-list expressions in disposable
+containers. It does not accept arbitrary patches or run repository tests.
+The separate replay below still needs neither Docker nor a model.
+
 ## Replay the decision rule
 
 Run `python -m daari.eval.code_fixture` from an installed checkout.
