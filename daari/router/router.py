@@ -7663,13 +7663,79 @@ class Router:
             return None
         return match.group(1).rstrip(".,")
 
+    def _live_fetch_trusted_hosts(self) -> tuple[str, ...]:
+        """Resolve allowlisted hosts for Lt-fetch egress (#2676)."""
+        from daari.security.egress_url import resolve_trusted_custom_hosts
+
+        override = getattr(self, "live_fetch_trusted_custom_hosts", None)
+        if override is not None:
+            return tuple(override)
+        frontier = getattr(self, "frontier", None)
+        configured = getattr(frontier, "trusted_custom_hosts", None) if frontier else None
+        return resolve_trusted_custom_hosts(configured)
+
     async def _run_live_fetch(
         self, request: InternalRequest, url: str, started: float
     ) -> InternalResponse:
+        from urllib.parse import urljoin
+
+        from daari.gateway.request_log import log_gateway_event
+        from daari.security.egress_url import EgressUrlBlocked, validate_egress_url
+
+        trusted = self._live_fetch_trusted_hosts()
+        resolver = getattr(self, "live_fetch_egress_resolver", None)
+        transport = getattr(self, "live_fetch_transport", None)
+
+        def _egress_refused(exc: BaseException) -> InternalResponse:
+            log_gateway_event(
+                "live_fetch_egress_blocked",
+                {"url": url, "error": str(exc)},
+            )
+            return InternalResponse(
+                content=f"Refused to fetch {url}: {exc}",
+                model=request.model,
+                daari_meta=DaariMeta(
+                    tier="Lt-fetch",
+                    executor="fetch",
+                    provider_id="httpx",
+                    task_type="tool",
+                    tool=f"GET {url}",
+                    latency_ms=int((time.perf_counter() - started) * 1000),
+                    warning="egress_blocked",
+                ),
+            )
+
         try:
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-                response = await client.get(url)
+            client_kwargs: dict[str, Any] = {
+                "timeout": 10.0,
+                "follow_redirects": False,
+            }
+            if transport is not None:
+                client_kwargs["transport"] = transport
+            async with httpx.AsyncClient(**client_kwargs) as client:
+                current = url
+                response: httpx.Response | None = None
+                for _ in range(5):
+                    validate_egress_url(
+                        current,
+                        trusted_custom_hosts=trusted,
+                        resolver=resolver,
+                    )
+                    response = await client.get(current)
+                    if response.status_code not in {301, 302, 303, 307, 308}:
+                        break
+                    location = response.headers.get("location")
+                    if not location:
+                        raise EgressUrlBlocked("redirect response missing Location")
+                    current = urljoin(str(response.url), location)
+                else:
+                    raise EgressUrlBlocked("too many redirects")
+                assert response is not None
+                if response.status_code in {301, 302, 303, 307, 308}:
+                    raise EgressUrlBlocked("redirect response missing Location")
                 response.raise_for_status()
+        except EgressUrlBlocked as exc:
+            return _egress_refused(exc)
         except Exception as exc:
             return InternalResponse(
                 content=f"Unable to fetch {url}: {exc}",
@@ -8389,6 +8455,12 @@ class AppContext:
             decision_classifier_timeout_seconds=settings.routing.decision_classifier.timeout_seconds,
             decision_classifier_agent_turns=settings.routing.decision_classifier.agent_turns,
             models_lifecycle=dict(settings.models.lifecycle or {}),
+        )
+        from daari.security.egress_url import resolve_trusted_custom_hosts
+
+        # Lt-fetch shares frontier trusted-host allowlist for SSRF exceptions (#2676).
+        router.live_fetch_trusted_custom_hosts = resolve_trusted_custom_hosts(
+            getattr(settings.frontier, "trusted_custom_hosts", None)
         )
         from daari.observability.spend import install_spend_hook, spend_ledger_from_settings
 
