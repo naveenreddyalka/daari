@@ -154,6 +154,9 @@ def run_doctor(
     key_metrics_tip = _check_key_metrics(cfg)
     if key_metrics_tip is not None:
         results.append(key_metrics_tip)
+    team_metrics_tip = _check_team_metrics(cfg)
+    if team_metrics_tip is not None:
+        results.append(team_metrics_tip)
     results.append(_check_request_deadline(cfg))
     results.append(_check_tls_exposure(cfg))
     results.append(_check_postgres_tls(cfg, strict=strict))
@@ -5641,6 +5644,38 @@ def _check_key_metrics(settings: Settings) -> CheckResult | None:
             f"series (cardinality tradeoff); cap={max_keys} "
             f"(observability.key_metrics_max_keys), further keys share -overflow; "
             f"latency histograms stay key-less"
+        ),
+        optional=True,
+    )
+
+
+def _check_team_metrics(settings: Settings) -> CheckResult | None:
+    """Tip when team_metrics is on but the teams store is empty (#2022).
+
+    Quiet when the flag is off (default) or at least one team exists — the same
+    allowlist ``sync_team_metrics_allowlist`` reads from the virtual-key store.
+    """
+    obs = getattr(settings, "observability", None)
+    if obs is None or not bool(getattr(obs, "team_metrics", False)):
+        return None
+    try:
+        from daari.auth.postgres_virtual_keys import virtual_key_store_from_settings
+
+        store = virtual_key_store_from_settings(settings)
+        teams = store.list_teams() if hasattr(store, "list_teams") else []
+        if teams:
+            return None
+    except Exception:
+        # Store unread — still tip so operators know the flag is on with no teams.
+        pass
+    return CheckResult(
+        name="team_metrics",
+        ok=True,
+        detail=(
+            "observability.team_metrics is on but the virtual-key teams store has "
+            "zero teams; every request/error series collapses to team=\"-\" until "
+            "you create a team and attach keys (daari keys team-create / "
+            "daari keys create --team)"
         ),
         optional=True,
     )
