@@ -11,11 +11,11 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-18)
+## Where daari stands (verified in-tree, 2026-12-18 pm)
 
 **Loop velocity.** Eligible `auto-dev` backlog is **55** (≥20 cap) —
-**zero** gap filings; one **security-defect** filing under the
-standing defect exemption (row 548). Keep the CI-pinned Sol promo cue
+**zero** gap filings this refresh. Live-fetch SSRF (548) **Shipped**
+same day. Keep the CI-pinned Sol promo cue
 (`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**). HITL
 cleared: #2560/#2561 closed by a human.
 
@@ -26,7 +26,8 @@ internal addresses only when allowlisted and stop following
 redirects; OpenAPI tool calls stop following cross-host redirects;
 auth rejects Content-Type/body mismatches; guardrail costs on failed
 requests become opt-in → 533 retargeted — and the same audit run
-in-tree exposed daari's own live-fetch gap (548). **Portkey 2.37.0**:
+in-tree exposed daari's own live-fetch gap (548, now **Shipped**).
+**Portkey 2.37.0**:
 Prometheus off by default + `PROMETHEUS_BEARER_TOKEN`, per-route-group
 body-size limits (413), guardrail `failOnError` now honored on
 integration errors, hardened MCP OAuth sign-in + provider URL
@@ -43,8 +44,9 @@ batch `image_edit_details` + `images.create_job` request field (zero
 in-tree — wire-shape note on shipped 529/534). **OpenAI 12-18:
 gpt-live-1.2** on `v1/live/sessions` — live video in WebRTC voice
 calls, ten new voices, `speech_eagerness`, Responses-delegation audio
-→ gpt-live watch retargeted. Anthropic 12-17: EFS reseller beta
-(console plane). MCP blog 12-17: Swift SDK Tier 1 (SDK plane). Flat:
+→ gpt-live watch retargeted. Anthropic 12-17/18: EFS reseller beta +
+TLS P-384 certs (console plane). MCP blog 12-17: Swift SDK Tier 1
+(SDK plane). Flat:
 Kong 2.4.0; vLLM 0.35.0 (`0.36.0rc0` hold); llama.cpp v1.2.0 (build
 tags only); semantic-router 1.4.0; OptiLLM 0.4.1; GPTCache/RouteLLM
 dormant; OR API changelog still 12-03.
@@ -53,12 +55,10 @@ dormant; OR API changelog still 12-03.
 volume counters, `schema_ok` Postgres copy, Phonon coerce pin, orphan
 reclaim / at-rest decrypt counters + alerts, decisions L0 hit counter,
 `signal_override` + team-labeled Grafana panels) and a doctor
-team_metrics tip. **New defect found by this scan: the Lt live-fetch
-tier fetches prompt-supplied URLs with redirects on and zero egress
-guards** → row 548, filed
-[#2676](https://github.com/naveenreddyalka/daari/issues/2676) (P1).
-Regressions #2652 (macOS nine failures), #2654 (watchdog
-`master_key_refuse`), and #2519 remain in the eligible backlog.
+team_metrics tip. Lt live-fetch SSRF (548) **Shipped** same day —
+`validate_egress_url` per hop, `follow_redirects=False`, hermetic
+egress tests. macOS nine-failure + `master_key_refuse` watchdog
+regressions remain in the eligible backlog.
 
 ---
 
@@ -66,7 +66,7 @@ Regressions #2652 (macOS nine failures), #2654 (watchdog
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
-| 548 | **Lt live-fetch SSRF**: `_run_live_fetch` GETs prompt-supplied URLs (`fetch <url>` in any chat message) with `follow_redirects=True` and zero egress guards — cloud-metadata / private-network read primitive for any key holder; zero test coverage | 5 | 1 | LiteLLM 1.114.1 wave / Portkey 2.37.0 hardened this exact class this week | Guard already on-box: `daari/security/egress_url.py` (#1214) + `TRUSTED_CUSTOM_HOSTS` — one call site to wire, no hosted policy service | **Filed [#2676](https://github.com/naveenreddyalka/daari/issues/2676) (P1)** |
+| 548 | **Lt live-fetch SSRF**: `_run_live_fetch` GETs prompt-supplied URLs (`fetch <url>` in any chat message) with `follow_redirects=True` and zero egress guards — cloud-metadata / private-network read primitive for any key holder; zero test coverage | 5 | 1 | LiteLLM 1.114.1 wave / Portkey 2.37.0 hardened this exact class this week | Guard already on-box: `daari/security/egress_url.py` (#1214) + `TRUSTED_CUSTOM_HOSTS` — one call site to wire, no hosted policy service | **Shipped** (12-18) |
 | 547 | OR 1.3.318–322 retention honesty: `enforce_verified_zdr` sieve (only independently verified ZDR endpoints), current-key `data_policy` (`training_disabled` + per-lab `zdr_required`), `GET /generation` stored `metadata`, observability exporter `zdr_enforced` filter (1.3.322) | 3 | 2 | OpenRouter python-sdk 1.3.318–1.3.322 12-17/18 | On-box ZDR/trace honesty without a hosted OR round-trip; daari has ZDR + Safety Retention + traces, no verified sieve or key data_policy | Watch (cap) |
 | 546 | Local decisions catalog: route `POST /v1/decisions` to Ollama-GA decision models (Nemotron 3.5 Decision 8B, clef-2, d3.1-nano) instead of hosted-only | 4 | 2 | Ollama 0.40.23 GA 12-17 / Kong 2.4.0 Decisions | Calibrated judgments fully on-device; Kong/OR need a hosted or catalog round-trip | Watch (cap) |
 | 545 | Kong 2.4.0 parity cluster: policy-filtered `ai-models-list` (OpenAI + Anthropic shapes), guardrail chunking + stream withhold/release, `batch_factor` + regional pricing + `output_file_id` repeat-read metering, `ai-budget-status`, MCP PII sanitizer | 3 | 2 | Kong AI Gateway 2.4.0 12-17 | daari already policy-filters MCP `tools/list` + buffers guarded streams; models-list filtering and batch/regional billing factors are the real deltas | Watch (cap) |
@@ -110,8 +110,8 @@ Regressions #2652 (macOS nine failures), #2654 (watchdog
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (do not file yet — backlog ≥20): **533–547** above (548 is
-filed, not watched); LiteLLM
+Watch rows (do not file yet — backlog ≥20): **533–547** above (548
+**Shipped** 12-18); LiteLLM
 **1.114.x** remainder (spend reconciliation vs provider bills,
 `/v1/messages` for chat-mode deployments, per-caller exact cache,
 `scheduled_pricing`, `stream_ttft_timeout`, `latest`-alias governance;
@@ -173,15 +173,14 @@ limited-sandbox key rejection + Terraform object-shape break (12-15/16)
 + Sign in with Claude beta w/ self-serve apps + OTel export GA (beta
 header dropped) + Activity Feed URL redaction + Rust SDK beta +
 cost-by-tag analytics (12-16 appends — OAuth identity / telemetry
-plane) + EFS reseller beta (12-17) —
+plane) + EFS reseller beta (12-17) + TLS P-384 certs (12-18) —
 org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
 Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
 SCIM / Web IQ — demand-triggered.
 
-Verified this run (12-18): `_run_live_fetch` (`daari/router/router.py`
-~L7666) GETs prompt-matched URLs with `follow_redirects=True`, no
-egress guard, no test coverage — #1214's guards cover MCP egress and
-frontier custom hosts only → **548 filed**. Portkey 2.37 parity
+Verified this run (12-18 pm): `_run_live_fetch` now calls
+`validate_egress_url` before every hop with `follow_redirects=False`
+and hermetic egress tests → **548 Shipped**. Portkey 2.37 parity
 in-tree: `server.max_body_bytes` 413 pre-buffer + per-path upload
 caps (`daari/server/body_limit.py`); guardrail per-rule
 `on_error: warn|block` honored on backend exceptions (`guardrails.py`
@@ -221,13 +220,11 @@ billing; pre-auth spend silence (528).
 
 ## Path to enterprise-grade — next 5 milestones
 
-1. **Close the live-fetch SSRF (548, filed
-   [#2676](https://github.com/naveenreddyalka/daari/issues/2676))** —
-   the one P1 defect; the guard module exists, one call site to wire.
-   Then FinOps remnants: GPT-6.3 catalog + healthcare honesty (542)
-   and Kong-parity batch/regional billing factors (545) when cap
-   allows (pre-auth spend 528, Carbon pin 531, cancelled Responses
-   526, BYOK triad all **Shipped**).
+1. **Drain FinOps + retention** — live-fetch SSRF (548) **Shipped**
+   (12-18); pre-auth spend 528, Carbon pin 531, cancelled Responses
+   526, BYOK triad all **Shipped**. Next when cap allows: GPT-6.3
+   catalog + healthcare honesty (542) and Kong-parity batch/regional
+   billing factors (545).
 2. **Compare freshness (when cap allows)** — 530 **Shipped** (12-16),
    already stale: LTS → **1.108.33**, stable → **1.114.1**, hold
    1.115.0-rc.2 (533); Ollama 0.40.24 GA docs (539); vLLM 0.35.0 GA
@@ -254,18 +251,18 @@ billing; pre-auth spend silence (528).
 
 ## Changelog
 
+- **2026-12-18 pm (548 Shipped; cap-zero refresh)** — Live-fetch SSRF
+  (548) **Shipped** same day (`validate_egress_url` per hop).
+  Anthropic TLS P-384 note. Eligible 55 → filed **zero**.
+
 - **2026-12-18 (LiteLLM MCP-SSRF wave; Portkey 2.37.0; Ollama
-  0.40.24 GA; live-fetch SSRF filed)** — Outward: LiteLLM 1.114.1 /
-  1.113.7 / 1.112.9 / LTS 1.108.33 / 1.115.0-rc.2 all harden MCP
-  OAuth + OpenAPI egress (533 retargeted); Portkey 2.37.0 (537;
-  body-limit + `failOnError` parity verified in-tree); Ollama
-  0.40.24 GA (539); OR SDK 1.3.320–325 (`multi_choice` → 543,
-  `zdr_enforced` → 547, `decisions` modality → 536, batch
-  `image_edit_details`); OpenAI gpt-live-1.2. Inward: #2668–#2675
-  observability wave; #2560/#2561 closed by human. **Found + filed
-  [#2676](https://github.com/naveenreddyalka/daari/issues/2676)
-  (P1): Lt live-fetch SSRF** → row 548. Eligible 55 → zero gap
-  filings (defect exemption used once).
+  0.40.24 GA)** — Outward: LiteLLM 1.114.1 / 1.113.7 / 1.112.9 / LTS
+  1.108.33 / 1.115.0-rc.2 harden MCP OAuth + OpenAPI egress (533);
+  Portkey 2.37.0 (537); Ollama 0.40.24 GA (539); OR SDK 1.3.320–325
+  (`multi_choice` → 543, `zdr_enforced` → 547, `decisions` modality
+  → 536, batch `image_edit_details`); OpenAI gpt-live-1.2. Inward:
+  overnight observability wave. Eligible 55 → zero gap filings;
+  live-fetch defect closed same day as 548.
 
 - **2026-12-17 am + pm (cap-zero band)** — LiteLLM **1.114.0 GA** +
   LTS 1.108.32 + 1.115.0-rc.1 (533); **Kong 2.4.0** (545); **Ollama
