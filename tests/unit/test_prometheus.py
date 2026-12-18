@@ -367,3 +367,18 @@ def test_key_rpd_gauge_omits_unlimited_and_does_not_consume(tmp_path):
     assert 'daari_key_rate_limit_limit{key="alice",kind="rpd"} 5' in text
     assert "idle" not in text
     assert capped.plaintext not in text
+
+
+def test_phonon_response_format_coerced_render_path():
+    """Phonon format rewrite counter HELP/TYPE + requested/served labels (#1967)."""
+    metrics = Metrics()
+    metrics.record_tts_phonon_format_coerced(requested="mp3", served="wav")
+    metrics.record_tts_phonon_format_coerced(requested="opus", served="wav")
+    metrics.record_tts_phonon_format_coerced(requested="mp3", served="wav")
+    text = render_prometheus(metrics)
+    assert "# HELP daari_tts_phonon_format_coerced_total" in text
+    assert "# TYPE daari_tts_phonon_format_coerced_total counter" in text
+    assert 'daari_tts_phonon_format_coerced_total{requested="mp3",served="wav"} 2' in text
+    assert 'daari_tts_phonon_format_coerced_total{requested="opus",served="wav"} 1' in text
+    # Flat scrape until first coercion (tiny cardinality: known format tokens only).
+    assert "daari_tts_phonon_format_coerced_total" not in render_prometheus(Metrics())
