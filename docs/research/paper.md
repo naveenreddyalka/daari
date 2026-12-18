@@ -1,10 +1,10 @@
 # When is another model call worth it? Evidence and stopping decisions in daari
 
-**daari project · Technical report, working draft · 16 December 2026**
+**daari project · Technical report, working draft · 18 December 2026**
 
 System snapshot: [b88b2ee0](https://github.com/naveenreddyalka/daari/tree/b88b2ee0b7c309db51dba3915ea75c690d2843d6).
 Sections 2–3 describe that snapshot. Section 4 describes the proposed method.
-Section 5 separates an executed development pilot from the proposed full study.
+Section 5 separates development experiments from the proposed full study.
 
 ## Abstract
 
@@ -23,8 +23,10 @@ procedure when its previous answer is stale. In a small local pilot, a
 two-model ladder with executable checks solved 11 of 24 task-seed cases
 using 41 model calls in replay. The larger model alone solved the same
 11 with 24 calls. Adding a binary gate to the checked ladder rejected
-one correct expression. This is a diagnostic result on eight tasks, not
-evidence of lower cost or better routing in deployment.
+one correct expression. In a separate experiment on an external JSON
+Schema suite, two first-model rules fitted on 389 examples selected the
+larger model on all 141 validation examples. Neither experiment establishes
+lower cost or better routing in deployment.
 
 ## 1. Motivation and prior work
 
@@ -241,6 +243,35 @@ charged it 180 units versus 161 for planning afresh. Avoiding stale answers
 was not sufficient to justify maintaining a cache. The scenarios share a
 single task family, so six correct reuses do not establish a statistical
 safety bound. We keep this experiment separate from model results.
+
+### 5.4 Selection on external schema examples
+
+Can a router learn when the smaller model suffices? We asked each model
+whether an instance satisfied a Draft 2020-12 schema and graded its answer
+against the [JSON Schema Test Suite](https://github.com/json-schema-org/JSON-Schema-Test-Suite/tree/245a45abc90190c0bff04d97e6d2b541b4bb9f12).
+We froze 17 blocks of related keyword files before inference. We used
+389 examples to fit model selection, 225 to estimate answer reliability
+and 141 to validate both. We did not run either model on the remaining
+161 examples. The [reproduction record](evidence.md#json-schema-development-cohort)
+provides the split, source audit and all 755 paired observations.
+
+On validation, 3B was correct on 56/141 and 8B on 83/141. Both answered
+34 correctly, only 3B got 22 right, only 8B got 49 right and neither got
+36 right. A rule based on average success across the task family and a
+rule based on input length both chose 8B every time. The length rule
+favored 3B only for short inputs absent from validation. Neither rule
+saved a call or a token relative to fixed 8B. Estimating correctness from
+the model and its predicted boolean also gave worse Brier scores than
+using each model's fit accuracy as a constant.
+
+In a **post-hoc** check, answering “valid” unconditionally scored 86/141,
+three more than 8B. This is a warning about accuracy on this mix, not a
+recommended policy. One keyword block accounted for 23 of the 27 net
+gains of 8B over 3B. Three validation blocks from one public suite cannot
+establish transfer across projects. A deterministic schema validator is
+the appropriate tool for this task; we did not benchmark one here. This
+diagnostic tests selection under a constrained model pool, not the full
+controller or the confirmatory comparison in §5.2.
 
 ## 6. Limits and implications
 

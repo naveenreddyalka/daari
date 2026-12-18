@@ -10943,6 +10943,14 @@ targets return `Lt-fetch` with `warning=egress_blocked` and no network I/O;
 `frontier.trusted_custom_hosts` / `TRUSTED_CUSTOM_HOSTS` still allowlist.
 Covered by `tests/unit/test_live_fetch_egress.py`.
 
+### External JSON Schema development cohort ([#2680](https://github.com/naveenreddyalka/daari/issues/2680))
+
+<!-- tracking:#2680 -->
+**Status:** Done (2026-12-18). [Replay and source audit](research/evidence.md#json-schema-development-cohort)
+for 755 local model pairs across fit, calibration and validation. The 161
+reserved cases were not run. Neither fitted selector improved on fixed 8B.
+One external suite is not a multi-project test. Covered by
+`tests/unit/test_schema_cohort.py`.
 
 ## How to update
 

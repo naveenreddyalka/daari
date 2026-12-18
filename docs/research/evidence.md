@@ -1,7 +1,119 @@
 # Evidence and reproduction record
 
-**Scope:** a local development pilot, a read-only simulation, regression diagnostics and historical
-benchmarks. No paid comparison or confirmatory [study](protocol.md).
+**Scope:** two local development studies, a read-only simulation, regression
+diagnostics and historical benchmarks. No paid comparison or confirmatory
+[study](protocol.md).
+
+## JSON Schema development cohort
+
+Can a rule learned from some schema keywords pick the better model on
+different keywords? [Report §5.4](paper.md#54-selection-on-external-schema-examples)
+finds no improvement over always calling 8B. This diagnostic fits routing
+rules and estimates answer reliability. It does not update model weights.
+
+### Reproduce the result offline
+
+From the repository root with Python 3.12 and `pip install -e '.[dev]'`:
+
+```bash
+python -m daari.eval.schema_study evals/schema/manifest.json evals/schema/paired.jsonl
+python -m pytest -q tests/unit/test_schema_cohort.py
+```
+
+The [archive](https://github.com/naveenreddyalka/daari/tree/main/evals/schema)
+contains the split manifest and one JSONL header followed by 755 rows.
+Each row records the input hash, compact character count, reference boolean,
+which model ran first (0 = 3B, 1 = 8B), and both results in **3B, 8B**
+order, including status, prediction, tokens and elapsed microseconds.
+The tests pin the archived file bytes. The [analysis](https://github.com/naveenreddyalka/daari/blob/main/daari/eval/schema_study.py)
+rebuilds the fitted rules and reports all arms without Ollama or network access.
+
+### Source and split boundaries
+
+We used the [JSON Schema Test Suite at 245a45ab](https://github.com/json-schema-org/JSON-Schema-Test-Suite/tree/245a45abc90190c0bff04d97e6d2b541b4bb9f12/tests/draft2020-12)
+under the [MIT notice for that revision](https://github.com/naveenreddyalka/daari/blob/main/evals/schema/LICENSE.upstream).
+We published the [assignments and analysis plan](https://github.com/naveenreddyalka/daari/issues/2680#issuecomment-7849590578)
+before inference. This was an exploratory freeze, not a preregistered trial.
+
+Start with top-level Draft 2020-12 JSON files only. Exclude `format`,
+`content`, `default` and `vocabulary` (163 cases), schemas containing
+`$ref` or `$dynamicRef` (220), and combined schema and instance lengths
+over 1,200 compact characters (none). Remove one duplicate. IDs hash
+`{"data":…,"schema":…}` serialized with sorted keys, ASCII escapes and
+no whitespace. Matching schema hashes cannot cross keyword blocks.
+The [builder](https://github.com/naveenreddyalka/daari/blob/main/daari/eval/schema_cohort.py)
+specifies the complete file-to-block map.
+
+- Fit: 389 examples, 129 schemas, six blocks. Learn the first-model rules.
+- Calibration: 225 examples, 53 schemas, four blocks. Estimate correctness
+  separately for each model and predicted boolean.
+- Validation: 141 examples, 32 schemas, three blocks. Score the fixed rules.
+- Reserved: 161 examples, 53 schemas, four blocks. Record assignments only;
+  no model calls, reference labels in the archive or scores for these cases.
+
+These are 916 distinct inputs from **one** public suite. Nested keywords
+can recur across blocks; public data may have been seen in pretraining.
+Reservation is a protocol restriction, not secrecy. Neither 916 inputs nor
+17 blocks count as independent projects under the [primary protocol](protocol.md).
+
+### Audit or recollect
+
+To reconstruct the manifest and check every archived ID, split, call order,
+input size and reference against the upstream suite, use the GitHub CLI.
+This verifies inputs and labels, not the provenance of model responses.
+
+```bash
+src=repos/json-schema-org/JSON-Schema-Test-Suite/tarball/245a45abc90190c0bff04d97e6d2b541b4bb9f12
+tmp=$(mktemp -d)
+gh api "$src" | python -m daari.eval.schema_cohort "$tmp/manifest.json"
+cmp "$tmp/manifest.json" evals/schema/manifest.json
+gh api "$src" | python -m daari.eval.schema_cohort "$tmp/manifest.json" --verify evals/schema/paired.jsonl
+```
+
+SHA-256 of the compact manifest without its final newline:
+`5b459c3ddf680f2bc194316c9f3017749554bc795522cd8793f094fc997a7e56`.
+SHA-256 of `paired.jsonl` including newlines:
+`8b66903ab0d9cce37b58ea19ddb6f9df530054f4e423fa75ca3cb5a438126c66`.
+
+Optional **new inference** using the variables above and both pinned models
+already installed on loopback Ollama:
+
+```bash
+gh api "$src" | python -m daari.eval.schema_cohort "$tmp/manifest.json" --collect-local "$tmp/paired.jsonl"
+python -m daari.eval.schema_study "$tmp/manifest.json" "$tmp/paired.jsonl"
+```
+
+The original run used Ollama 0.34.4, `llama3.2:3b` and `llama3.1:8b`,
+temperature 0, seed 17, a 4,096-token context and a 24-token output cap.
+Model digests are in the manifest. The order within pairs was randomized
+with seed 20261218. The prompt asks for a boolean in a JSON object and
+includes only the schema and instance, never descriptions or labels.
+The grader compares the boolean with the suite's `valid` field. Invalid
+outputs fail; errors and timeouts are missing in paired comparisons but
+count as unsuccessful assignments. All 1,510 calls returned valid outputs.
+Reruns can differ across devices and runtimes.
+
+### Reading the replay
+
+On fit, 36 cases favored only 3B and 74 only 8B. With no cost penalty,
+the family rule chose 8B by a margin of 38/389. The length rule compares
+paired accuracy in buckets of ≤64, 65–160 and >160 characters (18, 197 and
+174 fit cases). Both rules favor 3B within one percentage point of a tie.
+Only the shortest bucket selected 3B; it had no validation examples.
+
+On validation, the 3B-only arm used 846 completion tokens and 17.934 summed
+call seconds; 8B and both selectors each replayed 1,206 tokens and 45.171
+seconds. These sums reuse observations, not end-to-end policy timings or
+monetary costs. Of the 27 additional correct answers for 8B over 3B, 23
+net gains came from `uniqueItems` (36 wins, 13 losses), two from the
+`contains` block (9, 7) and two from `multipleOf` (4, 2).
+
+The reliability estimates covered 141/141 cases per model. Mean squared
+error against binary correctness (Brier score, lower is better) was 0.3052
+for 3B and 0.2880 for 8B. Predicting each model's fit accuracy on every
+case did better (0.2414 and 0.2445). The **post-hoc** constant-answer
+checks instead predict validity itself: always true scored 86/141 and
+always false 55/141. Neither check was used to fit a rule.
 
 ## Paired local pilot
 
