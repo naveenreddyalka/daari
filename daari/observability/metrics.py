@@ -343,6 +343,10 @@ class Metrics:
     # kind → count of performance-spike webhooks newly fired (#2360).
     performance_alerts: dict[str, int] = field(default_factory=dict)
     responses_webhooks: dict[str, int] = field(default_factory=dict)
+    # Orphan background Responses jobs reclaimed after lease expiry (#1981).
+    responses_jobs_reclaimed: int = 0
+    # store → count of AtRestDecryptError on payload reads (#1981).
+    at_rest_decrypt_failures: dict[str, int] = field(default_factory=dict)
     batch_webhooks: dict[str, int] = field(default_factory=dict)
     org_enforcement_webhooks: dict[str, int] = field(default_factory=dict)
     soft_warnings: dict[str, int] = field(default_factory=dict)
@@ -616,6 +620,19 @@ class Metrics:
         label = (result or "").strip().lower() or "error"
         with self._lock:
             self.responses_webhooks[label] = self.responses_webhooks.get(label, 0) + 1
+
+    def record_responses_job_reclaimed(self) -> None:
+        """Background Responses job orphaned after lease expiry (#1981)."""
+        with self._lock:
+            self.responses_jobs_reclaimed += 1
+
+    def record_at_rest_decrypt_failure(self, store: str) -> None:
+        """At-rest ciphertext could not be opened (wrong/missing key, #1981)."""
+        label = (store or "").strip().lower() or "unknown"
+        with self._lock:
+            self.at_rest_decrypt_failures[label] = (
+                self.at_rest_decrypt_failures.get(label, 0) + 1
+            )
 
     def record_batch_webhook(self, result: str) -> None:
         """Batch completion webhook delivery outcome (#2069)."""
@@ -1060,6 +1077,8 @@ class Metrics:
                 "budget_alerts": dict(self.budget_alerts),
                 "performance_alerts": dict(sorted(self.performance_alerts.items())),
                 "responses_webhooks": dict(self.responses_webhooks),
+                "responses_jobs_reclaimed": self.responses_jobs_reclaimed,
+                "at_rest_decrypt_failures": dict(self.at_rest_decrypt_failures),
                 "batch_webhooks": dict(self.batch_webhooks),
                 "org_enforcement_webhooks": dict(self.org_enforcement_webhooks),
                 "soft_warnings": dict(self.soft_warnings),

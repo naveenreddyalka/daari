@@ -691,6 +691,34 @@ def test_grafana_dashboard_includes_responses_webhooks_panel():
     assert any("rate(" in expr for expr in exprs)
 
 
+def test_grafana_dashboard_includes_orphan_reclaim_and_at_rest_panels():
+    """Orphan reclaim + at-rest decrypt failure panels (#1981)."""
+    payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
+    reclaim = next(
+        (
+            p
+            for p in payload["panels"]
+            if "orphan" in p.get("title", "").lower() and "reclaim" in p.get("title", "").lower()
+        ),
+        None,
+    )
+    assert reclaim is not None, "expected an orphan reclaim panel"
+    reclaim_exprs = [t.get("expr", "") for t in reclaim.get("targets", [])]
+    assert any("daari_responses_jobs_reclaimed_total" in expr for expr in reclaim_exprs)
+    decrypt = next(
+        (
+            p
+            for p in payload["panels"]
+            if "at-rest" in p.get("title", "").lower() and "decrypt" in p.get("title", "").lower()
+        ),
+        None,
+    )
+    assert decrypt is not None, "expected an at-rest decrypt failures panel"
+    decrypt_exprs = [t.get("expr", "") for t in decrypt.get("targets", [])]
+    assert any("daari_at_rest_decrypt_failures_total" in expr for expr in decrypt_exprs)
+    assert any("store" in expr for expr in decrypt_exprs)
+
+
 def test_grafana_dashboard_includes_org_enforcement_webhooks_panel():
     """Org-enforcement webhook ingest counter should chart by result (#1935)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))

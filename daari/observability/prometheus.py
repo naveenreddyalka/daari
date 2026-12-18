@@ -861,6 +861,27 @@ def render_prometheus(
         for result, count in sorted(responses_webhooks.items()):
             lines.append(f"daari_responses_webhooks_total{_labels(result=result)} {int(count)}")
 
+    jobs_reclaimed = int(snap.get("responses_jobs_reclaimed") or 0)
+    if jobs_reclaimed:
+        lines.append(
+            "# HELP daari_responses_jobs_reclaimed_total Background Responses jobs "
+            "marked failed after an expired owner lease (orphan reclaim)."
+        )
+        lines.append("# TYPE daari_responses_jobs_reclaimed_total counter")
+        lines.append(f"daari_responses_jobs_reclaimed_total {jobs_reclaimed}")
+
+    at_rest_decrypt = snap.get("at_rest_decrypt_failures") or {}
+    if at_rest_decrypt:
+        lines.append(
+            "# HELP daari_at_rest_decrypt_failures_total At-rest ciphertext open "
+            "failures (wrong/missing key or AEAD auth), by store."
+        )
+        lines.append("# TYPE daari_at_rest_decrypt_failures_total counter")
+        for store, count in sorted(at_rest_decrypt.items()):
+            lines.append(
+                f"daari_at_rest_decrypt_failures_total{_labels(store=str(store))} {int(count)}"
+            )
+
     batch_webhooks = snap.get("batch_webhooks") or {}
     if batch_webhooks:
         lines.append(

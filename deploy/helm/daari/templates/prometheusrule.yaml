@@ -204,4 +204,26 @@ spec:
             description: "sum(rate(daari_org_enforcement_webhooks_total{result=\"error\"})) exceeds {{ ($pr.orgEnforcementWebhooksErrors).rateThreshold | default 0.01 }} — Anthropic org webhook ingest failing."
             runbook_url: {{ ($pr.orgEnforcementWebhooksErrors).runbookUrl | default "https://github.com/naveenreddyalka/daari/blob/main/docs/developer/guides/observability/metrics-prometheus.md#alert-pack" | quote }}
         {{- end }}
+        {{- if ($pr.atRestDecryptFailures).enabled | default true }}
+        - alert: DaariAtRestDecryptFailures
+          expr: sum(increase(daari_at_rest_decrypt_failures_total[{{ ($pr.atRestDecryptFailures).window | default "5m" }}])) > {{ ($pr.atRestDecryptFailures).threshold | default 0 }}
+          for: {{ ($pr.atRestDecryptFailures).for | default "0m" }}
+          labels:
+            severity: {{ ($pr.atRestDecryptFailures).severity | default "critical" | quote }}
+          annotations:
+            summary: "daari at-rest decrypt failures detected"
+            description: "increase(daari_at_rest_decrypt_failures_total) is above {{ ($pr.atRestDecryptFailures).threshold | default 0 }} — wrong/missing security.at_rest_key or AEAD auth failure on a payload store."
+            runbook_url: {{ ($pr.atRestDecryptFailures).runbookUrl | default "https://github.com/naveenreddyalka/daari/blob/main/docs/developer/guides/observability/metrics-prometheus.md#alert-pack" | quote }}
+        {{- end }}
+        {{- if ($pr.responsesJobsReclaimed).enabled | default true }}
+        - alert: DaariResponsesJobsReclaimed
+          expr: sum(rate(daari_responses_jobs_reclaimed_total[{{ ($pr.responsesJobsReclaimed).window | default "5m" }}])) > {{ ($pr.responsesJobsReclaimed).rateThreshold | default 0.01 }}
+          for: {{ ($pr.responsesJobsReclaimed).for | default "5m" }}
+          labels:
+            severity: {{ ($pr.responsesJobsReclaimed).severity | default "warning" | quote }}
+          annotations:
+            summary: "daari Responses orphan reclaim rate elevated"
+            description: "rate(daari_responses_jobs_reclaimed_total) exceeds {{ ($pr.responsesJobsReclaimed).rateThreshold | default 0.01 }} — background jobs failing after expired owner leases (crash-looping workers)."
+            runbook_url: {{ ($pr.responsesJobsReclaimed).runbookUrl | default "https://github.com/naveenreddyalka/daari/blob/main/docs/developer/guides/observability/metrics-prometheus.md#alert-pack" | quote }}
+        {{- end }}
 {{- end }}

@@ -373,6 +373,8 @@ _PROMETHEUS_RULE_METRICS = (
     "daari_anthropic_enforced_profiles",
     "daari_responses_webhooks_total",
     "daari_org_enforcement_webhooks_total",
+    "daari_at_rest_decrypt_failures_total",
+    "daari_responses_jobs_reclaimed_total",
 )
 
 
@@ -455,6 +457,8 @@ class TestHelmPrometheusRules:
         assert "DaariAnthropicEnforcedProfiles" in alert_names
         assert "DaariResponsesWebhooksErrors" in alert_names
         assert "DaariOrgEnforcementWebhooksErrors" in alert_names
+        assert "DaariAtRestDecryptFailures" in alert_names
+        assert "DaariResponsesJobsReclaimed" in alert_names
         assert "service_tier_degraded" in all_expr
         assert "anthropic_sampling_stripped" in all_expr
         assert "anthropic_document_stripped" in all_expr

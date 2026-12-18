@@ -139,10 +139,10 @@ class ResponseStore:
             ).fetchone()
         if row is None:
             return None
-        body = loads_json_maybe_sealed(row[0])
+        body = loads_json_maybe_sealed(row[0], store="responses")
         if not isinstance(body, dict):
             body = {}
-        conversation = loads_json_maybe_sealed(row[1])
+        conversation = loads_json_maybe_sealed(row[1], store="responses")
         body["_conversation"] = conversation if isinstance(conversation, list) else []
         body["_owner_key_id"] = row[2]
         body["_job_owner"] = row[3]
