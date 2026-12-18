@@ -10871,6 +10871,16 @@ voice / format**. Covered by `tests/unit/test_speech.py` and
 (gauge semantics unchanged). Covered by `tests/unit/test_prometheus.py` and
 `tests/unit/test_grafana_dashboard.py`.
 
+### Observability: Phonon response_format coerce Prometheus counter ([#1967](https://github.com/naveenreddyalka/daari/issues/1967))
+
+<!-- tracking:#1967 -->
+**Status:** Done (2026-12-17). Document and pin render-path coverage for
+`daari_tts_phonon_format_coerced_total{requested,served}` (incremented on Phonon
+`response_format` rewrites since #1961). Metrics guide series table + unit tests
+on the Prometheus render path. Audio bytes unchanged. Covered by
+`tests/unit/test_prometheus.py`, `tests/unit/test_speech.py`,
+`tests/unit/test_metrics_prometheus_docs.py`.
+
 
 ## How to update
 

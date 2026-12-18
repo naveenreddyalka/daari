@@ -38,6 +38,7 @@ def test_metrics_prometheus_series_table_is_contiguous() -> None:
     assert any("daari_responses_truncation_auto_total" in row for row in body)
     assert any("daari_responses_truncation_rejected_total" in row for row in body)
     assert any("daari_server_tool_cost_usd_total" in row for row in body)
+    assert any("daari_tts_phonon_format_coerced_total" in row for row in body)
     assert any("daari_regional_processing_applied_total" in row for row in body)
     assert any("daari_regional_processing_uplift_usd_total" in row for row in body)
     assert any("daari_frontier_binding_total" in row for row in body)
