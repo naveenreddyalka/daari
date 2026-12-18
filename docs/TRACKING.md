@@ -10934,6 +10934,15 @@ continuation, `agent_access_default_deny` 403, pricing `alias_of` cost/meta,
 and opt-in `observability.team_metrics` Prometheus `team=` labels. Covered by
 `tests/integration/test_wave_1029_1030_gateway.py`.
 
+### Guard Lt live-fetch against SSRF ([#2676](https://github.com/naveenreddyalka/daari/issues/2676))
+
+<!-- tracking:#2676 -->
+**Status:** Done (2026-12-18). `_run_live_fetch` validates prompt-supplied URLs
+with `validate_egress_url` before each hop (no blind redirects); blocked
+targets return `Lt-fetch` with `warning=egress_blocked` and no network I/O;
+`frontier.trusted_custom_hosts` / `TRUSTED_CUSTOM_HOSTS` still allowlist.
+Covered by `tests/unit/test_live_fetch_egress.py`.
+
 
 ## How to update
 
