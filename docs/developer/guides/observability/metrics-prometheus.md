@@ -171,10 +171,13 @@ beside input/output cost USD. The legend is the `tool` label.
 `sum by (outcome) (rate(daari_virtual_model_slo_demotion_total[5m]))` for
 `demoted` / `within` pressure next to selection-by-mode (#2169).
 
-Per-team traffic (requires `observability.team_metrics=true`):
+Per-team traffic (requires `observability.team_metrics=true`). Overview Grafana
+charts **Requests by team** and **Errors by team** on the same series; with the
+flag off those panels stay empty and `/metrics` stays byte-identical:
 
 ```promql
 sum by (team) (rate(daari_requests_total[5m]))
+sum by (team) (rate(daari_errors_total[5m]))
 ```
 
 Per-key FinOps (requires `observability.key_metrics=true`; default off for

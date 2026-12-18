@@ -1415,6 +1415,44 @@
           "refId": "A"
         }
       ]
+    },
+    {
+      "id": 70,
+      "title": "Requests by team",
+      "description": "Requires observability.team_metrics=true. Request rate by bounded team label on daari_requests_total (`sum by (team) (rate(daari_requests_total[5m]))`); default off keeps exposition byte-identical (#2020).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 288
+      },
+      "targets": [
+        {
+          "expr": "sum by (team) (rate(daari_requests_total[5m]))",
+          "legendFormat": "{{team}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 71,
+      "title": "Errors by team",
+      "description": "Requires observability.team_metrics=true. Error rate by bounded team label on daari_errors_total (`sum by (team) (rate(daari_errors_total[5m]))`); default off keeps exposition byte-identical (#2020).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 288
+      },
+      "targets": [
+        {
+          "expr": "sum by (team) (rate(daari_errors_total[5m]))",
+          "legendFormat": "{{team}}",
+          "refId": "A"
+        }
+      ]
     }
   ],
   "refresh": "30s",
