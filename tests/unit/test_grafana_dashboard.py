@@ -936,3 +936,46 @@ def test_grafana_dashboard_includes_signal_override_panel():
         assert any("rate(" in expr for expr in exprs)
         assert any("rule" in expr for expr in exprs)
     assert DASHBOARD.read_bytes() == helm.read_bytes()
+
+
+def test_grafana_dashboard_includes_team_metrics_panels():
+    """Opt-in team-labeled request/error rates on both dashboard copies (#2020)."""
+    helm = ROOT / "deploy" / "helm" / "daari" / "files" / "grafana" / "daari-dashboard.json"
+    for path in (DASHBOARD, helm):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        requests = next(
+            (
+                p
+                for p in payload["panels"]
+                if "request" in p.get("title", "").lower()
+                and "team" in p.get("title", "").lower()
+            ),
+            None,
+        )
+        assert requests is not None, f"expected a requests-by-team panel in {path}"
+        req_exprs = [t.get("expr", "") for t in requests.get("targets", [])]
+        assert any(
+            "sum by (team)" in expr and "daari_requests_total" in expr for expr in req_exprs
+        )
+        assert any("rate(" in expr for expr in req_exprs)
+        req_desc = (requests.get("description") or "").lower()
+        assert "team_metrics" in req_desc
+
+        errors = next(
+            (
+                p
+                for p in payload["panels"]
+                if "error" in p.get("title", "").lower()
+                and "team" in p.get("title", "").lower()
+            ),
+            None,
+        )
+        assert errors is not None, f"expected an errors-by-team panel in {path}"
+        err_exprs = [t.get("expr", "") for t in errors.get("targets", [])]
+        assert any(
+            "sum by (team)" in expr and "daari_errors_total" in expr for expr in err_exprs
+        )
+        assert any("rate(" in expr for expr in err_exprs)
+        err_desc = (errors.get("description") or "").lower()
+        assert "team_metrics" in err_desc
+    assert DASHBOARD.read_bytes() == helm.read_bytes()

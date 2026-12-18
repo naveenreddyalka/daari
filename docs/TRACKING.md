@@ -10909,6 +10909,15 @@ judgment reuse. Metrics guide series table. Covered by
 copies; capacity-helm + metrics guide mention. Covered by
 `tests/unit/test_grafana_dashboard.py`.
 
+### Observability: Grafana panels for team-labeled rates ([#2020](https://github.com/naveenreddyalka/daari/issues/2020))
+
+<!-- tracking:#2020 -->
+**Status:** Done (2026-12-18). Overview **Requests by team** /
+**Errors by team** panels on `sum by (team) (rate(daari_*_total[5m]))` in both
+dashboard copies; descriptions + metrics guide note
+`observability.team_metrics` (default off). Covered by
+`tests/unit/test_grafana_dashboard.py`.
+
 
 ## How to update
 
