@@ -10891,6 +10891,16 @@ sustained reclaim). Covered by `tests/unit/test_responses_job_lease.py`,
 `tests/unit/test_at_rest_encryption.py`, `tests/unit/test_prometheus.py`,
 `tests/unit/test_grafana_dashboard.py`, `tests/unit/test_helm_chart.py`.
 
+### Observability: Decisions L0 cache-hit Prometheus counter ([#1987](https://github.com/naveenreddyalka/daari/issues/1987))
+
+<!-- tracking:#1987 -->
+**Status:** Done (2026-12-18). `decisions_cache_hits` on stats snapshot;
+`daari_decisions_cache_hits_total` on `/metrics` (increments in
+`_serve_decisions_cache_hit`). Distinct from chat L0 so FinOps can page typed
+judgment reuse. Metrics guide series table. Covered by
+`tests/unit/test_prometheus.py`, `tests/unit/test_decisions.py`,
+`tests/unit/test_metrics_prometheus_docs.py`.
+
 
 ## How to update
 

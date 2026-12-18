@@ -177,6 +177,23 @@ class TestRenderPrometheus:
         assert snap["auto_caching_applied"] == 2
         assert snap["auto_caching_client_preserved"] == 1
 
+    def test_decisions_cache_hits_zero_on_empty_metrics(self):
+        """Exporter must emit decisions L0 cache-hit series even when unused (#1987)."""
+        text = render_prometheus(Metrics())
+        assert "# HELP daari_decisions_cache_hits_total" in text
+        assert "# TYPE daari_decisions_cache_hits_total counter" in text
+        assert "daari_decisions_cache_hits_total 0" in text
+
+    def test_decisions_cache_hits_increments_on_record(self):
+        """A recorded decisions L0 hit must bump stats + Prometheus (#1987)."""
+        metrics = Metrics()
+        metrics.record_decisions_cache_hit()
+        metrics.record_decisions_cache_hit()
+        snap = metrics.snapshot(include_histograms=True)
+        assert snap["decisions_cache_hits"] == 2
+        text = render_prometheus(metrics)
+        assert "daari_decisions_cache_hits_total 2" in text
+
     def test_mcp_grant_denied_zero_on_empty_metrics(self):
         """Exporter must emit mcp_grant_denied series even when unused (#1390)."""
         text = render_prometheus(Metrics())

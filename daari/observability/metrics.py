@@ -404,6 +404,8 @@ class Metrics:
     signal_override: dict[str, int] = field(default_factory=dict)
     mcp_grant_denied: int = 0
     agent_access_denied: int = 0
+    # POST /v1/decisions L0 exact-cache hits (#1987). Distinct from chat L0.
+    decisions_cache_hits: int = 0
     # outcome → count for optional systemone decision classifier (#1452).
     decision_classifier: dict[str, int] = field(default_factory=dict)
     decision_classifier_latency: TtftStats = field(default_factory=TtftStats)
@@ -872,6 +874,11 @@ class Metrics:
         with self._lock:
             self.agent_access_denied += 1
 
+    def record_decisions_cache_hit(self) -> None:
+        """POST /v1/decisions served from L0 exact cache (#1987)."""
+        with self._lock:
+            self.decisions_cache_hits += 1
+
     def record_cache_invalidate(
         self,
         *,
@@ -1116,6 +1123,7 @@ class Metrics:
                 "signal_override": dict(self.signal_override),
                 "mcp_grant_denied": self.mcp_grant_denied,
                 "agent_access_denied": self.agent_access_denied,
+                "decisions_cache_hits": self.decisions_cache_hits,
                 "cache_invalidate": dict(self.cache_invalidate),
                 "cache_invalidate_entries_removed": dict(self.cache_invalidate_entries_removed),
                 "gzip": dict(self.gzip),
