@@ -1300,7 +1300,7 @@
     {
       "id": 64,
       "title": "Stream fallback continue (midstream)",
-      "description": "Opt-in midstream continuation after a dying stream hop (`rate(daari_stream_fallback_continue_total[5m])`). Fires only when `routing.stream_fallback_continue` is enabled — not ordinary tier fallback. Series stays flat when the dial is off; place beside stream_incomplete / host failover pressure (#2304).",
+      "description": "Opt-in midstream continuation after a dying stream hop (`rate(daari_stream_fallback_continue_total[5m])`). Fires only when `routing.stream_fallback_continue` is enabled \u2014 not ordinary tier fallback. Series stays flat when the dial is off; place beside stream_incomplete / host failover pressure (#2304).",
       "type": "timeseries",
       "gridPos": {
         "h": 8,
@@ -1320,7 +1320,7 @@
       "id": 65,
       "title": "Server-side tool fee USD",
       "type": "timeseries",
-      "description": "Server-side tool fees that do not scale with tokens: `sum by (tool) (increase(daari_server_tool_cost_usd_total[$__rate_interval]))` over the dashboard window. Legend is the `tool` label (`web_search`, `file_search`, `web_fetch`, `code_execution`, …). Place beside the input/output cost USD panel.",
+      "description": "Server-side tool fees that do not scale with tokens: `sum by (tool) (increase(daari_server_tool_cost_usd_total[$__rate_interval]))` over the dashboard window. Legend is the `tool` label (`web_search`, `file_search`, `web_fetch`, `code_execution`, \u2026). Place beside the input/output cost USD panel.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1381,7 +1381,7 @@
     {
       "id": 68,
       "title": "At-rest decrypt failures by store",
-      "description": "Ciphertext open failures (`daari_at_rest_decrypt_failures_total`) by store — wrong/missing `security.at_rest_key` or AEAD auth failure. Any non-zero increase is page-worthy (#1981).",
+      "description": "Ciphertext open failures (`daari_at_rest_decrypt_failures_total`) by store \u2014 wrong/missing `security.at_rest_key` or AEAD auth failure. Any non-zero increase is page-worthy (#1981).",
       "type": "timeseries",
       "gridPos": {
         "h": 8,
@@ -1393,6 +1393,25 @@
         {
           "expr": "sum by (store) (rate(daari_at_rest_decrypt_failures_total[5m])) or vector(0)",
           "legendFormat": "{{store}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 69,
+      "title": "Signal overrides by rule",
+      "description": "routing.signal_overrides matches (`daari_signal_override_total`) by rule. Flat when no override fires; a dead rule stays at zero while traffic continues (#2015).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 280
+      },
+      "targets": [
+        {
+          "expr": "sum by (rule) (rate(daari_signal_override_total[5m]))",
+          "legendFormat": "{{rule}}",
           "refId": "A"
         }
       ]

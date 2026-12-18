@@ -240,6 +240,11 @@ ConfigMap embedding `deploy/grafana/daari-dashboard.json` (packaged under
 so the common Grafana sidecar / kube-prometheus-stack dashboard importer picks
 it up; override `grafanaDashboard.labels` / `annotations` for your operator.
 
+The overview includes a **Signal overrides by rule** panel on
+`sum by (rule) (rate(daari_signal_override_total[5m]))` so operators can see
+which `routing.signal_overrides` rules fire (and which stay dead) next to the
+router they govern.
+
 ```yaml
 grafanaDashboard:
   enabled: true

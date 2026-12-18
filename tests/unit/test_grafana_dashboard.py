@@ -915,3 +915,24 @@ def test_grafana_dashboard_includes_tts_volume_panel():
     exprs = " ".join(t.get("expr", "") for t in panel.get("targets", []))
     assert "daari_tts_requests_total" in exprs
     assert "daari_tts_audio_bytes_total" in exprs
+
+
+def test_grafana_dashboard_includes_signal_override_panel():
+    """routing.signal_overrides match rate by rule on both dashboard copies (#2015)."""
+    helm = ROOT / "deploy" / "helm" / "daari" / "files" / "grafana" / "daari-dashboard.json"
+    for path in (DASHBOARD, helm):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        panel = next(
+            (
+                p
+                for p in payload["panels"]
+                if "signal override" in p.get("title", "").lower()
+            ),
+            None,
+        )
+        assert panel is not None, f"expected a signal-override panel in {path}"
+        exprs = [t.get("expr", "") for t in panel.get("targets", [])]
+        assert any("daari_signal_override_total" in expr for expr in exprs)
+        assert any("rate(" in expr for expr in exprs)
+        assert any("rule" in expr for expr in exprs)
+    assert DASHBOARD.read_bytes() == helm.read_bytes()

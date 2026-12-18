@@ -10901,6 +10901,14 @@ judgment reuse. Metrics guide series table. Covered by
 `tests/unit/test_prometheus.py`, `tests/unit/test_decisions.py`,
 `tests/unit/test_metrics_prometheus_docs.py`.
 
+### Observability: Grafana panel for signal_override by rule ([#2015](https://github.com/naveenreddyalka/daari/issues/2015))
+
+<!-- tracking:#2015 -->
+**Status:** Done (2026-12-18). Overview **Signal overrides by rule** panel on
+`sum by (rule) (rate(daari_signal_override_total[5m]))` in both dashboard
+copies; capacity-helm + metrics guide mention. Covered by
+`tests/unit/test_grafana_dashboard.py`.
+
 
 ## How to update
 
