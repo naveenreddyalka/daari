@@ -640,6 +640,7 @@ def _reclaim_expired_job(
     stored: dict[str, Any] | None,
     *,
     notify_ctx: Any | None = None,
+    metrics: Any | None = None,
 ) -> dict[str, Any] | None:
     """Persist ``failed`` when a queued/in_progress row's lease has expired (#1957).
 
@@ -687,6 +688,11 @@ def _reclaim_expired_job(
             "lease_expires_at": lease_at,
         },
     )
+    metrics = metrics or (
+        getattr(notify_ctx, "metrics", None) if notify_ctx is not None else None
+    )
+    if metrics is not None and hasattr(metrics, "record_responses_job_reclaimed"):
+        metrics.record_responses_job_reclaimed()
     if notify_ctx is not None:
         _notify_responses_completion(notify_ctx, failed)
     return failed

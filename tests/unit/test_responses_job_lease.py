@@ -83,6 +83,9 @@ def test_postgres_memory_lease_roundtrip():
 
 
 def test_reclaim_expired_persists_failed_and_logs(tmp_path, monkeypatch):
+    from daari.observability.metrics import Metrics
+    from daari.observability.prometheus import render_prometheus
+
     store = ResponseStore(tmp_path / "r.sqlite3")
     store.put(
         "resp_orphan",
@@ -96,7 +99,10 @@ def test_reclaim_expired_persists_failed_and_logs(tmp_path, monkeypatch):
         events.append((name, dict(fields or {})))
 
     monkeypatch.setattr("daari.gateway.responses.log_gateway_event", capture)
-    body = _reclaim_expired_job(store, "resp_orphan", store.get("resp_orphan"))
+    metrics = Metrics()
+    body = _reclaim_expired_job(
+        store, "resp_orphan", store.get("resp_orphan"), metrics=metrics
+    )
     assert body is not None
     assert body["status"] == "failed"
     assert "orphan" in body["error"]["message"].lower()
@@ -104,6 +110,10 @@ def test_reclaim_expired_persists_failed_and_logs(tmp_path, monkeypatch):
     assert persisted is not None
     assert persisted["status"] == "failed"
     assert any(name == "responses.job_lease_reclaimed" for name, _ in events)
+    assert metrics.responses_jobs_reclaimed == 1
+    prom = render_prometheus(metrics)
+    assert "# HELP daari_responses_jobs_reclaimed_total" in prom
+    assert "daari_responses_jobs_reclaimed_total 1" in prom
 
 
 def test_reclaim_skips_fresh_lease(tmp_path):

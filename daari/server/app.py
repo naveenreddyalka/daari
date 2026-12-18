@@ -115,6 +115,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         app.state.ctx = AppContext.from_settings(resolved)
         app.state.ctx.virtual_key_store = vk_store
+        from daari.security.at_rest import set_decrypt_failure_hook
+
+        set_decrypt_failure_hook(app.state.ctx.metrics.record_at_rest_decrypt_failure)
         if bool(getattr(resolved.observability, "team_metrics", False)):
             from daari.observability.metrics import sync_team_metrics_allowlist
 

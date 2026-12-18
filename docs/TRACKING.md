@@ -10881,6 +10881,16 @@ on the Prometheus render path. Audio bytes unchanged. Covered by
 `tests/unit/test_prometheus.py`, `tests/unit/test_speech.py`,
 `tests/unit/test_metrics_prometheus_docs.py`.
 
+### Observability: orphan reclaim + at-rest decrypt counters ([#1981](https://github.com/naveenreddyalka/daari/issues/1981))
+
+<!-- tracking:#1981 -->
+**Status:** Done (2026-12-18). `daari_responses_jobs_reclaimed_total` on lease
+orphan reclaim; `daari_at_rest_decrypt_failures_total{store}` on ciphertext open
+failures. Overview Grafana panels + PrometheusRule (critical decrypt, warn
+sustained reclaim). Covered by `tests/unit/test_responses_job_lease.py`,
+`tests/unit/test_at_rest_encryption.py`, `tests/unit/test_prometheus.py`,
+`tests/unit/test_grafana_dashboard.py`, `tests/unit/test_helm_chart.py`.
+
 
 ## How to update
 

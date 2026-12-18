@@ -382,3 +382,22 @@ def test_phonon_response_format_coerced_render_path():
     assert 'daari_tts_phonon_format_coerced_total{requested="opus",served="wav"} 1' in text
     # Flat scrape until first coercion (tiny cardinality: known format tokens only).
     assert "daari_tts_phonon_format_coerced_total" not in render_prometheus(Metrics())
+
+
+def test_orphan_reclaim_and_at_rest_decrypt_render_path():
+    """Orphan reclaim + at-rest decrypt failure counters (#1981)."""
+    metrics = Metrics()
+    metrics.record_responses_job_reclaimed()
+    metrics.record_at_rest_decrypt_failure("responses")
+    metrics.record_at_rest_decrypt_failure("cache")
+    text = render_prometheus(metrics)
+    assert "# HELP daari_responses_jobs_reclaimed_total" in text
+    assert "# TYPE daari_responses_jobs_reclaimed_total counter" in text
+    assert "daari_responses_jobs_reclaimed_total 1" in text
+    assert "# HELP daari_at_rest_decrypt_failures_total" in text
+    assert "# TYPE daari_at_rest_decrypt_failures_total counter" in text
+    assert 'daari_at_rest_decrypt_failures_total{store="responses"} 1' in text
+    assert 'daari_at_rest_decrypt_failures_total{store="cache"} 1' in text
+    empty = render_prometheus(Metrics())
+    assert "daari_responses_jobs_reclaimed_total" not in empty
+    assert "daari_at_rest_decrypt_failures_total" not in empty

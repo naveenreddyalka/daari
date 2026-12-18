@@ -1358,6 +1358,44 @@
           "refId": "B"
         }
       ]
+    },
+    {
+      "id": 67,
+      "title": "Responses orphan reclaim rate",
+      "description": "Background Responses jobs marked failed after an expired owner lease (`rate(daari_responses_jobs_reclaimed_total[5m])`). Sustained rate means crash-looping workers leaving orphans (#1981).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 272
+      },
+      "targets": [
+        {
+          "expr": "rate(daari_responses_jobs_reclaimed_total[5m]) or vector(0)",
+          "legendFormat": "reclaimed",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 68,
+      "title": "At-rest decrypt failures by store",
+      "description": "Ciphertext open failures (`daari_at_rest_decrypt_failures_total`) by store — wrong/missing `security.at_rest_key` or AEAD auth failure. Any non-zero increase is page-worthy (#1981).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 280
+      },
+      "targets": [
+        {
+          "expr": "sum by (store) (rate(daari_at_rest_decrypt_failures_total[5m])) or vector(0)",
+          "legendFormat": "{{store}}",
+          "refId": "A"
+        }
+      ]
     }
   ],
   "refresh": "30s",
