@@ -996,6 +996,7 @@ def _serve_decisions_cache_hit(
             output_tokens=max(0, output_tokens),
             latency_ms=latency_ms,
         )
+        metrics.record_decisions_cache_hit()
     ledger = getattr(getattr(ctx, "router", None), "usage_ledger", None)
     if ledger is not None:
         ledger.record(

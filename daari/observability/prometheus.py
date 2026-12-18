@@ -200,6 +200,12 @@ def render_prometheus(
     lines.append("# HELP daari_cache_false_hits_avoided_total L1 hits vetoed by verification.")
     lines.append("# TYPE daari_cache_false_hits_avoided_total counter")
     lines.append(f"daari_cache_false_hits_avoided_total {snap.get('cache_false_hits_avoided', 0)}")
+    lines.append(
+        "# HELP daari_decisions_cache_hits_total POST /v1/decisions served "
+        "from L0 exact cache (local judgment reuse; distinct from chat L0)."
+    )
+    lines.append("# TYPE daari_decisions_cache_hits_total counter")
+    lines.append(f"daari_decisions_cache_hits_total {snap.get('decisions_cache_hits', 0)}")
 
     cache_invalidate = snap.get("cache_invalidate") or {}
     lines.append(

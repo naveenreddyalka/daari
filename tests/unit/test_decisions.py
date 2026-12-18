@@ -949,6 +949,12 @@ async def test_decisions_l0_exact_cache_hit(settings, monkeypatch):
     assert calls["n"] == 1
     assert second.headers.get("x-daari-cache") == "hit"
     assert app.state.ctx.metrics.tiers["L0"].cache_hits >= 1
+    assert app.state.ctx.metrics.decisions_cache_hits >= 1
+    from daari.observability.prometheus import render_prometheus
+
+    text = render_prometheus(app.state.ctx.metrics)
+    assert "daari_decisions_cache_hits_total" in text
+    assert app.state.ctx.metrics.snapshot(include_histograms=True)["decisions_cache_hits"] >= 1
 
 
 @pytest.mark.asyncio

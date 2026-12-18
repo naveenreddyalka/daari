@@ -33,6 +33,7 @@ def test_metrics_prometheus_series_table_is_contiguous() -> None:
     assert any("daari_decision_classifier_total" in row for row in body)
     assert any("daari_decision_classifier_latency_ms" in row for row in body)
     assert any("daari_cache_write_tokens_total" in row for row in body)
+    assert any("daari_decisions_cache_hits_total" in row for row in body)
     assert any("daari_cost_input_usd_total" in row for row in body)
     assert any("daari_cost_output_usd_total" in row for row in body)
     assert any("daari_responses_truncation_auto_total" in row for row in body)
