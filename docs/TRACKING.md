@@ -10926,6 +10926,14 @@ dashboard copies; descriptions + metrics guide note
 (`team="-"` collapse); quiet when off or a team exists. Covered by
 `tests/unit/test_doctor_team_metrics.py`.
 
+### Gateway-flow fence for the 10-29/30 wave ([#2041](https://github.com/naveenreddyalka/daari/issues/2041))
+
+<!-- tracking:#2041 -->
+**Status:** Done (2026-12-18). Hermetic fence for mid-stream fallback
+continuation, `agent_access_default_deny` 403, pricing `alias_of` cost/meta,
+and opt-in `observability.team_metrics` Prometheus `team=` labels. Covered by
+`tests/integration/test_wave_1029_1030_gateway.py`.
+
 
 ## How to update
 
