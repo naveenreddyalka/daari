@@ -10952,6 +10952,15 @@ reserved cases were not run. Neither fitted selector improved on fixed 8B.
 One external suite is not a multi-project test. Covered by
 `tests/unit/test_schema_cohort.py`.
 
+### Gateway-flow fence for the 10-30/31 overnight wave ([#2054](https://github.com/naveenreddyalka/daari/issues/2054))
+
+<!-- tracking:#2054 -->
+**Status:** Done (2026-12-18). Hermetic fence for virtual-model ordered failover,
+PATCH `routing.signal_overrides` steering a chat, spend report `bucket=hour`
+(`YYYY-MM-DDTHH`), and PATCH `observability.team_metrics` flipping Prometheus
+`team=` labels. Does not duplicate #2041. Covered by
+`tests/integration/test_wave_1030_1031_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
