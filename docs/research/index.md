@@ -10,6 +10,12 @@ procedure, run a tool, try a local model, or pay for another attempt?
 
 ## What we know
 
+**[Refit the model selectors offline](evidence.md#json-schema-development-cohort).**
+On three validation blocks from the JSON Schema Test Suite, both fitted
+rules always chose 8B (83/141 correct). A post-hoc check that always
+answered “valid” got 86 right. The [paper](paper.md#54-selection-on-external-schema-examples)
+explains why this is a negative result and why one suite is not enough.
+
 **[Replay the paired pilot](evidence.md#paired-local-pilot).** On eight
 integer-list tasks with three seeds each, a checked 3B-first ladder
 matched 8B alone on verified success (11/24) but used 41 calls instead of

@@ -8,7 +8,7 @@ Route Cursor, Claude Code, and OpenAI-compatible clients through a local daemon.
 
 **Research:** [When is another model call worth it?](https://naveenreddyalka.github.io/daari/research/paper/) · [Reproduce the observations](https://naveenreddyalka.github.io/daari/research/evidence/) · [Proposed experiments and PRDs](https://naveenreddyalka.github.io/daari/research/)
 
-In our [local development pilot](https://naveenreddyalka.github.io/daari/research/evidence/#paired-local-pilot), trying a smaller model first with executable checks matched the larger model alone on 11 of 24 verified task-seed cases, but used 41 model calls instead of 24. The eight tasks are too few to claim a cost advantage. The separate [gateway benchmarks](https://naveenreddyalka.github.io/daari/developer/resources/benchmarks/) measure routing and latency.
+In our [local development pilot](https://naveenreddyalka.github.io/daari/research/evidence/#paired-local-pilot), trying a smaller model first with executable checks matched the larger model alone on 11 of 24 verified task-seed cases, but used 41 model calls instead of 24. In a separate [JSON Schema study](https://naveenreddyalka.github.io/daari/research/evidence/#json-schema-development-cohort), both fitted routing rules chose the larger model on all 141 validation examples. Neither study shows a cost advantage. The [gateway benchmarks](https://naveenreddyalka.github.io/daari/developer/resources/benchmarks/) measure routing and latency.
 
 ## Quick start
 

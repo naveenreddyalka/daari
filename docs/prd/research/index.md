@@ -36,8 +36,11 @@ implements the worked example below. The [paired pilot](../../research/evidence.
 now uses that ledger for model-generated candidates. The
 [decision helpers](https://github.com/naveenreddyalka/daari/blob/main/daari/eval/decision.py)
 implement a frequency classifier with disjoint calibration, pairwise
-outcome counts, legal-action filtering and bounded gain ranking. They
-require independent development support; the pilot tests fallback only.
+outcome counts, legal-action filtering and bounded gain ranking. The list
+pilot tests fallback only. A [separate schema study](../../research/evidence.md#json-schema-development-cohort)
+fits the first-model baseline on 389 examples and validates on disjoint
+keyword blocks. It did not improve over fixed 8B. The study does not meet
+the independent-project requirement for promotion.
 No production dispatch, paid reservation, live learning or deployment
 is enabled. The full experiment contract below remains proposed.
 
