@@ -3992,7 +3992,8 @@ class Settings(BaseSettings):
             "as a system prefix. Supports flat *.md files and AAIF Agent Skills "
             "packages (~/.daari/skills/<name>/SKILL.md, directory name = skill "
             "title). Nested depth beyond one level is ignored; empty/unreadable "
-            "SKILL.md is skipped."
+            "SKILL.md is skipped. Inventory without starting the daemon: "
+            "`daari skills list` (alias `daari skills ls`)."
         ),
     )
     # Named model access groups referenced by virtual keys and teams (#708).

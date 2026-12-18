@@ -7,7 +7,7 @@ OpenRouter is a **hosted marketplace** (400+ models, one key, price/latency rout
 | Where it runs | Their API | Your localhost (or your cluster) |
 | Default inference | Remote, billed | On-device $0 tiers first |
 | Model choice | Marketplace + provider object | Task-aware local tiers, then one L6 slot |
-| Privacy | Prompts leave the machine | Stay local until L6 |
+| Privacy | Prompts leave the machine | Depends on configured endpoints, shared services and permitted frontier use; [measurement protocol](../../research/protocol.md) |
 | License | Hosted product | Apache 2.0 |
 
 **Pick OpenRouter** when you want one key and many remote models.
@@ -157,6 +157,17 @@ fantasy. `/v1/models` cards mark text→audio modalities, streaming TTS,
 `mp3`/`pcm`/`wav` response formats, and voice count for discovery filters.
 Local Phonon / `lfm3-audio` speech stays $0 on the ledger. See
 [Budgets & frontier](../guides/configuration/budgets-frontier.md#seed-tts-30-openrouter).
+
+## Batch image generation schemas (2026-11-30)
+
+OpenRouter's 2026-11-30 API changelog added `BatchImageGenerationImage` and
+`BatchImageGenerationResponse` on `POST /batches`, `GET /batches/{id}`, and
+`GET /batches/{id}/results`, and extended `BatchSubmitBody` with
+`/v1/images/generations`. daari accepts that endpoint, keeps image-generation
+body fields through create, and returns `BatchImageGenerationResponse`-compatible
+objects (including `url` / `b64_json` the gateway already understands) on status
+and `/results`. See
+[Batches — Image generation batches](../guides/features/batches.md#image-generation-batches).
 
 ## Batch ChatAnnotation citations (2026-11-27)
 

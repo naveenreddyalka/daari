@@ -18,6 +18,8 @@ def test_chargeback_guide_names_transcription_tiers() -> None:
     assert "`L6`" in sentence
     assert "403" in sentence
     assert "501" in sentence
+    assert "authenticates" in text
+    assert "last_used_at" in text
 
 
 def test_chargeback_guide_names_translation_tier() -> None:

@@ -1,12 +1,16 @@
 # daari vs LiteLLM
 
+[Benchmark interpretation](../../research/evidence.md): the historical median
+latency ratio was 0.98× overall and 27× on five fast-path rows. This is
+an adapter comparison, not a measure of answer quality.
+
 LiteLLM is a **provider gateway**: one OpenAI-shaped API in front of 100+ cloud models. daari is a **local cost optimizer**: cache, tools, and Ollama/MLX first, frontier last. Local engine floor for OpenAI-compat slots is [llama.cpp v1.0.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0) ([operator guide](../guides/configuration/llamacpp-local-tier.md)).
 
 | | LiteLLM | daari |
 |--|---------|-------|
 | Job | Talk to many remote providers | Keep repeat agent work on your machine |
 | Default path | Cloud / configured backends | L0/L1 cache → tools → local → L6 |
-| Cache | Optional Redis/Qdrant | Built-in exact + semantic, measured false-hit rate |
+| Cache | Optional Redis/Qdrant | Built-in exact + semantic, sampled answer disagreement |
 | Router core | Rust router core behind a Python host (1.110+; Python core deleted) | Pure-Python single process, `pip install`, pdb-debuggable |
 | Spend accounting | SpendLogs ledger is the default path (1.110+) | On-box SQLite usage ledger (per-key / team / user / tier rows; Postgres is the optional control-plane store) |
 | FIPS mode | Startup gate + PBKDF2 / KBKDF hashes (1.110+) | **No FIPS gate** — watch row, not a parity claim |
@@ -100,8 +104,8 @@ PyPI quarantined the version; the Docker image was removed from Docker Hub /
 GHCR. Indicators include `/tmp/.pc_once_*` and `/tmp/remote_code_loader.lock`.
 
 **Do not** `pip install litellm==1.107.0` or pull `litellm/litellm:1.107.0`.
-Stay on LiteLLM **1.111.0** stable or **1.108.20** LTS (or skip LiteLLM
-entirely). Treat 1.107.0 as
+Stay on LiteLLM **1.111.0** GA (patch **1.111.1**) or **1.108.21** LTS (or skip
+LiteLLM entirely). Treat 1.107.0 as
 unsafe / do-not-install — not a feature comparison bar. Do **not** advertise
 compromised 1.107 watchables as safe.
 
@@ -120,10 +124,13 @@ LTS GA cut was
 **[v1.108.0](https://github.com/BerriAI/litellm/releases/tag/v1.108.0)**
 (2026-11-04); **1.108.2** was the fixes-only LTS patch (including spend/key
 401s while Postgres restarts). The **live LTS patch** is now
+**[v1.108.21](https://github.com/BerriAI/litellm/releases/tag/v1.108.21)**
+(2026-11-28; failed / pre-auth requests no longer write zero-cost spend-log
+and daily-usage rows). Prior LTS patches retained for history:
 **[v1.108.20](https://github.com/BerriAI/litellm/releases/tag/v1.108.20)**
 (2026-11-27; Anthropic non-string `tool_call_id` 400, cancelled OpenAI/Azure
 `/v1/responses` streams billed from provider usage, `GET /audit` 500 fix after
-team/key updates). Prior LTS patches retained for history:
+team/key updates),
 **[v1.108.17](https://github.com/BerriAI/litellm/releases/tag/v1.108.17)**
 (2026-11-24; streamed tool calls with end-only arguments, `chat-latest`
 first-prompt 400, FLAC duration billing, OpenAI Agents session $0-logging
@@ -152,10 +159,19 @@ fixes onto the 1.108 train — not a feature ship — and is superseded by the
 stable tags. **1.106.7** remains the final 1.106.x patch; do **not** treat
 compromised **1.107.0** as a support window. The **stable comparison floor**
 moved to **[1.111.0](https://github.com/BerriAI/litellm/releases/tag/v1.111.0)**
-(see below); keep **1.108.20** for LTS-pin buyers only (**1.112** and **1.113**
+(see below); keep **1.108.21** for LTS-pin buyers only (**1.112** and **1.113**
 remain pre-release holds, not promoted floors).
 
-**1.108.20 LTS highlights:** Anthropic requests with a non-string
+**1.108.21 LTS highlights:** LiteLLM stopped recording failed requests as
+zero-cost rows in spend logs and daily usage
+([#54608](https://github.com/BerriAI/litellm/issues/54608)); the same FinOps
+fix shipped on GA patch **1.111.1**. daari already matches pre-auth spend
+silence: missing, malformed, unknown, and expired credentials are marked as a
+pre-auth refusal so the usage ledger and opt-in spend log write **no `$0` row**
+and do not stamp `last_used_at` (`tests/unit/test_preauth_spend_skip.py`).
+Authenticated budget refusals still audit and increment reject metrics.
+
+**1.108.20 LTS highlights (history):** Anthropic requests with a non-string
 `tool_call_id` now return HTTP 400 instead of forwarding; cancelled
 OpenAI/Azure `/v1/responses` streams bill provider-reported usage instead of
 $0/estimate; `GET /audit` no longer 500s after team/key updates. daari's
@@ -298,8 +314,8 @@ comparison floor is now **1.111.0** (see below). Prior
 and
 [v1.109.0-dev.1](https://github.com/BerriAI/litellm/releases/tag/v1.109.0-dev.1)
 builds are superseded. The live LTS patch on the prior line is
-**[1.108.20](https://github.com/BerriAI/litellm/releases/tag/v1.108.20)**
-(2026-11-27; prior **1.108.17** retained in history). Feature notes and daari's stance:
+**[1.108.21](https://github.com/BerriAI/litellm/releases/tag/v1.108.21)**
+(2026-11-28; prior **1.108.20** / **1.108.17** retained in history). Feature notes and daari's stance:
 
 - **Client credential-field hygiene** — LiteLLM #51254 blocked client bodies
   from overriding admin deployment credential fields (`tenant_id`,
@@ -462,9 +478,15 @@ largest architectural cut of the year; daari's stance, stated factually:
 LiteLLM promoted
 **[v1.111.0](https://github.com/BerriAI/litellm/releases/tag/v1.111.0)** to
 **stable** on 2026-11-25; it is **GA** and the current **stable comparison
-floor** (**1.112** and **1.113** stay pre-release holds). The live LTS patch is
-**[1.108.20](https://github.com/BerriAI/litellm/releases/tag/v1.108.20)**
-(2026-11-27; prior **1.108.17** in history — see the 1.108 LTS section). The earlier
+floor** (**1.112** and **1.113** stay pre-release holds). Patch
+**[v1.111.1](https://github.com/BerriAI/litellm/releases/tag/v1.111.1)**
+(2026-11-29) carries the same FinOps fix as LTS **1.108.21**: failed /
+pre-auth requests no longer write zero-cost spend-log and daily-usage rows.
+The live LTS patch is
+**[1.108.21](https://github.com/BerriAI/litellm/releases/tag/v1.108.21)**
+(2026-11-28; prior **1.108.20** / **1.108.17** in history — see the 1.108 LTS
+section). daari already skips usage and spend rows for pre-authentication
+refusals (`tests/unit/test_preauth_spend_skip.py`). The earlier
 [v1.111.0-rc.1](https://docs.litellm.ai/release_notes/v1.111.0rc1/v1-111-0-rc-1)
 (2026-11-18) watch row is folded here — the GA promotion supersedes the
 RC-watch posture. Feature set mapped to daari parity / non-goals:

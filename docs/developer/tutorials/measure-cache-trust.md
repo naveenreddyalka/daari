@@ -12,6 +12,9 @@
 ## Verify
 
 Categories show sample counts and false-hit rates; diversity ratio is defined.
+The rate measures disagreement with a fresh answer. Inspect the sample count
+and grade examples independently before treating a difference as an error.
+See the [reproducible cache checks](../../research/evidence.md).
 
 ## Next
 

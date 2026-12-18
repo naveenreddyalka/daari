@@ -40,8 +40,8 @@ non-stream share the same in-flight map (#499 / #506). An upstream error
 clears the in-flight slot so the next attempt can retry.
 
 Ask-path L1 cold misses with the same normalized embed key likewise share
-one nearest lookup and one upstream fill (#517); agent turns still skip L1
-and keep exact-L0 singleflight only.
+one nearest lookup and one upstream fill (#517). Agent turns do not use
+this Ask-path coalescing; they keep exact-L0 singleflight.
 
 ## Escalation
 
@@ -52,7 +52,13 @@ Local models escalate on low confidence, latency budget miss, or capability gaps
 - Body: OpenRouter `cost_tier` / `plugins: [{id: "auto-router", cost_tier}]`
   (`low`→L3, `medium`→L4, `high`→L5, `xhigh`/`max`→L6). Header wins.
 
-Agent/`tool_calls` flows skip L1 and Lt/L2. Exact L0 is on for an identical full history + tools schema; changing the last tool result is a miss (ADR-0004 / G1).
+Agent flows skip ordinary L1 and Lt/L2. Exact L0 can serve identical history
+and tools. The non-streaming router can also check a semantic agent prefix
+with an exact hash of trailing tool results. A changed result invalidates
+that match. This reuses an answer, not a plan.
+
+On the ordinary local ladder, confidence is a length/refusal check, not a
+probability of correctness. See [the current gate and proposed alternatives](../../research/paper.md).
 
 ## Request-fact signals + overrides
 

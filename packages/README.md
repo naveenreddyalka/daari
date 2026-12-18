@@ -10,6 +10,9 @@ Non-Python daari surfaces live here. Each subfolder is an independent package wi
 
 **Rule:** These packages call the Python daemon over localhost. No routing logic here.
 
+See the [research overview](../docs/research/index.md) for what daemon
+metrics can establish and how the proposed routing changes will be evaluated.
+
 See [ADR-0013](../docs/adr/0013-monorepo-structure.md).
 
 Phase A–B: this directory may be empty except this README.

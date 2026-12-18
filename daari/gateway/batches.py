@@ -22,6 +22,8 @@ from daari.gateway.request_log import log_gateway_event
 from daari.observability.batch_webhooks import schedule_batch_completion_webhook
 from daari.security.at_rest import AtRestDecryptError, loads_json_maybe_sealed, seal_text
 
+_IMAGE_URL_TTL_SECONDS = 24 * 3600
+
 STATUS_VALIDATING = "validating"
 STATUS_FAILED = "failed"
 STATUS_IN_PROGRESS = "in_progress"
@@ -81,6 +83,60 @@ class BatchGovernance:
     cache_scope: str = "global"
     # Creating-request linked-billing snapshot; user_profile refused on drain (#2410).
     billing_policy: dict[str, Any] | None = None
+
+
+def batch_item_is_image_generation(endpoint: str | None, body: dict[str, Any] | None) -> bool:
+    """True when a batch item should drain through /v1/images/generations (#2564)."""
+    ep = (endpoint or "").strip().rstrip("/")
+    if ep.endswith("/images/generations"):
+        return True
+    if not isinstance(body, dict):
+        return False
+    prompt = str(body.get("prompt") or "").strip()
+    return bool(prompt) and "messages" not in body
+
+
+def shape_batch_image_generation_response(payload: Any) -> dict[str, Any]:
+    """Keep OpenRouter BatchImageGenerationResponse fields plus gateway image keys."""
+    raw = payload if isinstance(payload, dict) else {}
+    created = raw.get("created")
+    if not isinstance(created, int):
+        created = int(time.time())
+    expires_at = raw.get("expires_at")
+    if not isinstance(expires_at, int):
+        expires_at = created + _IMAGE_URL_TTL_SECONDS
+    data: list[dict[str, Any]] = []
+    for item in raw.get("data") or []:
+        if not isinstance(item, dict):
+            continue
+        row: dict[str, Any] = {}
+        for key in ("url", "b64_json", "revised_prompt", "media_type"):
+            if item.get(key) is not None:
+                row[key] = item[key]
+        if row:
+            data.append(row)
+    shaped: dict[str, Any] = {
+        "created": created,
+        "expires_at": expires_at,
+        "data": data,
+    }
+    image_id = raw.get("id")
+    if isinstance(image_id, str) and image_id.strip():
+        shaped["id"] = image_id
+    usage = raw.get("usage")
+    if isinstance(usage, dict):
+        shaped["usage"] = dict(usage)
+    missing = raw.get("missing_images")
+    if isinstance(missing, list):
+        shaped["missing_images"] = list(missing)
+    return shaped
+
+
+def public_batch_results(rows: Any) -> list[dict[str, Any]]:
+    """Forward known and unknown BatchResult objects; skip non-objects (#2564)."""
+    if not isinstance(rows, list):
+        return []
+    return [row for row in rows if isinstance(row, dict)]
 
 
 def batch_visible_to_caller(job: BatchJob, claims: Any | None) -> bool:
@@ -169,10 +225,13 @@ def _normalize_requests(raw: Iterable[Any] | None) -> list[BatchItem]:
         elif "messages" in entry:
             body = dict(entry)
             custom_id = str(entry.get("custom_id") or f"req_{uuid.uuid4().hex[:8]}")
+        elif "prompt" in entry:
+            body = dict(entry)
+            custom_id = str(entry.get("custom_id") or f"req_{uuid.uuid4().hex[:8]}")
         else:
             raise ValueError(
-                f"requests[{index}] must be a chat-completion body or "
-                "{custom_id, method, url, body}"
+                f"requests[{index}] must be a chat-completion body, an "
+                "image-generation body, or {custom_id, method, url, body}"
             )
         items.append(BatchItem(custom_id=custom_id, body=body))
     return items
@@ -624,8 +683,9 @@ class BatchStore:
             },
             "metadata": job.metadata,
         }
-        if job.results:
-            payload["results"] = job.results
+        public_results = public_batch_results(job.results)
+        if public_results:
+            payload["results"] = public_results
         skipped = sum(1 for item in job.items if item.status == ITEM_SKIPPED)
         if skipped:
             payload["request_counts"]["skipped"] = skipped

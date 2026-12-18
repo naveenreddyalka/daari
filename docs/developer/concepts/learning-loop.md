@@ -11,6 +11,15 @@
 5. **Collective** — anonymized stats export only (`daari learn export-stats`); never prompts
 6. **Propose defaults** — `daari learn propose-defaults` writes YAML proposals (never auto-promotes)
 
+## What the feedback means
+
+The optional learned router predicts a prompt category from local examples.
+It does not compare two models' probabilities of solving the task. The
+threshold tuner can change the configured decision threshold, but a binary
+score passes or fails identically throughout its 0.5–0.9 range.
+[Reproduce the distinction](../../research/evidence.md) or read the
+[proposed learning requirements](../../prd/research/index.md).
+
 ## Principles
 
 - On-device by default

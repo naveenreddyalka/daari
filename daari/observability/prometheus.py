@@ -66,12 +66,10 @@ def render_prometheus(
     if key_on:
         key_requests = snap.get("key_requests") or {}
         if not key_requests and not snap["tiers"]:
-            lines.append(f'daari_requests_total{_labels(key="-")} 0')
+            lines.append(f"daari_requests_total{_labels(key='-')} 0")
         elif not key_requests:
             for tier, stats in snap["tiers"].items():
-                lines.append(
-                    f"daari_requests_total{_labels(tier=tier, key='-')} {stats['count']}"
-                )
+                lines.append(f"daari_requests_total{_labels(tier=tier, key='-')} {stats['count']}")
         else:
             for key, count in sorted(key_requests.items()):
                 tier, _, key_id = str(key).partition(":")
@@ -90,13 +88,11 @@ def render_prometheus(
     elif team_on:
         team_requests = snap.get("team_requests") or {}
         if not team_requests and not snap["tiers"]:
-            lines.append(f'daari_requests_total{_labels(team="-")} 0')
+            lines.append(f"daari_requests_total{_labels(team='-')} 0")
         elif not team_requests:
             # Flag on but no team dims yet — attribute legacy tier totals to "-".
             for tier, stats in snap["tiers"].items():
-                lines.append(
-                    f"daari_requests_total{_labels(tier=tier, team='-')} {stats['count']}"
-                )
+                lines.append(f"daari_requests_total{_labels(tier=tier, team='-')} {stats['count']}")
         else:
             for key, count in sorted(team_requests.items()):
                 tier, _, team = str(key).partition(":")
@@ -136,7 +132,7 @@ def render_prometheus(
     if key_on:
         key_tokens = snap.get("key_tokens") or {}
         if not key_tokens and not tokens:
-            lines.append(f'daari_tokens_total{_labels(key="-")} 0')
+            lines.append(f"daari_tokens_total{_labels(key='-')} 0")
         elif not key_tokens:
             for key, count in tokens.items():
                 parts = str(key).split(":")
@@ -178,7 +174,7 @@ def render_prometheus(
     if team_on:
         team_errors = snap.get("team_errors") or {}
         if not team_errors and not errors_by_status:
-            lines.append(f'daari_errors_total{_labels(status="0", team="-")} 0')
+            lines.append(f"daari_errors_total{_labels(status='0', team='-')} 0")
         elif not team_errors:
             for status, count in sorted(errors_by_status.items(), key=lambda item: str(item[0])):
                 lines.append(
@@ -193,7 +189,7 @@ def render_prometheus(
                 )
     elif not errors_by_status:
         # Zero sample keeps the status label in the series set for scrapers (#1661).
-        lines.append(f'daari_errors_total{_labels(status="0")} 0')
+        lines.append(f"daari_errors_total{_labels(status='0')} 0")
     else:
         for status, count in sorted(errors_by_status.items(), key=lambda item: str(item[0])):
             lines.append(f"daari_errors_total{_labels(status=str(status))} {int(count)}")
@@ -239,7 +235,7 @@ def render_prometheus(
     gzip = snap.get("gzip") or {}
     lines.append(
         "# HELP daari_gzip_total Buffered JSON gzip outcomes "
-        '(result=compressed|skipped; skipped reasons: below_min|not_json|already_encoded|streaming).'
+        "(result=compressed|skipped; skipped reasons: below_min|not_json|already_encoded|streaming)."
     )
     lines.append("# TYPE daari_gzip_total counter")
     if not gzip:
@@ -247,14 +243,12 @@ def render_prometheus(
     else:
         for key, count in sorted(gzip.items()):
             if key == "compressed":
-                lines.append(f'daari_gzip_total{_labels(result="compressed")} {int(count)}')
+                lines.append(f"daari_gzip_total{_labels(result='compressed')} {int(count)}")
                 continue
             result, _, reason = str(key).partition(":")
             if result != "skipped" or not reason:
                 continue
-            lines.append(
-                f"daari_gzip_total{_labels(result=result, reason=reason)} {int(count)}"
-            )
+            lines.append(f"daari_gzip_total{_labels(result=result, reason=reason)} {int(count)}")
     lines.append(
         "# HELP daari_gzip_uncompressed_bytes_total "
         "Uncompressed JSON bytes on responses that were gzip-compressed."
@@ -279,9 +273,7 @@ def render_prometheus(
         lines.append("daari_cache_write_tokens_total 0")
     else:
         for ttl, count in sorted(cache_writes.items()):
-            lines.append(
-                f"daari_cache_write_tokens_total{_labels(ttl=str(ttl))} {int(count)}"
-            )
+            lines.append(f"daari_cache_write_tokens_total{_labels(ttl=str(ttl))} {int(count)}")
 
     lines.append(
         "# HELP daari_cost_input_usd_total "
@@ -292,7 +284,7 @@ def render_prometheus(
     if key_on:
         key_cost_in = snap.get("key_cost_input_usd") or {}
         if not key_cost_in:
-            lines.append(f'daari_cost_input_usd_total{_labels(key="-")} 0.0')
+            lines.append(f"daari_cost_input_usd_total{_labels(key='-')} 0.0")
         else:
             for key_id, amount in sorted(key_cost_in.items()):
                 lines.append(
@@ -309,7 +301,7 @@ def render_prometheus(
     if key_on:
         key_cost_out = snap.get("key_cost_output_usd") or {}
         if not key_cost_out:
-            lines.append(f'daari_cost_output_usd_total{_labels(key="-")} 0.0')
+            lines.append(f"daari_cost_output_usd_total{_labels(key='-')} 0.0")
         else:
             for key_id, amount in sorted(key_cost_out.items()):
                 lines.append(
@@ -329,9 +321,7 @@ def render_prometheus(
         usd = float(amount or 0.0)
         if usd <= 0.0:
             continue
-        lines.append(
-            f"daari_server_tool_cost_usd_total{_labels(tool=str(tool))} {usd}"
-        )
+        lines.append(f"daari_server_tool_cost_usd_total{_labels(tool=str(tool))} {usd}")
 
     lines.append(
         "# HELP daari_regional_processing_applied_total Frontier requests billed "
@@ -371,9 +361,7 @@ def render_prometheus(
         lines.append("daari_http_5xx_failover_total 0")
     else:
         for status, count in sorted(hops.items()):
-            lines.append(
-                f"daari_http_5xx_failover_total{_labels(status=str(status))} {int(count)}"
-            )
+            lines.append(f"daari_http_5xx_failover_total{_labels(status=str(status))} {int(count)}")
     lines.append(
         "# HELP daari_performance_alerts_total Performance spikes newly fired "
         "against the prior 7 days, by kind (spend, traffic, latency, error_rate)."
@@ -384,9 +372,7 @@ def render_prometheus(
         lines.append("daari_performance_alerts_total 0")
     else:
         for kind, count in sorted(performance.items()):
-            lines.append(
-                f"daari_performance_alerts_total{_labels(kind=str(kind))} {int(count)}"
-            )
+            lines.append(f"daari_performance_alerts_total{_labels(kind=str(kind))} {int(count)}")
     lines.append(
         "# HELP daari_request_deadline_exceeded_total "
         "Requests that hit the wall-clock deadline before a tier succeeded."
@@ -422,8 +408,7 @@ def render_prometheus(
     )
     lines.append("# TYPE daari_responses_truncation_rejected_total counter")
     lines.append(
-        "daari_responses_truncation_rejected_total "
-        f"{snap.get('responses_truncation_rejected', 0)}"
+        f"daari_responses_truncation_rejected_total {snap.get('responses_truncation_rejected', 0)}"
     )
     lines.append(
         "# HELP daari_responses_truncation_tokens_dropped_total Estimated tokens "
@@ -448,25 +433,20 @@ def render_prometheus(
     )
     lines.append("# TYPE daari_auto_caching_client_preserved_total counter")
     lines.append(
-        "daari_auto_caching_client_preserved_total "
-        f"{snap.get('auto_caching_client_preserved', 0)}"
+        f"daari_auto_caching_client_preserved_total {snap.get('auto_caching_client_preserved', 0)}"
     )
     lines.append(
         "# HELP daari_stream_fallback_continue_total Streaming hops that "
         "continued on the next tier/slot after mid-stream upstream death."
     )
     lines.append("# TYPE daari_stream_fallback_continue_total counter")
-    lines.append(
-        f"daari_stream_fallback_continue_total {snap.get('stream_fallback_continue', 0)}"
-    )
+    lines.append(f"daari_stream_fallback_continue_total {snap.get('stream_fallback_continue', 0)}")
     lines.append(
         "# HELP daari_virtual_model_failover_total Virtual-model candidate hops "
         "when a prior candidate was backend-unavailable or circuit-open."
     )
     lines.append("# TYPE daari_virtual_model_failover_total counter")
-    lines.append(
-        f"daari_virtual_model_failover_total {snap.get('virtual_model_failover', 0)}"
-    )
+    lines.append(f"daari_virtual_model_failover_total {snap.get('virtual_model_failover', 0)}")
     lines.append(
         "# HELP daari_virtual_model_daily_quota_skip_total Virtual-model "
         "candidates skipped solely for model-scope daily rpd/tpd (not a client 429)."
@@ -517,8 +497,7 @@ def render_prometheus(
     else:
         for kind, count in sorted(thread_kinds.items()):
             lines.append(
-                f"daari_anthropic_message_thread_total"
-                f"{_labels(kind=str(kind))} {int(count)}"
+                f"daari_anthropic_message_thread_total{_labels(kind=str(kind))} {int(count)}"
             )
     lines.append(
         "# HELP daari_signal_override_total routing.signal_overrides matches "
@@ -589,9 +568,7 @@ def render_prometheus(
         lines.append("daari_finish_reason_total 0")
     else:
         for reason, count in sorted(finish_reasons.items()):
-            lines.append(
-                f"daari_finish_reason_total{_labels(reason=str(reason))} {int(count)}"
-            )
+            lines.append(f"daari_finish_reason_total{_labels(reason=str(reason))} {int(count)}")
 
     lines.append(
         "# HELP daari_tier_shadow_samples_total Local-tier answers replayed at a "
@@ -759,8 +736,10 @@ def render_prometheus(
 
     if schema_ok is not None:
         lines.append(
-            "# HELP daari_schema_ok 1 when local SQLite store schemas match"
-            " STORE_SCHEMA_VERSIONS; 0 when any file lags or errors."
+            "# HELP daari_schema_ok 1 when configured store backends (SQLite and"
+            " Postgres) match the running build; 0 when any SQLite file lags"
+            " STORE_SCHEMA_VERSIONS or a Postgres store is missing required"
+            " tables/columns."
         )
         lines.append("# TYPE daari_schema_ok gauge")
         lines.append(f"daari_schema_ok {1 if schema_ok else 0}")
@@ -830,9 +809,7 @@ def render_prometheus(
             "Mapped Anthropic user profiles currently restricted or banned (#1866)."
         )
         lines.append("# TYPE daari_anthropic_enforced_profiles gauge")
-        lines.append(
-            f"daari_anthropic_enforced_profiles {int(anthropic_enforced_profiles)}"
-        )
+        lines.append(f"daari_anthropic_enforced_profiles {int(anthropic_enforced_profiles)}")
 
     pool = backend_pool or {}
     backends = list(pool.get("backends") or [])
@@ -882,8 +859,27 @@ def render_prometheus(
         )
         lines.append("# TYPE daari_responses_webhooks_total counter")
         for result, count in sorted(responses_webhooks.items()):
+            lines.append(f"daari_responses_webhooks_total{_labels(result=result)} {int(count)}")
+
+    jobs_reclaimed = int(snap.get("responses_jobs_reclaimed") or 0)
+    if jobs_reclaimed:
+        lines.append(
+            "# HELP daari_responses_jobs_reclaimed_total Background Responses jobs "
+            "marked failed after an expired owner lease (orphan reclaim)."
+        )
+        lines.append("# TYPE daari_responses_jobs_reclaimed_total counter")
+        lines.append(f"daari_responses_jobs_reclaimed_total {jobs_reclaimed}")
+
+    at_rest_decrypt = snap.get("at_rest_decrypt_failures") or {}
+    if at_rest_decrypt:
+        lines.append(
+            "# HELP daari_at_rest_decrypt_failures_total At-rest ciphertext open "
+            "failures (wrong/missing key or AEAD auth), by store."
+        )
+        lines.append("# TYPE daari_at_rest_decrypt_failures_total counter")
+        for store, count in sorted(at_rest_decrypt.items()):
             lines.append(
-                f"daari_responses_webhooks_total{_labels(result=result)} {int(count)}"
+                f"daari_at_rest_decrypt_failures_total{_labels(store=str(store))} {int(count)}"
             )
 
     batch_webhooks = snap.get("batch_webhooks") or {}
@@ -894,9 +890,7 @@ def render_prometheus(
         )
         lines.append("# TYPE daari_batch_webhooks_total counter")
         for result, count in sorted(batch_webhooks.items()):
-            lines.append(
-                f"daari_batch_webhooks_total{_labels(result=result)} {int(count)}"
-            )
+            lines.append(f"daari_batch_webhooks_total{_labels(result=result)} {int(count)}")
 
     org_enforcement_webhooks = snap.get("org_enforcement_webhooks") or {}
     if org_enforcement_webhooks:
@@ -907,8 +901,7 @@ def render_prometheus(
         lines.append("# TYPE daari_org_enforcement_webhooks_total counter")
         for result, count in sorted(org_enforcement_webhooks.items()):
             lines.append(
-                f"daari_org_enforcement_webhooks_total{_labels(result=result)} "
-                f"{int(count)}"
+                f"daari_org_enforcement_webhooks_total{_labels(result=result)} {int(count)}"
             )
 
     soft_warnings = snap.get("soft_warnings") or {}
@@ -953,6 +946,30 @@ def render_prometheus(
             lines.append(
                 f"daari_tts_phonon_format_coerced_total"
                 f"{_labels(requested=requested, served=served)} {int(count)}"
+            )
+
+    tts_requests = snap.get("tts_requests") or {}
+    if tts_requests:
+        lines.append(
+            "# HELP daari_tts_requests_total "
+            "Successful TTS speech finalize requests by voice and format."
+        )
+        lines.append("# TYPE daari_tts_requests_total counter")
+        for key, count in sorted(tts_requests.items()):
+            voice, _, fmt = str(key).partition(":")
+            lines.append(f"daari_tts_requests_total{_labels(voice=voice, format=fmt)} {int(count)}")
+
+    tts_audio_bytes = snap.get("tts_audio_bytes") or {}
+    if tts_audio_bytes:
+        lines.append(
+            "# HELP daari_tts_audio_bytes_total "
+            "Audio bytes returned by successful TTS speech finalize, by voice and format."
+        )
+        lines.append("# TYPE daari_tts_audio_bytes_total counter")
+        for key, total in sorted(tts_audio_bytes.items()):
+            voice, _, fmt = str(key).partition(":")
+            lines.append(
+                f"daari_tts_audio_bytes_total{_labels(voice=voice, format=fmt)} {int(total)}"
             )
 
     rejects = snap.get("rejects") or {}
@@ -1011,9 +1028,7 @@ def render_prometheus(
         )
         lines.append("# TYPE daari_mcp_tasks_total counter")
         for outcome, count in sorted(mcp_tasks.items()):
-            lines.append(
-                f"daari_mcp_tasks_total{_labels(outcome=str(outcome))} {int(count)}"
-            )
+            lines.append(f"daari_mcp_tasks_total{_labels(outcome=str(outcome))} {int(count)}")
 
     mcp_egress = snap.get("mcp_egress") or {}
     if mcp_egress:
@@ -1040,8 +1055,7 @@ def render_prometheus(
         lines.append("# TYPE daari_mcp_egress_result_truncated_total counter")
         for server, count in sorted(mcp_trunc.items()):
             lines.append(
-                f"daari_mcp_egress_result_truncated_total"
-                f"{_labels(server=str(server))} {int(count)}"
+                f"daari_mcp_egress_result_truncated_total{_labels(server=str(server))} {int(count)}"
             )
 
     systemone_breaker = snap.get("systemone_breaker") or {}
@@ -1052,9 +1066,7 @@ def render_prometheus(
         )
         lines.append("# TYPE daari_systemone_breaker_total counter")
         for event, count in sorted(systemone_breaker.items()):
-            lines.append(
-                f"daari_systemone_breaker_total{_labels(event=str(event))} {int(count)}"
-            )
+            lines.append(f"daari_systemone_breaker_total{_labels(event=str(event))} {int(count)}")
 
     breaker_events = snap.get("breaker_events") or {}
     if breaker_events:
@@ -1084,9 +1096,7 @@ def render_prometheus(
             base = str(row.get("base") or "systemone")
             state = str(row.get("state") or "closed")
             value = 1 if state == "open" else 0
-            lines.append(
-                f"daari_systemone_breaker_state{_labels(base=base, state=state)} {value}"
-            )
+            lines.append(f"daari_systemone_breaker_state{_labels(base=base, state=state)} {value}")
 
     breaker_state = snap.get("breaker_state") or []
     if breaker_state:
@@ -1103,8 +1113,7 @@ def render_prometheus(
             state = str(row.get("state") or "closed")
             value = 1 if state == "open" else 0
             lines.append(
-                f"daari_breaker_state"
-                f"{_labels(family=family, target=target, state=state)} {value}"
+                f"daari_breaker_state{_labels(family=family, target=target, state=state)} {value}"
             )
 
     cancelled = snap.get("cancelled") or {}

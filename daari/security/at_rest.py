@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -17,9 +18,29 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 TAG_PREFIX = "daari-atr1:"
 _NONCE_BYTES = 12
 
+# Process-wide counter hook for decrypt-failure scrapes (#1981).
+_decrypt_failure_hook: Callable[[str], None] | None = None
+
 
 class AtRestDecryptError(RuntimeError):
     """Ciphertext present but no usable key, or AEAD authentication failed."""
+
+
+def set_decrypt_failure_hook(hook: Callable[[str], None] | None) -> None:
+    """Register a process-wide counter hook (store label → Metrics)."""
+    global _decrypt_failure_hook
+    _decrypt_failure_hook = hook
+
+
+def _note_decrypt_failure(store: str | None = None) -> None:
+    label = (store or "unknown").strip().lower() or "unknown"
+    hook = _decrypt_failure_hook
+    if hook is None:
+        return
+    try:
+        hook(label)
+    except Exception:
+        pass
 
 
 def _key_material(secret: str) -> bytes:
@@ -142,15 +163,21 @@ def seal_text(plaintext: str) -> str:
     return _cipher.encrypt(plaintext)
 
 
-def open_text(value: str) -> str:
+def open_text(value: str, *, store: str | None = None) -> str:
     """Decrypt tagged values; pass plaintext through; never return ciphertext."""
     if not is_sealed(value):
         return value
+    label = store
     if _cipher is None:
+        _note_decrypt_failure(label)
         raise AtRestDecryptError(
             "at-rest ciphertext present but security.at_rest_key is unset"
         )
-    return _cipher.decrypt(value)
+    try:
+        return _cipher.decrypt(value)
+    except AtRestDecryptError:
+        _note_decrypt_failure(label)
+        raise
 
 
 def seal_bytes(plaintext: bytes) -> bytes:
@@ -160,20 +187,26 @@ def seal_bytes(plaintext: bytes) -> bytes:
     return _cipher.encrypt_bytes(plaintext)
 
 
-def open_bytes(value: bytes) -> bytes:
+def open_bytes(value: bytes, *, store: str | None = None) -> bytes:
     """Decrypt tagged binary blobs; pass plaintext through; never return ciphertext."""
     prefix = TAG_PREFIX.encode("ascii")
     if not value.startswith(prefix):
         return value
+    label = store
     if _cipher is None:
+        _note_decrypt_failure(label)
         raise AtRestDecryptError(
             "at-rest ciphertext present but security.at_rest_key is unset"
         )
-    return _cipher.decrypt_bytes(value)
+    try:
+        return _cipher.decrypt_bytes(value)
+    except AtRestDecryptError:
+        _note_decrypt_failure(label)
+        raise
 
 
-def loads_json_maybe_sealed(value: str) -> object:
+def loads_json_maybe_sealed(value: str, *, store: str | None = None) -> object:
     """json.loads after transparent decrypt (for sealed JSON blobs)."""
     import json
 
-    return json.loads(open_text(value))
+    return json.loads(open_text(value, store=store))

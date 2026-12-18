@@ -75,18 +75,31 @@ def test_rotation_reads_with_previous_key():
 
 
 def test_wrong_key_fails_closed():
+    from daari.observability.metrics import Metrics
+    from daari.observability.prometheus import render_prometheus
+    from daari.security.at_rest import set_decrypt_failure_hook
+
     sealed = AtRestCipher(key="right").encrypt("secret")
     with pytest.raises(AtRestDecryptError, match="decrypt"):
         AtRestCipher(key="wrong").decrypt(sealed)
     configure_at_rest(key="wrong")
-    with pytest.raises(AtRestDecryptError):
-        open_text(sealed)
-    # Never return ciphertext.
+    metrics = Metrics()
+    set_decrypt_failure_hook(metrics.record_at_rest_decrypt_failure)
     try:
-        open_text(sealed)
-    except AtRestDecryptError as exc:
-        assert "daari-atr1:" not in str(exc)
-        assert sealed not in str(exc)
+        with pytest.raises(AtRestDecryptError):
+            open_text(sealed, store="responses")
+        # Never return ciphertext.
+        try:
+            open_text(sealed, store="responses")
+        except AtRestDecryptError as exc:
+            assert "daari-atr1:" not in str(exc)
+            assert sealed not in str(exc)
+        assert metrics.at_rest_decrypt_failures.get("responses") == 2
+        prom = render_prometheus(metrics)
+        assert "# HELP daari_at_rest_decrypt_failures_total" in prom
+        assert 'daari_at_rest_decrypt_failures_total{store="responses"} 2' in prom
+    finally:
+        set_decrypt_failure_hook(None)
 
 
 def test_missing_key_on_tagged_row_fails_closed():

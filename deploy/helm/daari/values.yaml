@@ -294,6 +294,20 @@ prometheusRules:
     rateThreshold: 0.01
     for: 5m
     severity: warning
+  # At-rest ciphertext open failures — page-worthy (#1981).
+  atRestDecryptFailures:
+    enabled: true
+    window: 5m
+    threshold: 0
+    for: 0m
+    severity: critical
+  # Sustained Responses orphan reclaim rate (#1981).
+  responsesJobsReclaimed:
+    enabled: true
+    window: 5m
+    rateThreshold: 0.01
+    for: 5m
+    severity: warning
 
 # Optional private Prometheus scrape listener (app observability.metrics_port).
 # 0 / unset = off (scrape API port /metrics). Non-zero binds 127.0.0.1-style

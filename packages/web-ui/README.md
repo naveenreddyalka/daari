@@ -2,6 +2,10 @@
 
 Minimal static dashboard for local daari runtime metrics.
 
+For the difference between a routing metric and a verified task outcome,
+see the [technical report](../../docs/research/paper.md) and
+[reproduction notes](../../docs/research/evidence.md).
+
 ## Start
 
 ```bash
@@ -37,6 +41,7 @@ See [SECURITY.md](../../SECURITY.md#cors-and-security-headers) for native CORS v
 - Soft warnings and hard rejects by kind (pre-cliff / cliff counters)
 - MCP tool outcomes (`stats.mcp_tool_calls`) and task status counts (`stats.mcp_tasks`)
 - Local pool backends table (`id`, healthy, circuit, outstanding from `stats.backends`) plus `backend_summary` counts (total / healthy / unhealthy / open_circuit)
+- TTS voices from `GET /v1/audio/voices` (`data[].id` and `owned_by`); HTTP 501 or an empty catalog shows a quiet empty state
 - Tier breakdown table (`count`, `p50_ms`, `p95_ms` from latency histograms on `/v1/daari/stats`)
 - Tier count bar chart for quick visual distribution
 - Auto-refresh controls (on/off + refresh interval)

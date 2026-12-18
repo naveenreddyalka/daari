@@ -4,7 +4,11 @@
 
 **Status:** v1.5.0 — [docs site](https://naveenreddyalka.github.io/daari/) · [tracker](docs/TRACKING.md) · [release notes](docs/RELEASE-v1.5.0.md)
 
-Route Cursor, Claude Code, and any OpenAI-compatible client through local tiers instead of paying frontier for repeat work. **Not a proxy** — a cost optimizer you run. [Apache 2.0](LICENSE).
+Route Cursor, Claude Code, and OpenAI-compatible clients through a local daemon. A repeated question can use a cache, a formatting request can use a tool, and a harder task can escalate to a model when policy allows. [Apache 2.0](LICENSE).
+
+**Research:** [When is another model call worth it?](https://naveenreddyalka.github.io/daari/research/paper/) · [Reproduce the observations](https://naveenreddyalka.github.io/daari/research/evidence/) · [Proposed experiments and PRDs](https://naveenreddyalka.github.io/daari/research/)
+
+In our [local development pilot](https://naveenreddyalka.github.io/daari/research/evidence/#paired-local-pilot), trying a smaller model first with executable checks matched the larger model alone on 11 of 24 verified task-seed cases, but used 41 model calls instead of 24. The eight tasks are too few to claim a cost advantage. The separate [gateway benchmarks](https://naveenreddyalka.github.io/daari/developer/resources/benchmarks/) measure routing and latency.
 
 ## Quick start
 
@@ -48,17 +52,17 @@ curl http://127.0.0.1:11435/v1/chat/completions \
 
 Run the same curl twice — the second response should show `"tier": "L0"` in `daari_meta`.
 
-## Feature snapshot (v1.2.0)
+## Feature snapshot
 
 **Routing & caching**
 - Local-first routing chain: `L0` exact cache → `L1` semantic cache (with draft injection) → `CCS`/`L2` rules → `Lt` CLI tools → `L3–L5` local models (Ollama or MLX) → `L6` frontier, with confidence-based escalation
 - Opt-in compact-to-fit (`routing.compact_to_fit`): trim droppable turns before L6; successful trims record `tokens_before` / `tokens_after` (stats: `compact_to_fit_tokens_dropped`)
-- Cache trust you can measure: shadow-sampled **false-hit rate**, response-diversity monitoring, input normalization, per-category TTLs
-- Prompt intelligence: category/complexity profiling, per-category policies, latency budgets, warm-model preference, learned routing from your own outcomes
+- Cache diagnostics: sampled disagreement with fresh answers, response diversity, input normalization, per-category TTLs
+- Prompt profiling, per-category policies, latency budgets, warm-model preference and optional category learning from local examples
 
 **Learning (on-device)**
 - Implicit outcome capture + explicit accept/reject feedback → `daari learn stats/recommend`
-- Auto-tuned per-category confidence thresholds, opt-in example capture → `daari learn finetune` (MLX LoRA) → `daari learn deploy`
+- Optional per-category threshold tuning, opt-in example capture → `daari learn finetune` (MLX LoRA) → `daari learn deploy`
 - Opt-in, review-first anonymized stats export (`daari learn export-stats`) — metadata only, never prompts
 
 **Clients (one-click)**
@@ -80,7 +84,8 @@ Run the same curl twice — the second response should show `"tier": "L0"` in `d
 | [Docs site](https://naveenreddyalka.github.io/daari/) | Published MkDocs |
 | [`docs/DEVELOPING.md`](docs/DEVELOPING.md) | Contributor pickup (clone, pytest, CI) |
 | [Discussions](https://github.com/naveenreddyalka/daari/discussions) | Q&A, show-and-tell, announce ([templates](docs/gtm/discussions/)) |
-| [`docs/prd/ROADMAP-v2.md`](docs/prd/ROADMAP-v2.md) | Forward roadmap |
+| [Roadmap](docs/prd/ROADMAP-v3.md) | Product direction |
+| [Research requirements](docs/prd/research/index.md) | Proposed answer scoring, model selection, cascades, code checks and plan reuse |
 | [`docs/TRACKING.md`](docs/TRACKING.md) | Living task tracker (maintainers) |
 | [`docs/pitch/DEMO.md`](docs/pitch/DEMO.md) | Demo script |
 | [`CONTEXT.md`](CONTEXT.md) | Agent handoff |
@@ -89,7 +94,7 @@ Run the same curl twice — the second response should show `"tier": "L0"` in `d
 
 - **Open source** — Apache 2.0; run it, fork it, sell it
 - **Local-first** — on-device by default
-- **Cost-minimize** — cheapest capable path for every task
+- **Cost-minimize** — prefer cheaper capable paths; measure the cost of retries too
 - **AI optional** — many tasks use IDE/CLI tools, not models
 
 ## License

@@ -31,6 +31,12 @@ from daari.router.router import AppContext
 from daari.server.auth import extract_api_key, resolve_auth, store_enforces_auth
 
 
+def _mark_preauth(request: Request) -> None:
+    from daari.observability.preauth_spend import mark_preauth_refusal
+
+    mark_preauth_refusal(request)
+
+
 def _notify_key_locked(
     settings: Settings,
     *,
@@ -109,6 +115,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         app.state.ctx = AppContext.from_settings(resolved)
         app.state.ctx.virtual_key_store = vk_store
+        from daari.security.at_rest import set_decrypt_failure_hook
+
+        set_decrypt_failure_hook(app.state.ctx.metrics.record_at_rest_decrypt_failure)
         if bool(getattr(resolved.observability, "team_metrics", False)):
             from daari.observability.metrics import sync_team_metrics_allowlist
 
@@ -182,13 +191,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             def _make_execute(job_id: str):
                 async def execute_one(item_body: dict) -> dict:
-                    from daari.gateway.openai import _execute_batch_chat_body
+                    from daari.gateway.openai import _execute_batch_item
 
                     job = batch_store.get(job_id)
                     gov = job.governance if job is not None else None
-                    return await _execute_batch_chat_body(
+                    endpoint = job.endpoint if job is not None else None
+                    return await _execute_batch_item(
                         app.state.ctx,
                         item_body,
+                        endpoint=endpoint,
                         governance=gov,
                         rate_limiter=limiter,
                     )
@@ -299,11 +310,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request_id = resolve_request_id(request.headers)
         request.state.request_id = request_id
         token = bind_request_id(request_id)
+        from daari.observability.preauth_spend import (
+            bind_preauth_refusal,
+            reset_preauth_refusal,
+        )
+
+        preauth_token = bind_preauth_refusal(False)
         try:
             response = await call_next(request)
             response.headers.setdefault("X-Request-ID", request_id)
             return response
         finally:
+            reset_preauth_refusal(preauth_token)
             reset_request_id(token)
 
     if resolved.observability.otel:
@@ -457,6 +475,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         action="auth.sso_key_required",
                         detail={"path": path, "sub": subject},
                     )
+                    _mark_preauth(request)
                     return JSONResponse(
                         status_code=401,
                         content={
@@ -483,6 +502,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     action="auth.key_expired",
                     detail={"key_id": claims.key_id, "expires_at": expires_at},
                 )
+                _mark_preauth(request)
                 return JSONResponse(
                     status_code=401,
                     content={
@@ -544,6 +564,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             retry_after=decision.retry_after,
                             omit_client_ip=omit_ip,
                         )
+                        _mark_preauth(request)
                         from daari.auth.rate_limit import rate_limited_by_headers
 
                         throttle_headers = {
@@ -580,6 +601,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             failures=locked.failures,
                             retry_after=locked.retry_after,
                         )
+                        _mark_preauth(request)
                         _notify_key_locked(
                             resolved,
                             prefix=locked.prefix,
@@ -613,6 +635,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     supplied=supplied,
                     path=request.url.path,
                 )
+                _mark_preauth(request)
                 if request.url.path == "/mcp" and (
                     resolved.integrations.mcp_oauth.protected_resource
                     or resolved.integrations.mcp_oauth.local_as
@@ -1026,12 +1049,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 }
             request.state.auth_claims = claims
             # Throttled last_used_at stamp for virtual keys (#1545).
+            from daari.observability.preauth_spend import is_preauth_refusal
+
             if (
                 claims is not None
                 and getattr(claims, "kind", None) == "virtual"
                 and getattr(claims, "key_id", None)
                 and store is not None
                 and hasattr(store, "touch_last_used")
+                and not is_preauth_refusal()
             ):
                 try:
                     store.touch_last_used(str(claims.key_id))

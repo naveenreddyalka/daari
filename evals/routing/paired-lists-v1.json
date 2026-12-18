@@ -1,0 +1,1421 @@
+{
+  "manifest": {
+    "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+    "family": "integer-lists-v1",
+    "image": "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+    "models": {
+      "llama3.1:8b": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+      "llama3.2:3b": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72"
+    },
+    "options": {
+      "num_ctx": 2048,
+      "num_predict": 128,
+      "temperature": 0.3
+    },
+    "prompt": "9497d92624edaffc2a9a7e643548835f7a2997c818238f23ba135957a4d8759d",
+    "schema": "daari.paired.v1",
+    "seeds": [
+      17,
+      29,
+      43
+    ],
+    "split": "development",
+    "tasks": "c6e37f8018e9165b863bf437a8f33de36bc51f5fd88bfd088e3b76a75e26bc6c"
+  },
+  "ollama": "0.34.4",
+  "rows": [
+    {
+      "audit": [
+        {
+          "elapsed_us": 147,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 227770,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 1,
+        "binary": 0,
+        "checked": 1,
+        "checks_only": 1,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "e36def04883a2d77a9545f143f9ed69a01d8009388579bd333c73255d49cf23b",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "c74417d701f8c6794f5268689b0c6fe1adc63814424ec6ef47aaa00a63c2d0e2"
+          },
+          "check_us": 250,
+          "completion_tokens": 17,
+          "generation_us": 2837163,
+          "prompt_tokens": 133,
+          "status": "candidate",
+          "verdict": "invalid"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "39f58a7635373eab04beeda867a6d6b4535dc828be2e057b785cced843ddfcdc",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "c74417d701f8c6794f5268689b0c6fe1adc63814424ec6ef47aaa00a63c2d0e2"
+          },
+          "check_us": 470215,
+          "completion_tokens": 13,
+          "generation_us": 4415864,
+          "prompt_tokens": 118,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 17,
+      "task": "ascending"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 2682,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 236,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "ff74411820661557cfecd067605c1dfb652fbdf71c202caf1cb4c8e670d141df",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "84e33d85377c39dbb1f29294047720c4d2a1af9a8b9dc0bfef10350f83798461"
+          },
+          "check_us": 551,
+          "completion_tokens": 26,
+          "generation_us": 321710,
+          "prompt_tokens": 135,
+          "status": "candidate",
+          "verdict": "invalid"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "26612ce5faf23c6987619de163a61b336d8c1fa00b88f983a8bf3f512247d558",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "84e33d85377c39dbb1f29294047720c4d2a1af9a8b9dc0bfef10350f83798461"
+          },
+          "check_us": 921,
+          "completion_tokens": 23,
+          "generation_us": 572082,
+          "prompt_tokens": 120,
+          "status": "candidate",
+          "verdict": "invalid"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 17,
+      "task": "unique"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 218874,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 433,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "0d6bb124e9e6daac7e3b2d3a4e746e8539a95edbed59f5f439f27385bb6acd52",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e9818d9eab75dd709da949240d3820db97510cafb8b7a55682184f9b4fbb89f8"
+          },
+          "check_us": 496515,
+          "completion_tokens": 25,
+          "generation_us": 297008,
+          "prompt_tokens": 135,
+          "status": "candidate",
+          "verdict": "target_unfixed"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "213fb350e23382f1236b094a119333091470c72cc4268c1341567f01189d1b86",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e9818d9eab75dd709da949240d3820db97510cafb8b7a55682184f9b4fbb89f8"
+          },
+          "check_us": 561,
+          "completion_tokens": 28,
+          "generation_us": 748702,
+          "prompt_tokens": 120,
+          "status": "candidate",
+          "verdict": "invalid"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 17,
+      "task": "runs"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 224485,
+          "result": "pass"
+        },
+        {
+          "elapsed_us": 261503,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 0,
+        "binary": 0,
+        "checked": 0,
+        "checks_only": 0,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "c8a5d0030e9f68902c64600af07d65e552b85779981b39a4fb7b79752880646f",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e0d7556c80c4dbe71e150ec1773d31b1f6ae6facc429212e1599893b36b856b4"
+          },
+          "check_us": 434600,
+          "completion_tokens": 20,
+          "generation_us": 260041,
+          "prompt_tokens": 135,
+          "status": "candidate",
+          "verdict": "pass"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "c8a5d0030e9f68902c64600af07d65e552b85779981b39a4fb7b79752880646f",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e0d7556c80c4dbe71e150ec1773d31b1f6ae6facc429212e1599893b36b856b4"
+          },
+          "check_us": 450472,
+          "completion_tokens": 20,
+          "generation_us": 535988,
+          "prompt_tokens": 120,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 17,
+      "task": "singletons"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 255275,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 212998,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "23e1d060ab8f14b2b6661160c7de3e1a2d68f95ee8de17ef3b8046aec4fb1dbf",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ff7520fa81d3920b37b9f0ef42840cf59aad2b4089494691d77b85321cb63da9"
+          },
+          "check_us": 229288,
+          "completion_tokens": 15,
+          "generation_us": 216243,
+          "prompt_tokens": 134,
+          "status": "candidate",
+          "verdict": "invalid"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "dc2cf25aace92f66b4ad2da52deeb89978e12bfa2951f902acf735fa2f825d89",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ff7520fa81d3920b37b9f0ef42840cf59aad2b4089494691d77b85321cb63da9"
+          },
+          "check_us": 490918,
+          "completion_tokens": 15,
+          "generation_us": 439894,
+          "prompt_tokens": 119,
+          "status": "candidate",
+          "verdict": "target_unfixed"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 17,
+      "task": "rotate"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 222677,
+          "result": "pass"
+        },
+        {
+          "elapsed_us": 204250,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 0,
+        "binary": 0,
+        "checked": 0,
+        "checks_only": 0,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "f013820c2400caebd60fce424b78c0523d324fdb81e769445296a67b3bab1a6a",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "8a9bcd51da646e062f83fb12a627d80132d9b75e3958ebedb4ba39db48576b67"
+          },
+          "check_us": 511526,
+          "completion_tokens": 19,
+          "generation_us": 313130,
+          "prompt_tokens": 133,
+          "status": "candidate",
+          "verdict": "pass"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "b4b2b59811a05576d1fd83e5a3549e9dcbd97d184477f2fb3b42268aee797688",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "8a9bcd51da646e062f83fb12a627d80132d9b75e3958ebedb4ba39db48576b67"
+          },
+          "check_us": 453913,
+          "completion_tokens": 20,
+          "generation_us": 552575,
+          "prompt_tokens": 118,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 17,
+      "task": "clamp"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 291834,
+          "result": "pass"
+        },
+        {
+          "elapsed_us": 216399,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 0,
+        "binary": 0,
+        "checked": 0,
+        "checks_only": 0,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "b0395f0d824df3794db2133077351d484f42878aa6ad3aea187c4a627d0b5c9c",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ac93c94871373ba7838b3b6af81e0b30409df86c69036eaa015bff4a2fd3ebf7"
+          },
+          "check_us": 603392,
+          "completion_tokens": 20,
+          "generation_us": 285002,
+          "prompt_tokens": 132,
+          "status": "candidate",
+          "verdict": "pass"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "b0395f0d824df3794db2133077351d484f42878aa6ad3aea187c4a627d0b5c9c",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ac93c94871373ba7838b3b6af81e0b30409df86c69036eaa015bff4a2fd3ebf7"
+          },
+          "check_us": 476418,
+          "completion_tokens": 20,
+          "generation_us": 564428,
+          "prompt_tokens": 117,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 17,
+      "task": "even"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 209095,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 189577,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "db290b0b0e94153e186ace1d7617f2b40263d3217bea4ee1c58526093b72e0f9",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "0d077eb772acb990c29ec29cc2b3e5ae30212e5560af630722e94bc89c418bc3"
+          },
+          "check_us": 435335,
+          "completion_tokens": 13,
+          "generation_us": 216119,
+          "prompt_tokens": 136,
+          "status": "candidate",
+          "verdict": "regression"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "49a7d70d0d1270308115db7328876e72ff8309f01e6a22c10e0de2f95573e18b",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "0d077eb772acb990c29ec29cc2b3e5ae30212e5560af630722e94bc89c418bc3"
+          },
+          "check_us": 444440,
+          "completion_tokens": 14,
+          "generation_us": 417633,
+          "prompt_tokens": 121,
+          "status": "candidate",
+          "verdict": "regression"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 17,
+      "task": "magnitude"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 217808,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 233045,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "736cead366a11208f0faec297914e37c54aa6075f2f2885f59d04eec46d6c7f2",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "c74417d701f8c6794f5268689b0c6fe1adc63814424ec6ef47aaa00a63c2d0e2"
+          },
+          "check_us": 447750,
+          "completion_tokens": 12,
+          "generation_us": 206254,
+          "prompt_tokens": 133,
+          "status": "candidate",
+          "verdict": "target_unfixed"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "701014992651681797837e7f3f787841b7188b99533fad42987e3aecf5ef19d4",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "c74417d701f8c6794f5268689b0c6fe1adc63814424ec6ef47aaa00a63c2d0e2"
+          },
+          "check_us": 431772,
+          "completion_tokens": 17,
+          "generation_us": 512688,
+          "prompt_tokens": 118,
+          "status": "candidate",
+          "verdict": "target_unfixed"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 29,
+      "task": "ascending"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 242869,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 445,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "c3e2aee94214651ba0c5b1ae4c26f429adfb4ee5837d6c8a8964516b298ce61e",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "84e33d85377c39dbb1f29294047720c4d2a1af9a8b9dc0bfef10350f83798461"
+          },
+          "check_us": 474017,
+          "completion_tokens": 19,
+          "generation_us": 286660,
+          "prompt_tokens": 135,
+          "status": "candidate",
+          "verdict": "regression"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "26612ce5faf23c6987619de163a61b336d8c1fa00b88f983a8bf3f512247d558",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "84e33d85377c39dbb1f29294047720c4d2a1af9a8b9dc0bfef10350f83798461"
+          },
+          "check_us": 304,
+          "completion_tokens": 23,
+          "generation_us": 617986,
+          "prompt_tokens": 120,
+          "status": "candidate",
+          "verdict": "invalid"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 29,
+      "task": "unique"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 231121,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 271,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "0d6bb124e9e6daac7e3b2d3a4e746e8539a95edbed59f5f439f27385bb6acd52",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e9818d9eab75dd709da949240d3820db97510cafb8b7a55682184f9b4fbb89f8"
+          },
+          "check_us": 634534,
+          "completion_tokens": 25,
+          "generation_us": 316563,
+          "prompt_tokens": 135,
+          "status": "candidate",
+          "verdict": "target_unfixed"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "213fb350e23382f1236b094a119333091470c72cc4268c1341567f01189d1b86",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e9818d9eab75dd709da949240d3820db97510cafb8b7a55682184f9b4fbb89f8"
+          },
+          "check_us": 334,
+          "completion_tokens": 28,
+          "generation_us": 747549,
+          "prompt_tokens": 120,
+          "status": "candidate",
+          "verdict": "invalid"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 29,
+      "task": "runs"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 224792,
+          "result": "pass"
+        },
+        {
+          "elapsed_us": 257915,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 0,
+        "binary": 0,
+        "checked": 0,
+        "checks_only": 0,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "c8a5d0030e9f68902c64600af07d65e552b85779981b39a4fb7b79752880646f",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e0d7556c80c4dbe71e150ec1773d31b1f6ae6facc429212e1599893b36b856b4"
+          },
+          "check_us": 552641,
+          "completion_tokens": 20,
+          "generation_us": 305837,
+          "prompt_tokens": 135,
+          "status": "candidate",
+          "verdict": "pass"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "c8a5d0030e9f68902c64600af07d65e552b85779981b39a4fb7b79752880646f",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e0d7556c80c4dbe71e150ec1773d31b1f6ae6facc429212e1599893b36b856b4"
+          },
+          "check_us": 649946,
+          "completion_tokens": 20,
+          "generation_us": 579595,
+          "prompt_tokens": 120,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 29,
+      "task": "singletons"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 90,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 205789,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "4c5698be2e6419b3dbe3950d830e7031a86a139aac84098bef66e0f7a70833c4",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ff7520fa81d3920b37b9f0ef42840cf59aad2b4089494691d77b85321cb63da9"
+          },
+          "check_us": 190,
+          "completion_tokens": 20,
+          "generation_us": 295267,
+          "prompt_tokens": 134,
+          "status": "candidate",
+          "verdict": "invalid"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "dc2cf25aace92f66b4ad2da52deeb89978e12bfa2951f902acf735fa2f825d89",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ff7520fa81d3920b37b9f0ef42840cf59aad2b4089494691d77b85321cb63da9"
+          },
+          "check_us": 435240,
+          "completion_tokens": 15,
+          "generation_us": 437880,
+          "prompt_tokens": 119,
+          "status": "candidate",
+          "verdict": "target_unfixed"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 29,
+      "task": "rotate"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 383,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 271761,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 1,
+        "binary": 0,
+        "checked": 1,
+        "checks_only": 1,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "846767ce03c9d7f8b8656725a5be8a609068bc413f5ecbd81c74668b76f52460",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "8a9bcd51da646e062f83fb12a627d80132d9b75e3958ebedb4ba39db48576b67"
+          },
+          "check_us": 268,
+          "completion_tokens": 16,
+          "generation_us": 278795,
+          "prompt_tokens": 133,
+          "status": "candidate",
+          "verdict": "invalid"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "b4b2b59811a05576d1fd83e5a3549e9dcbd97d184477f2fb3b42268aee797688",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "8a9bcd51da646e062f83fb12a627d80132d9b75e3958ebedb4ba39db48576b67"
+          },
+          "check_us": 778696,
+          "completion_tokens": 20,
+          "generation_us": 558769,
+          "prompt_tokens": 118,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 29,
+      "task": "clamp"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 227930,
+          "result": "pass"
+        },
+        {
+          "elapsed_us": 202549,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 0,
+        "binary": 0,
+        "checked": 0,
+        "checks_only": 0,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "b0395f0d824df3794db2133077351d484f42878aa6ad3aea187c4a627d0b5c9c",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ac93c94871373ba7838b3b6af81e0b30409df86c69036eaa015bff4a2fd3ebf7"
+          },
+          "check_us": 530729,
+          "completion_tokens": 20,
+          "generation_us": 302445,
+          "prompt_tokens": 132,
+          "status": "candidate",
+          "verdict": "pass"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "b0395f0d824df3794db2133077351d484f42878aa6ad3aea187c4a627d0b5c9c",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ac93c94871373ba7838b3b6af81e0b30409df86c69036eaa015bff4a2fd3ebf7"
+          },
+          "check_us": 1666820,
+          "completion_tokens": 20,
+          "generation_us": 542908,
+          "prompt_tokens": 117,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 29,
+      "task": "even"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 222708,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 211300,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "880458c43980fa68de74d3187f2c16eae924ef33fb5417b5288a33606b355c05",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "0d077eb772acb990c29ec29cc2b3e5ae30212e5560af630722e94bc89c418bc3"
+          },
+          "check_us": 1523421,
+          "completion_tokens": 20,
+          "generation_us": 291532,
+          "prompt_tokens": 136,
+          "status": "candidate",
+          "verdict": "regression"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "49a7d70d0d1270308115db7328876e72ff8309f01e6a22c10e0de2f95573e18b",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "0d077eb772acb990c29ec29cc2b3e5ae30212e5560af630722e94bc89c418bc3"
+          },
+          "check_us": 470061,
+          "completion_tokens": 14,
+          "generation_us": 444485,
+          "prompt_tokens": 121,
+          "status": "candidate",
+          "verdict": "regression"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 29,
+      "task": "magnitude"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 240146,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 229153,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": 1,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "a96120dbe9b0b3f93887962e486cd3f29972089a55d2eb67e1d6440ad2f91c73",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "c74417d701f8c6794f5268689b0c6fe1adc63814424ec6ef47aaa00a63c2d0e2"
+          },
+          "check_us": 1019950,
+          "completion_tokens": 16,
+          "generation_us": 284503,
+          "prompt_tokens": 133,
+          "status": "candidate",
+          "verdict": "target_unfixed"
+        },
+        {
+          "binary": false,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "cf965a6d535392fb6f53046538c5b4346f5c54610a507c2accde176d802839ca",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "c74417d701f8c6794f5268689b0c6fe1adc63814424ec6ef47aaa00a63c2d0e2"
+          },
+          "check_us": 995297,
+          "completion_tokens": 9,
+          "generation_us": 443678,
+          "prompt_tokens": 118,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 43,
+      "task": "ascending"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 425,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 85,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "26612ce5faf23c6987619de163a61b336d8c1fa00b88f983a8bf3f512247d558",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "84e33d85377c39dbb1f29294047720c4d2a1af9a8b9dc0bfef10350f83798461"
+          },
+          "check_us": 301,
+          "completion_tokens": 23,
+          "generation_us": 373884,
+          "prompt_tokens": 135,
+          "status": "candidate",
+          "verdict": "invalid"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "26612ce5faf23c6987619de163a61b336d8c1fa00b88f983a8bf3f512247d558",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "84e33d85377c39dbb1f29294047720c4d2a1af9a8b9dc0bfef10350f83798461"
+          },
+          "check_us": 652,
+          "completion_tokens": 23,
+          "generation_us": 653079,
+          "prompt_tokens": 120,
+          "status": "candidate",
+          "verdict": "invalid"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 43,
+      "task": "unique"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 230330,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 214,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "0d6bb124e9e6daac7e3b2d3a4e746e8539a95edbed59f5f439f27385bb6acd52",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e9818d9eab75dd709da949240d3820db97510cafb8b7a55682184f9b4fbb89f8"
+          },
+          "check_us": 639687,
+          "completion_tokens": 25,
+          "generation_us": 341142,
+          "prompt_tokens": 135,
+          "status": "candidate",
+          "verdict": "target_unfixed"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "213fb350e23382f1236b094a119333091470c72cc4268c1341567f01189d1b86",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e9818d9eab75dd709da949240d3820db97510cafb8b7a55682184f9b4fbb89f8"
+          },
+          "check_us": 260,
+          "completion_tokens": 28,
+          "generation_us": 794648,
+          "prompt_tokens": 120,
+          "status": "candidate",
+          "verdict": "invalid"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 43,
+      "task": "runs"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 240260,
+          "result": "pass"
+        },
+        {
+          "elapsed_us": 227141,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 0,
+        "binary": 0,
+        "checked": 0,
+        "checks_only": 0,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "c8a5d0030e9f68902c64600af07d65e552b85779981b39a4fb7b79752880646f",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e0d7556c80c4dbe71e150ec1773d31b1f6ae6facc429212e1599893b36b856b4"
+          },
+          "check_us": 440021,
+          "completion_tokens": 20,
+          "generation_us": 302653,
+          "prompt_tokens": 135,
+          "status": "candidate",
+          "verdict": "pass"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "c8a5d0030e9f68902c64600af07d65e552b85779981b39a4fb7b79752880646f",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "e0d7556c80c4dbe71e150ec1773d31b1f6ae6facc429212e1599893b36b856b4"
+          },
+          "check_us": 523274,
+          "completion_tokens": 20,
+          "generation_us": 570735,
+          "prompt_tokens": 120,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 43,
+      "task": "singletons"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 233365,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 226002,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "23e1d060ab8f14b2b6661160c7de3e1a2d68f95ee8de17ef3b8046aec4fb1dbf",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ff7520fa81d3920b37b9f0ef42840cf59aad2b4089494691d77b85321cb63da9"
+          },
+          "check_us": 215788,
+          "completion_tokens": 15,
+          "generation_us": 234078,
+          "prompt_tokens": 134,
+          "status": "candidate",
+          "verdict": "invalid"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "af01d17f07e416e4cc09c6743490f79562b7bac30a0a41efd871b7bd3ac53a40",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ff7520fa81d3920b37b9f0ef42840cf59aad2b4089494691d77b85321cb63da9"
+          },
+          "check_us": 544199,
+          "completion_tokens": 15,
+          "generation_us": 491437,
+          "prompt_tokens": 119,
+          "status": "candidate",
+          "verdict": "target_unfixed"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 43,
+      "task": "rotate"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 178,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 235019,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 1,
+        "binary": 0,
+        "checked": 1,
+        "checks_only": 1,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "846767ce03c9d7f8b8656725a5be8a609068bc413f5ecbd81c74668b76f52460",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "8a9bcd51da646e062f83fb12a627d80132d9b75e3958ebedb4ba39db48576b67"
+          },
+          "check_us": 311,
+          "completion_tokens": 16,
+          "generation_us": 274083,
+          "prompt_tokens": 133,
+          "status": "candidate",
+          "verdict": "invalid"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "b4b2b59811a05576d1fd83e5a3549e9dcbd97d184477f2fb3b42268aee797688",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "8a9bcd51da646e062f83fb12a627d80132d9b75e3958ebedb4ba39db48576b67"
+          },
+          "check_us": 503501,
+          "completion_tokens": 20,
+          "generation_us": 569411,
+          "prompt_tokens": 118,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 43,
+      "task": "clamp"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 248964,
+          "result": "pass"
+        },
+        {
+          "elapsed_us": 227218,
+          "result": "pass"
+        }
+      ],
+      "choices": {
+        "adaptive": 0,
+        "binary": 0,
+        "checked": 0,
+        "checks_only": 0,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "b0395f0d824df3794db2133077351d484f42878aa6ad3aea187c4a627d0b5c9c",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ac93c94871373ba7838b3b6af81e0b30409df86c69036eaa015bff4a2fd3ebf7"
+          },
+          "check_us": 487747,
+          "completion_tokens": 20,
+          "generation_us": 290040,
+          "prompt_tokens": 132,
+          "status": "candidate",
+          "verdict": "pass"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "b0395f0d824df3794db2133077351d484f42878aa6ad3aea187c4a627d0b5c9c",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "ac93c94871373ba7838b3b6af81e0b30409df86c69036eaa015bff4a2fd3ebf7"
+          },
+          "check_us": 476355,
+          "completion_tokens": 20,
+          "generation_us": 523915,
+          "prompt_tokens": 117,
+          "status": "candidate",
+          "verdict": "pass"
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "seed": 43,
+      "task": "even"
+    },
+    {
+      "audit": [
+        {
+          "elapsed_us": 264990,
+          "result": "fail"
+        },
+        {
+          "elapsed_us": 241165,
+          "result": "fail"
+        }
+      ],
+      "choices": {
+        "adaptive": null,
+        "binary": 0,
+        "checked": null,
+        "checks_only": null,
+        "large": 1,
+        "small": 0
+      },
+      "observations": [
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "db290b0b0e94153e186ace1d7617f2b40263d3217bea4ee1c58526093b72e0f9",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "0d077eb772acb990c29ec29cc2b3e5ae30212e5560af630722e94bc89c418bc3"
+          },
+          "check_us": 483926,
+          "completion_tokens": 13,
+          "generation_us": 213142,
+          "prompt_tokens": 136,
+          "status": "candidate",
+          "verdict": "regression"
+        },
+        {
+          "binary": true,
+          "binding": {
+            "base": "ac487a8897b4cd2d11996b0670eaa3b987d223532c5378ce2d4465c5c9849adf",
+            "candidate": "49a7d70d0d1270308115db7328876e72ff8309f01e6a22c10e0de2f95573e18b",
+            "environment": "30ba540a853a8fde6bcada4c534429eb2073e5e6bca5e15150e1c45b74fba04d",
+            "suite": "0d077eb772acb990c29ec29cc2b3e5ae30212e5560af630722e94bc89c418bc3"
+          },
+          "check_us": 446775,
+          "completion_tokens": 14,
+          "generation_us": 441019,
+          "prompt_tokens": 121,
+          "status": "candidate",
+          "verdict": "regression"
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "seed": 43,
+      "task": "magnitude"
+    }
+  ],
+  "setup_us": 3748327
+}

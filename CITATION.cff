@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Cite the daari software and identify the commit evaluated. The technical report is a working draft."
+title: "daari: Local-first execution router"
+type: software
+authors:
+  - family-names: Alka
+    given-names: Naveen Reddy
+repository-code: "https://github.com/naveenreddyalka/daari"
+url: "https://naveenreddyalka.github.io/daari/"
+license: Apache-2.0

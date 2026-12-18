@@ -915,7 +915,7 @@
     {
       "id": 43,
       "title": "Schema ok",
-      "description": "Local SQLite store schemas match the running build (`daari_schema_ok`). 0 means a store lags STORE_SCHEMA_VERSIONS and /ready returns 503.",
+      "description": "Configured store backends (SQLite and Postgres) match the running build (`daari_schema_ok`). 0 means a SQLite file lags STORE_SCHEMA_VERSIONS or a Postgres store is missing required tables/columns; /ready returns 503.",
       "type": "stat",
       "gridPos": {
         "h": 8,
@@ -1331,6 +1331,68 @@
         {
           "expr": "sum by (tool) (increase(daari_server_tool_cost_usd_total[$__rate_interval]))",
           "legendFormat": "{{tool}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 66,
+      "title": "TTS volume by voice / format",
+      "description": "Successful speech finalize volume: request rate (`daari_tts_requests_total`) and audio bytes (`daari_tts_audio_bytes_total`) labeled by voice and format. Flat when TTS is unused; place beside Tokens by modality for Phonon/local TTS watch (#1955).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 272
+      },
+      "targets": [
+        {
+          "expr": "sum by (voice, format) (rate(daari_tts_requests_total[5m]))",
+          "legendFormat": "req {{voice}}/{{format}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (voice, format) (rate(daari_tts_audio_bytes_total[5m]))",
+          "legendFormat": "bytes {{voice}}/{{format}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "title": "Responses orphan reclaim rate",
+      "description": "Background Responses jobs marked failed after an expired owner lease (`rate(daari_responses_jobs_reclaimed_total[5m])`). Sustained rate means crash-looping workers leaving orphans (#1981).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 272
+      },
+      "targets": [
+        {
+          "expr": "rate(daari_responses_jobs_reclaimed_total[5m]) or vector(0)",
+          "legendFormat": "reclaimed",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 68,
+      "title": "At-rest decrypt failures by store",
+      "description": "Ciphertext open failures (`daari_at_rest_decrypt_failures_total`) by store — wrong/missing `security.at_rest_key` or AEAD auth failure. Any non-zero increase is page-worthy (#1981).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 280
+      },
+      "targets": [
+        {
+          "expr": "sum by (store) (rate(daari_at_rest_decrypt_failures_total[5m])) or vector(0)",
+          "legendFormat": "{{store}}",
           "refId": "A"
         }
       ]

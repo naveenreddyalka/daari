@@ -553,6 +553,10 @@ class SpendLedger:
     ) -> None:
         if not self.enabled:
             return
+        from daari.observability.preauth_spend import is_preauth_refusal
+
+        if is_preauth_refusal():
+            return
         try:
             with self._lock, self._connect() as conn:
                 conn.execute(
@@ -595,6 +599,10 @@ class SpendLedger:
 
     def record_from_usage(self, ctx: SpendContext | None = None, **kwargs: Any) -> None:
         if not self.enabled:
+            return
+        from daari.observability.preauth_spend import is_preauth_refusal
+
+        if is_preauth_refusal():
             return
         bound = ctx if ctx is not None else current_spend_context()
         bound = bound or SpendContext()
@@ -1118,6 +1126,10 @@ class PostgresSpendLedger(SpendLedger):
         app_group_id: str = "",
     ) -> None:
         if not self.enabled:
+            return
+        from daari.observability.preauth_spend import is_preauth_refusal
+
+        if is_preauth_refusal():
             return
         try:
             with self._lock, self._connect() as conn:

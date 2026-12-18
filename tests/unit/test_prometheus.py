@@ -140,6 +140,7 @@ class TestRenderPrometheus:
         assert snap["responses_truncation_auto"] == 2
         assert snap["responses_truncation_tokens_dropped"] == 30
         assert snap["responses_truncation_rejected"] == 1
+
     def test_auto_caching_zero_on_empty_metrics(self):
         """Exporter must emit auto_caching series even when unused (#2322)."""
         text = render_prometheus(Metrics())
@@ -151,11 +152,13 @@ class TestRenderPrometheus:
     def test_auto_caching_help_documents_both_outcomes(self):
         text = render_prometheus(Metrics())
         applied_help = next(
-            line for line in text.splitlines()
+            line
+            for line in text.splitlines()
             if line.startswith("# HELP daari_auto_caching_applied_total")
         )
         preserved_help = next(
-            line for line in text.splitlines()
+            line
+            for line in text.splitlines()
             if line.startswith("# HELP daari_auto_caching_client_preserved_total")
         )
         assert "auto_caching" in applied_help and "cache_control" in applied_help
@@ -217,10 +220,17 @@ class TestRenderPrometheus:
         assert "daari_decision_classifier_latency_ms_count 3" in text
 
     def test_schema_ok_gauge(self):
-        """Local SQLite schema lag is scrapeable as daari_schema_ok (#1805)."""
+        """Schema lag is scrapeable as daari_schema_ok (#1805 / #1966)."""
         ok = render_prometheus(Metrics(), schema_ok=True)
         assert "# TYPE daari_schema_ok gauge" in ok
         assert "daari_schema_ok 1" in ok
+        help_line = next(
+            line for line in ok.splitlines() if line.startswith("# HELP daari_schema_ok")
+        )
+        # HELP must cover SQLite and Postgres (not SQLite-only wording).
+        assert "SQLite" in help_line
+        assert "Postgres" in help_line or "postgres" in help_line.lower()
+        assert "only" not in help_line.lower() or "SQLite only" not in help_line
         bad = render_prometheus(Metrics(), schema_ok=False)
         assert "daari_schema_ok 0" in bad
         assert "daari_schema_ok" not in render_prometheus(Metrics())
@@ -357,3 +367,37 @@ def test_key_rpd_gauge_omits_unlimited_and_does_not_consume(tmp_path):
     assert 'daari_key_rate_limit_limit{key="alice",kind="rpd"} 5' in text
     assert "idle" not in text
     assert capped.plaintext not in text
+
+
+def test_phonon_response_format_coerced_render_path():
+    """Phonon format rewrite counter HELP/TYPE + requested/served labels (#1967)."""
+    metrics = Metrics()
+    metrics.record_tts_phonon_format_coerced(requested="mp3", served="wav")
+    metrics.record_tts_phonon_format_coerced(requested="opus", served="wav")
+    metrics.record_tts_phonon_format_coerced(requested="mp3", served="wav")
+    text = render_prometheus(metrics)
+    assert "# HELP daari_tts_phonon_format_coerced_total" in text
+    assert "# TYPE daari_tts_phonon_format_coerced_total counter" in text
+    assert 'daari_tts_phonon_format_coerced_total{requested="mp3",served="wav"} 2' in text
+    assert 'daari_tts_phonon_format_coerced_total{requested="opus",served="wav"} 1' in text
+    # Flat scrape until first coercion (tiny cardinality: known format tokens only).
+    assert "daari_tts_phonon_format_coerced_total" not in render_prometheus(Metrics())
+
+
+def test_orphan_reclaim_and_at_rest_decrypt_render_path():
+    """Orphan reclaim + at-rest decrypt failure counters (#1981)."""
+    metrics = Metrics()
+    metrics.record_responses_job_reclaimed()
+    metrics.record_at_rest_decrypt_failure("responses")
+    metrics.record_at_rest_decrypt_failure("cache")
+    text = render_prometheus(metrics)
+    assert "# HELP daari_responses_jobs_reclaimed_total" in text
+    assert "# TYPE daari_responses_jobs_reclaimed_total counter" in text
+    assert "daari_responses_jobs_reclaimed_total 1" in text
+    assert "# HELP daari_at_rest_decrypt_failures_total" in text
+    assert "# TYPE daari_at_rest_decrypt_failures_total counter" in text
+    assert 'daari_at_rest_decrypt_failures_total{store="responses"} 1' in text
+    assert 'daari_at_rest_decrypt_failures_total{store="cache"} 1' in text
+    empty = render_prometheus(Metrics())
+    assert "daari_responses_jobs_reclaimed_total" not in empty
+    assert "daari_at_rest_decrypt_failures_total" not in empty

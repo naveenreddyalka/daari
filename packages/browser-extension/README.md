@@ -3,6 +3,9 @@
 MV3 extension that bridges prompts to local daari — popup UI plus content-script
 interception of in-page chat widgets (issue #171).
 
+Session savings are estimates. The [evaluation notes](../../docs/research/evidence.md)
+explain why a local tier label is not a task grade or proof of zero network use.
+
 ## What it does
 
 - **Popup** — textarea → `POST /v1/chat/completions` on the local daemon (default `http://127.0.0.1:11435`); shows response, `daari_meta`, and session tier / estimated savings.

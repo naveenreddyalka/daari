@@ -10748,6 +10748,150 @@ invented spend (`stream_abandon_skipped`) while cancel metrics still increment.
 Chat/messages abandon (#2266) still estimates from relayed text. Covered by
 `tests/unit/test_responses_cancel_spend.py`.
 
+### Batches: preserve BatchImageGeneration response schemas on create and /results ([#2564](https://github.com/naveenreddyalka/daari/issues/2564))
+
+<!-- tracking:#2564 -->
+**Status:** Done (2026-12-16). `POST /v1/batches` accepts
+`endpoint=/v1/images/generations` and image-generation bodies (`prompt`, `n`,
+`size`, …) without stripping those fields. Drain runs the L6 images door and
+persists `BatchImageGenerationResponse`-compatible objects (`created`,
+`expires_at`, `data` with `url` / `b64_json` / `revised_prompt`) on
+`GET /v1/batches/{id}` and `/results`. Unknown `BatchResult` variants are
+forwarded; non-object siblings are skipped. Covered by
+`tests/unit/test_batch_image_generation.py`.
+
+### Spend: skip usage and spend rows for pre-authentication refusals ([#2563](https://github.com/naveenreddyalka/daari/issues/2563))
+
+<!-- tracking:#2563 -->
+**Status:** Done (2026-12-16). Missing, malformed, unknown, and expired
+credentials mark a pre-auth refusal so the usage ledger and opt-in spend log
+write no `$0` row and do not stamp `last_used_at`. Authenticated budget
+refusals still audit `budget.exceeded` and increment reject metrics. Covered by
+`tests/unit/test_preauth_spend_skip.py`.
+
+### Docs: promote LiteLLM LTS floor to 1.108.21 and note 1.111.1 pre-auth spend silence ([#2565](https://github.com/naveenreddyalka/daari/issues/2565))
+
+<!-- tracking:#2565 -->
+**Status:** Done (2026-12-16). Promoted the live LiteLLM LTS comparison floor to
+**1.108.21** (2026-11-28) in `docs/developer/resources/compare-litellm.md` and
+`docs/developer/resources/compare.md`, with **1.108.20** / **1.108.17** retained
+in history. Stable GA floor stays **1.111.0**; patch **1.111.1** (2026-11-29)
+is noted for the same pre-auth / zero-cost spend-row silence. **1.112** /
+**1.113** remain pre-release holds. daari already skips usage and spend rows
+for pre-authentication refusals (`tests/unit/test_preauth_spend_skip.py`).
+Covered by `tests/unit/test_compare_litellm_10821.py`.
+
+### Pricing: hermetic pin Gemini 4 Carbon/Argon list rates on/after 2026-12-01 ([#2566](https://github.com/naveenreddyalka/daari/issues/2566))
+
+<!-- tracking:#2566 -->
+**Status:** Done (2026-12-16). Frozen-clock tests bill Carbon/Argon intro
+$2/$10 (cache $0.10) on 2026-11-30 and list $4/$20 (cache $0.20) on/after
+2026-12-01. `budgets-frontier.md` now shows the post-cliff list columns.
+Covered by `tests/unit/test_gemini4_carbon_argon_cliff.py`.
+
+### Execution routing research ([#2650](https://github.com/naveenreddyalka/daari/issues/2650))
+
+<!-- tracking:#2650 -->
+**Status:** Documentation reviewed (2026-12-16). [Working paper](research/paper.md),
+[baseline evidence](research/evidence.md), [study protocol](research/protocol.md)
+and [R0–R5 requirements](prd/research/index.md). The proposed routing
+features and controlled task comparisons have not shipped.
+
+### R0 offline ledger fixture ([#2655](https://github.com/naveenreddyalka/daari/issues/2655))
+
+<!-- tracking:#2655 -->
+**Status:** First fixture implemented (2026-12-16). [Replay the synthetic
+example](research/index.md#try-the-accounting-example) to reconcile a
+discarded answer, check, retry and timeout. Covered by
+`tests/unit/test_research_ledger.py`. No live measurements or routing changes.
+
+### R4 recorded check evidence ([#2657](https://github.com/naveenreddyalka/daari/issues/2657))
+
+<!-- tracking:#2657 -->
+**Status:** [Offline replay](prd/research/code.md#replay-the-decision-rule)
+implemented (2026-12-16). `tests/unit/test_code_checks.py` covers stale
+records, failure attribution and the separation of public checks from
+final grades. No isolated runner or real candidate execution is included.
+
+### Paired local development pilot ([#2660](https://github.com/naveenreddyalka/daari/issues/2660))
+
+<!-- tracking:#2660 -->
+**Status:** Implemented and run (2026-12-16). [Reproduce two paired runs](research/evidence.md#paired-local-pilot)
+with R0 reconciliation, R1–R3 offline decisions and the R4 constrained
+Docker evaluator. The 24 task-seed cases do not qualify for learned
+routing. No gateway change. Coverage: `tests/unit/test_local_pilot.py`,
+`test_research_decision.py` and `test_isolated_eval.py`.
+
+### Read-only plan simulation ([#2661](https://github.com/naveenreddyalka/daari/issues/2661))
+
+<!-- tracking:#2661 -->
+**Status:** [R5 offline experiment](research/evidence.md#read-only-plan-experiment)
+implemented and run (2026-12-16). Typed reuse passed the selected
+changed-state examples but missed the simulated cost gate. Tests:
+`tests/unit/test_plan_pilot.py`. No live cache behavior changed.
+
+### CLI: daari skills list ([#1954](https://github.com/naveenreddyalka/daari/issues/1954))
+
+<!-- tracking:#1954 -->
+**Status:** Done (2026-12-17). `daari skills list` (alias `ls`) prints discovered
+skill titles, kind (`flat` | `package`), and path using the same discovery rules
+as the loader. Empty dirs print a one-liner. Covered by
+`tests/unit/test_skills_list_cli.py`. Docs: CLI and config references.
+
+### Web UI: TTS voices catalog ([#1953](https://github.com/naveenreddyalka/daari/issues/1953))
+
+<!-- tracking:#1953 -->
+**Status:** Done (2026-12-17). The stats dashboard fetches `GET /v1/audio/voices`
+and lists `data[].id` / `owned_by`. HTTP 501 or an empty catalog is a quiet
+empty state. Covered by `tests/unit/test_web_ui_audio_voices.py` and
+`packages/web-ui/test/dashboard.test.js`. Docs: TTS guide and web-ui README.
+
+### Deflake speech url delivery expires_at bound ([#2639](https://github.com/naveenreddyalka/daari/issues/2639))
+
+<!-- tracking:#2639 -->
+**Status:** Done (2026-12-17). `test_output_delivery_url_stores_in_filestore`
+asserts `before <= expires_at <= after + 86400` so a handler-side clock tick
+does not flake CI. A frozen-clock sibling covers the one-second tick. Covered
+by `tests/unit/test_speech.py`.
+
+### Observability: TTS Prometheus volume counters ([#1955](https://github.com/naveenreddyalka/daari/issues/1955))
+
+<!-- tracking:#1955 -->
+**Status:** Done (2026-12-17). Successful speech finalize increments
+`daari_tts_requests_total` and `daari_tts_audio_bytes_total` with `voice` +
+`format` labels (stream and buffered). Overview Grafana adds **TTS volume by
+voice / format**. Covered by `tests/unit/test_speech.py` and
+`tests/unit/test_grafana_dashboard.py`.
+
+### Observability: schema_ok HELP covers Postgres skew ([#1966](https://github.com/naveenreddyalka/daari/issues/1966))
+
+<!-- tracking:#1966 -->
+**Status:** Done (2026-12-17). `daari_schema_ok` HELP and the Overview Grafana
+**Schema ok** panel description name both SQLite and Postgres store backends
+(gauge semantics unchanged). Covered by `tests/unit/test_prometheus.py` and
+`tests/unit/test_grafana_dashboard.py`.
+
+### Observability: Phonon response_format coerce Prometheus counter ([#1967](https://github.com/naveenreddyalka/daari/issues/1967))
+
+<!-- tracking:#1967 -->
+**Status:** Done (2026-12-17). Document and pin render-path coverage for
+`daari_tts_phonon_format_coerced_total{requested,served}` (incremented on Phonon
+`response_format` rewrites since #1961). Metrics guide series table + unit tests
+on the Prometheus render path. Audio bytes unchanged. Covered by
+`tests/unit/test_prometheus.py`, `tests/unit/test_speech.py`,
+`tests/unit/test_metrics_prometheus_docs.py`.
+
+### Observability: orphan reclaim + at-rest decrypt counters ([#1981](https://github.com/naveenreddyalka/daari/issues/1981))
+
+<!-- tracking:#1981 -->
+**Status:** Done (2026-12-18). `daari_responses_jobs_reclaimed_total` on lease
+orphan reclaim; `daari_at_rest_decrypt_failures_total{store}` on ciphertext open
+failures. Overview Grafana panels + PrometheusRule (critical decrypt, warn
+sustained reclaim). Covered by `tests/unit/test_responses_job_lease.py`,
+`tests/unit/test_at_rest_encryption.py`, `tests/unit/test_prometheus.py`,
+`tests/unit/test_grafana_dashboard.py`, `tests/unit/test_helm_chart.py`.
+
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

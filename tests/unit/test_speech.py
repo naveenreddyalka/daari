@@ -288,9 +288,7 @@ async def test_tts_streams_chunks_without_full_buffer(settings, monkeypatch):
 
     class _FakeUpstream:
         status_code = 200
-        headers = httpx.Headers(
-            {"content-type": "audio/mpeg", "transfer-encoding": "chunked"}
-        )
+        headers = httpx.Headers({"content-type": "audio/mpeg", "transfer-encoding": "chunked"})
 
         async def aiter_bytes(self, chunk_size: int = 65536):
             order.append("upstream_first")
@@ -373,9 +371,7 @@ async def test_tts_stream_finalizes_spend_row(settings, tmp_path, monkeypatch):
 
     class _FakeUpstream:
         status_code = 200
-        headers = httpx.Headers(
-            {"content-type": "audio/mpeg", "transfer-encoding": "chunked"}
-        )
+        headers = httpx.Headers({"content-type": "audio/mpeg", "transfer-encoding": "chunked"})
 
         async def aiter_bytes(self, chunk_size: int = 65536):
             yield b"AA"
@@ -457,6 +453,42 @@ async def test_tts_stream_finalizes_spend_row(settings, tmp_path, monkeypatch):
     await speech.aclose_http()
 
 
+@pytest.mark.asyncio
+async def test_tts_finalize_increments_prometheus_volume_counters(settings, monkeypatch):
+    """Successful speech finalize exposes voice+format TTS volume series (#1955)."""
+    from daari.observability.prometheus import render_prometheus
+
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    app = _app(settings)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "tts-1",
+                "input": "metric me",
+                "voice": "alloy",
+                "response_format": "mp3",
+            },
+        )
+    assert response.status_code == 200, response.text
+    assert response.content == AUDIO
+
+    metrics = app.state.ctx.metrics
+    assert metrics.tts_requests.get("alloy:mp3") == 1
+    assert metrics.tts_audio_bytes.get("alloy:mp3") == len(AUDIO)
+
+    prom = render_prometheus(metrics)
+    assert "daari_tts_requests_total" in prom
+    assert "daari_tts_audio_bytes_total" in prom
+    assert 'voice="alloy"' in prom
+    assert 'format="mp3"' in prom
+    assert "daari_tts_audio_bytes_total" in prom
+    assert str(len(AUDIO)) in prom
+
+
 def test_map_phonon_voice_openai_aliases():
     from daari.gateway.speech import map_phonon_voice
 
@@ -479,17 +511,11 @@ def test_map_phonon_voice_openai_aliases():
 def test_is_phonon_tts_detection(settings):
     from daari.gateway.speech import TtsTarget, is_phonon_tts
 
-    ollama = TtsTarget(
-        base_url="http://127.0.0.1:11434/v1", model="", voice="", timeout=30.0
-    )
+    ollama = TtsTarget(base_url="http://127.0.0.1:11434/v1", model="", voice="", timeout=30.0)
     assert is_phonon_tts(ollama, "tts-1")
-    phonon = TtsTarget(
-        base_url="http://tts.local/v1", model="phonon", voice="", timeout=30.0
-    )
+    phonon = TtsTarget(base_url="http://tts.local/v1", model="phonon", voice="", timeout=30.0)
     assert is_phonon_tts(phonon, "tts-1")
-    other = TtsTarget(
-        base_url="http://tts.local/v1", model="kokoro", voice="", timeout=30.0
-    )
+    other = TtsTarget(base_url="http://tts.local/v1", model="kokoro", voice="", timeout=30.0)
     assert not is_phonon_tts(other, "tts-1")
 
 
@@ -510,6 +536,7 @@ async def test_list_voices_phonon_fallback_catalog(settings, monkeypatch):
         raise httpx.ConnectError("down")
 
     monkeypatch.setattr(speech, "fetch_phonon_voice_names", lambda *a, **k: _boom())
+
     # Bypass network: patch to return fallback synchronously via async wrapper
     async def _fallback(target, model_name="", client=None):
         return speech.phonon_fallback_voices()
@@ -565,9 +592,7 @@ async def test_phonon_maps_openai_voice_on_speech(settings, monkeypatch):
     assert payload["model"] == "phonon"
     # Omitted/default OpenAI mp3 must become Phonon-supported wav (#1952).
     assert payload["response_format"] == "wav"
-    warning = response.headers.get("x-daari-warning") or response.headers.get(
-        "X-Daari-Warning"
-    )
+    warning = response.headers.get("x-daari-warning") or response.headers.get("X-Daari-Warning")
     assert warning is not None
     assert "mp3" in warning
     assert "wav" in warning
@@ -610,9 +635,7 @@ async def test_phonon_stream_warns_on_format_coerce(settings, monkeypatch):
             },
         )
     assert response.status_code == 200, response.text
-    warning = response.headers.get("x-daari-warning") or response.headers.get(
-        "X-Daari-Warning"
-    )
+    warning = response.headers.get("x-daari-warning") or response.headers.get("X-Daari-Warning")
     assert warning is not None
     assert "opus" in warning
     assert app.state.ctx.metrics.tts_phonon_format_coerced.get("opus:wav") == 1
@@ -647,10 +670,7 @@ async def test_phonon_keeps_explicit_pcm(settings, monkeypatch):
 
     payload = json.loads(seen[0].read())
     assert payload["response_format"] == "pcm"
-    assert not (
-        response.headers.get("x-daari-warning")
-        or response.headers.get("X-Daari-Warning")
-    )
+    assert not (response.headers.get("x-daari-warning") or response.headers.get("X-Daari-Warning"))
     assert not app.state.ctx.metrics.tts_phonon_format_coerced
 
 
@@ -671,10 +691,7 @@ async def test_non_phonon_keeps_mp3_default(settings, monkeypatch):
 
     payload = json.loads(seen[0].read())
     assert payload["response_format"] == "mp3"
-    assert not (
-        response.headers.get("x-daari-warning")
-        or response.headers.get("X-Daari-Warning")
-    )
+    assert not (response.headers.get("x-daari-warning") or response.headers.get("X-Daari-Warning"))
     assert not app.state.ctx.metrics.tts_phonon_format_coerced
 
 
@@ -775,7 +792,11 @@ def test_parse_input_references_rejects_bad_shape():
         ([_audio_part(url="https://voice.example/" + ("a" * 2100))], "2048"),
         ([_audio_part(data="!!!!")], "base64"),
         (
-            [_audio_part(data=TINY_B64), {"type": "text", "text": "one"}, {"type": "text", "text": "two"}],
+            [
+                _audio_part(data=TINY_B64),
+                {"type": "text", "text": "one"},
+                {"type": "text", "text": "two"},
+            ],
             "at most one",
         ),
         (
@@ -1213,9 +1234,8 @@ async def test_output_delivery_url_stores_in_filestore(settings, tmp_path, monke
         assert set(payload) >= {"url", "expires_at", "media_type"}
         assert payload["media_type"] == "audio/mpeg"
         assert isinstance(payload["expires_at"], int)
-        # Allow a few seconds of wall-clock drift between `before` and FileStore
-        # `created_at + 86400` (CI can tick across the exact bound).
-        assert before <= payload["expires_at"] <= before + 86400 + 5
+        after = int(time.time())
+        assert before <= payload["expires_at"] <= after + 86400
         assert payload["url"].startswith("/v1/files/")
         assert payload["url"].endswith("/content")
         downloaded = await client.get(payload["url"])
@@ -1226,13 +1246,54 @@ async def test_output_delivery_url_stores_in_filestore(settings, tmp_path, monke
     stored = store.get(file_id)
     assert stored is not None
     assert stored.expires_at is not None
-    assert stored.expires_at - stored.created_at <= 86400
+    assert stored.expires_at == stored.created_at + 86400
 
 
 @pytest.mark.asyncio
-async def test_output_delivery_url_falls_back_when_files_disabled(
+async def test_output_delivery_url_expires_at_survives_handler_clock_tick(
     settings, tmp_path, monkeypatch
 ):
+    """Handler clock ticks after the test captures `before` (#2639)."""
+    import time
+
+    clock = {"now": 1_800_000_000.0}
+
+    def fake_time() -> float:
+        return clock["now"]
+
+    monkeypatch.setattr(time, "time", fake_time)
+    monkeypatch.setattr("daari.gateway.files.time.time", fake_time)
+    monkeypatch.setattr("daari.gateway.speech.time.time", fake_time)
+
+    seen: list[httpx.Request] = []
+    _patch_upstream(monkeypatch, _ok_handler(seen))
+    settings.tts.base_url = "http://tts.local/v1"
+    settings.files.enabled = True
+    settings.files.path = str(tmp_path / "files")
+    app = _app(settings)
+    before = int(time.time())
+    clock["now"] = before + 1.0
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={
+                "model": "tts-1",
+                "input": "park me",
+                "voice": "alloy",
+                "output_delivery": "url",
+            },
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert isinstance(payload["expires_at"], int)
+        after = int(time.time())
+        assert before <= payload["expires_at"] <= after + 86400
+        assert payload["expires_at"] == before + 1 + 86400
+
+
+@pytest.mark.asyncio
+async def test_output_delivery_url_falls_back_when_files_disabled(settings, tmp_path, monkeypatch):
     """No FileStore → url falls back to stream without 500 (#2470)."""
     seen: list[httpx.Request] = []
     _patch_upstream(monkeypatch, _ok_handler(seen))
@@ -1258,9 +1319,7 @@ async def test_output_delivery_url_falls_back_when_files_disabled(
 
 
 @pytest.mark.asyncio
-async def test_output_delivery_url_falls_back_under_zero_retention(
-    settings, tmp_path, monkeypatch
-):
+async def test_output_delivery_url_falls_back_under_zero_retention(settings, tmp_path, monkeypatch):
     """ZDR / zero_retention never writes speech bytes; falls back to stream (#2470)."""
     seen: list[httpx.Request] = []
     _patch_upstream(monkeypatch, _ok_handler(seen))
