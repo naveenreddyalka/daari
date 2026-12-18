@@ -10918,6 +10918,14 @@ dashboard copies; descriptions + metrics guide note
 `observability.team_metrics` (default off). Covered by
 `tests/unit/test_grafana_dashboard.py`.
 
+### Doctor: tip when team_metrics on with empty teams store ([#2022](https://github.com/naveenreddyalka/daari/issues/2022))
+
+<!-- tracking:#2022 -->
+**Status:** Done (2026-12-18). `daari doctor` advisory when
+`observability.team_metrics` is on and the teams store has zero teams
+(`team="-"` collapse); quiet when off or a team exists. Covered by
+`tests/unit/test_doctor_team_metrics.py`.
+
 
 ## How to update
 
