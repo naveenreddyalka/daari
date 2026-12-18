@@ -1260,6 +1260,25 @@
       ]
     },
     {
+      "id": 72,
+      "title": "Virtual-model failover",
+      "description": "Ordered-list candidate hops when a virtual-model backend is unavailable (`rate(daari_virtual_model_failover_total[5m])`). Counter is unlabeled — no per-name/candidate series (#2059). Sibling: Virtual-model selection by mode. TODO: if new selection-mode counters grow labels, keep them on the selection panel rather than this failover rate.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 240
+      },
+      "targets": [
+        {
+          "expr": "rate(daari_virtual_model_failover_total[5m]) or vector(0)",
+          "legendFormat": "failover/s",
+          "refId": "A"
+        }
+      ]
+    },
+    {
       "id": 61,
       "title": "Top keys (requests)",
       "description": "Requires observability.key_metrics=true. topk by key_id on daari_requests_total; unauthenticated='-', overflow='-overflow' (#2199).",

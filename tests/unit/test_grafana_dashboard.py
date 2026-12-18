@@ -804,6 +804,38 @@ def test_grafana_dashboard_includes_virtual_model_slo_demotion_panel():
     )
 
 
+def test_grafana_dashboard_includes_virtual_model_failover_panel():
+    """Unlabeled virtual-model failover rate on overview + Helm mirror (#2059)."""
+    helm = ROOT / "deploy" / "helm" / "daari" / "files" / "grafana" / "daari-dashboard.json"
+    for path in (DASHBOARD, helm):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        panel = next(
+            (
+                p
+                for p in payload["panels"]
+                if "virtual" in p.get("title", "").lower()
+                and "failover" in p.get("title", "").lower()
+            ),
+            None,
+        )
+        assert panel is not None, f"expected a virtual-model failover panel in {path}"
+        exprs = [t.get("expr", "") for t in panel.get("targets", [])]
+        assert any("daari_virtual_model_failover_total" in expr for expr in exprs)
+        assert any("rate(" in expr for expr in exprs)
+        # Counter is unlabeled — do not invent high-cardinality name/candidate labels.
+        assert not any(
+            "by (virtual_model)" in expr
+            or "by(virtual_model)" in expr
+            or "by (candidate)" in expr
+            or "by(candidate)" in expr
+            or 'virtual_model="' in expr
+            for expr in exprs
+        )
+        desc = panel.get("description") or ""
+        assert "TODO" in desc or "selection" in desc.lower()
+    assert DASHBOARD.read_bytes() == helm.read_bytes()
+
+
 def test_grafana_dashboard_includes_service_tier_not_allowed_panels():
     """Per-key/team allowlist deny + degrade cliffs should chart (#2152)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))

@@ -44,7 +44,8 @@ panel on `daari_decision_classifier_latency_ms`, a **Virtual keys by status** pa
 `daari_rejects_total{kind="retired"}`, a **Schema ok** stat on `daari_schema_ok`, a
 **Systemone breaker events** panel on `daari_systemone_breaker_total`, a
 **Virtual-model selection by mode** panel on `daari_virtual_model_selection_total`
-(next to virtual-model failover pressure) for `ordered` vs `performance` picks,
+(next to the **Virtual-model failover** panel on unlabeled
+`daari_virtual_model_failover_total`) for `ordered` vs `performance` picks,
 `daari_virtual_model_slo_demotion_total{outcome}` for performance-mode latency-SLO
 pressure (`demoted` when ≥1 over-SLO candidate ranks behind a within-SLO peer;
 `within` when an SLO is configured and no demotion occurred — ratio companion;
@@ -170,6 +171,10 @@ beside input/output cost USD. The legend is the `tool` label.
 **Virtual-model SLO demotion by outcome** charts
 `sum by (outcome) (rate(daari_virtual_model_slo_demotion_total[5m]))` for
 `demoted` / `within` pressure next to selection-by-mode (#2169).
+
+**Virtual-model failover** charts `rate(daari_virtual_model_failover_total[5m])`
+(unlabeled process counter — no per-name/candidate labels) next to selection and
+SLO demotion (#2059).
 
 Per-team traffic (requires `observability.team_metrics=true`). Overview Grafana
 charts **Requests by team** and **Errors by team** on the same series; with the

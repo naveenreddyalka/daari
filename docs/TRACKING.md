@@ -10961,6 +10961,13 @@ PATCH `routing.signal_overrides` steering a chat, spend report `bucket=hour`
 `team=` labels. Does not duplicate #2041. Covered by
 `tests/integration/test_wave_1030_1031_gateway.py`.
 
+### Grafana panels for virtual-model failover ([#2059](https://github.com/naveenreddyalka/daari/issues/2059))
+
+<!-- tracking:#2059 -->
+**Status:** Done (2026-12-18). Overview + Helm Grafana panel for unlabeled
+`daari_virtual_model_failover_total` rate next to selection/SLO demotion; unit
+pin in `tests/unit/test_grafana_dashboard.py`; one-line metrics-prometheus note.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
