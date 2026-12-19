@@ -14,8 +14,8 @@
 ## Where daari stands (verified in-tree, 2026-12-19)
 
 **Loop velocity.** Eligible `auto-dev` backlog is **47** (≥20 cap) —
-**zero** filings this run. Fences draining fast: 10-29 → 11-03 waves
-merged overnight. Keep the CI-pinned Sol promo cue
+**zero** filings this pm rescan. Fences 10-29 → 11-03 already drained
+in the morning run. Keep the CI-pinned Sol promo cue
 (`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
 Regressions #2652/#2654/#2519 remain in the backlog.
 
@@ -40,11 +40,13 @@ Responses `input_audio` input-item shapes (`ResponsesInputAudioFormat`)
 beta** (`mcp-client-2026-11-21` header) — MCP connector now returns
 tool-produced images inside `mcp_tool_result` blocks → new watch
 **550**; also git-synced plugin content-scan wait (console plane).
-Ollama **0.40.25-rc0** (hold on 539). Flat: Portkey 2.37.0; OpenAI
-changelog still tops at 12-18 gpt-live-1.2; OR API changelog still
-12-03 (shadow routing SDK-only, no blog post yet); vLLM 0.35.0;
-llama.cpp build tags only; MCP blog 12-17 Swift SDK; semantic-router
-1.4.0; OptiLLM 0.4.1; GPTCache/RouteLLM dormant.
+Ollama **0.40.25-rc0** (hold on 539). **vLLM 0.36.0rc1** (12-18 CI/
+build backport of CUDA release runtime locks + torch backend
+selection) — hold until 0.36.0 GA; docs floor stays **0.35.0** (540).
+Flat: Portkey 2.37.0; OpenAI changelog still tops at 12-18
+gpt-live-1.2; OR API changelog still 12-03 (shadow routing SDK-only);
+llama.cpp build tags only (latest b13523); MCP blog 12-17 Swift SDK;
+semantic-router 1.4.0; OptiLLM 0.4.1; GPTCache/RouteLLM dormant.
 
 **Inward.** Since 12-18 pm: live-fetch SSRF fix merged (548
 **Shipped**); routing-rules research fit on a frozen JSON Schema
@@ -155,7 +157,7 @@ Gemini-on-Messages thought signatures (daari's Messages ingress is
 model-agnostic — revisit if local Gemini tiers emit signatures) +
 Realtime forward-headers (row 8); vLLM `/v1/realtime` and
 `connex`/`sparse_disk` weight-transfer planes until gateway-shaped;
-`0.36.0rc0` hold; Kong 2.4.0 non-545 planes (Cedar gateway-wide
+`0.36.0rc1` hold; Kong 2.4.0 non-545 planes (Cedar gateway-wide
 policy sets, delegated actor chains, Kong Identity principal cache,
 Fireworks/Together/Meta providers, KFC conversion default, SigV4 MCP
 upstream auth — Konnect/identity plane); OpenAI org Admin API +
@@ -181,14 +183,14 @@ org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
 Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
 SCIM / Web IQ — demand-triggered.
 
-Verified this run (12-19): `mcp_egress.py` result shaping joins
+Verified this run (12-19 pm): vLLM tags API lists **v0.36.0rc1**
+(commit `89a179d`, CUDA runtime-lock backport) ahead of rc0; GA
+remains 0.35.0. Morning 12-19 still holds: `mcp_egress.py` joins
 `content[]` text items only, placeholders non-text (550);
-server-side Responses MCP flattens tool output to a string
-(`responses_mcp.py` ~L235). Tier shadow evals (#318) are
-`shadow_sample_rate`/`shadow_compare_tier`/`shadow_daily_usd` knobs —
-no per-model rules or pinned targets (549). LiteLLM 1.114.2 body +
-Kong 2.4.1 changelog + OR SDK 1.3.326/327 diffs + Anthropic 12-18
-append read in full.
+Responses MCP flattens tool output to a string (`responses_mcp.py`
+~L235). Tier shadow evals (#318) stay config-knob replay-compare
+(`shadow_sample_rate`/`shadow_compare_tier`/`shadow_daily_usd`) —
+no per-model rules or pinned targets (549).
 Prior (12-18 pm): live-fetch `validate_egress_url` per hop → **548
 Shipped**. Portkey 2.37 parity in-tree: `server.max_body_bytes` 413
 pre-buffer + per-path upload caps; guardrail per-rule
@@ -257,32 +259,29 @@ billing; pre-auth spend silence (528).
 
 ## Changelog
 
-- **2026-12-19 (OR shadow routing; MCP tool images; LiteLLM 1.114.2;
-  Kong 2.4.1)** — Outward: OR SDK **1.3.326 shadow-routing API** →
-  new watch **549**; **1.3.327** Responses `input_audio` shapes →
-  542; Anthropic 12-18 append **images from MCP tools beta** → new
-  watch **550**; LiteLLM **1.114.2** stable backport (experimental
-  flags gate spend reconciliation + prompt-cache alerts) → 533;
-  **Kong 2.4.1** bugfix (Gemini tool-schema union conversion,
-  `web_search` usage fix) → 545; Ollama 0.40.25-rc0 hold. Inward:
-  548 fix + fences 10-29→11-03 + offline-mode observability merged;
-  verified `mcp_egress.py` drops non-text tool content and #318
-  shadow evals are config-only. Eligible 47 → filed **zero**.
+- **2026-12-19 pm (vLLM 0.36.0rc1 hold)** — vLLM tagged **0.36.0rc1**
+  (12-18 CUDA runtime-lock / torch-backend CI backport); docs floor
+  stays 0.35.0 (540) until 0.36.0 GA. Landscape otherwise unchanged
+  since the am scan. Eligible 47 → filed **zero**.
+
+- **2026-12-19 am (OR shadow routing; MCP tool images; LiteLLM 1.114.2;
+  Kong 2.4.1)** — OR SDK **1.3.326 shadow-routing API** → watch
+  **549**; **1.3.327** Responses `input_audio` → 542; Anthropic 12-18
+  **images from MCP tools beta** → watch **550**; LiteLLM **1.114.2**
+  → 533; **Kong 2.4.1** → 545; Ollama 0.40.25-rc0 hold. Inward: 548
+  + fences 10-29→11-03 + offline-mode observability merged. Eligible
+  47 → filed **zero**.
 
 - **2026-12-18 am + pm (LiteLLM MCP-SSRF wave; Portkey 2.37.0;
   Ollama 0.40.24 GA; 548 filed + Shipped same day)** — LiteLLM
-  1.114.1 / 1.113.7 / 1.112.9 / LTS 1.108.33 / 1.115.0-rc.2 harden
-  MCP OAuth + OpenAPI egress (533); Portkey 2.37.0 (537); Ollama
-  0.40.24 GA (539); OR SDK 1.3.320–325 (`multi_choice` → 543,
-  `zdr_enforced` → 547, `decisions` modality → 536); OpenAI
-  gpt-live-1.2. Live-fetch SSRF found, filed (548) and **Shipped**
-  same day (`validate_egress_url` per hop). Eligible 55 → zero gap
-  filings.
+  1.114.1 / LTS 1.108.33 / 1.115.0-rc.2 harden MCP OAuth egress
+  (533); Portkey 2.37.0 (537); Ollama 0.40.24 GA (539); OR SDK
+  1.3.320–325; OpenAI gpt-live-1.2. Live-fetch SSRF **Shipped**
+  same day. Eligible 55 → zero gap filings.
 
 - **2026-12-17 am + pm (cap-zero band)** — LiteLLM **1.114.0 GA** +
   LTS 1.108.32 (533); **Kong 2.4.0** (545); **Ollama 0.40.23 GA**
-  decision models (539 + 546); OR SDK 1.3.318–319 → watch **547**.
-  Compare LTS (530) + Carbon pin (531) Shipped. Filed **zero**.
+  (539 + 546); OR SDK 1.3.318–319 → watch **547**. Filed **zero**.
 
 - **2026-12-16 → 12-02 (cap-zero band)** — llama.cpp v1.2.0 GA (544);
   OR Decisions v1 (543); GPT-6.3 Astra (542); Portkey 2.36.0 (537);
