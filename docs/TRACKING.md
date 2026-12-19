@@ -11005,6 +11005,15 @@ L3 failure, and Opus 4.8 `speed: "fast"` warn/deny at `/v1/messages`. Does not
 duplicate #2041/#2054/#2073. Covered by
 `tests/integration/test_wave_gateway_coverage.py`.
 
+### Gateway-flow fence for the 11-02 afternoon wave ([#2097](https://github.com/naveenreddyalka/daari/issues/2097))
+
+<!-- tracking:#2097 -->
+**Status:** Done (2026-12-19). Hermetic fence for tokens-per-day admission
+(estimated-token debit, TPD 429, soft-band warning then hard deny,
+Prometheus/stats `kind="tpd"` gauges and `rate_limit_tpd` reject) and the
+OpenRouter rebuilt performance-router compare pin. Covered by
+`tests/integration/test_wave_1102_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
