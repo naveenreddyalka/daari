@@ -10976,6 +10976,15 @@ increments with the `security.offline_egress_refused` gateway event; Grafana
 panel + alert-pack sibling to at-rest decrypt. Covered by
 `tests/unit/test_offline_mode.py`.
 
+### Gateway-flow fence for the 10-31/11-01 overnight wave ([#2073](https://github.com/naveenreddyalka/daari/issues/2073))
+
+<!-- tracking:#2073 -->
+**Status:** Done (2026-12-19). Hermetic fence for analytics reconcile
+`list_amount` drift, offline-mode webhook refuse with local chat, lfm3-omni
+audio→L4 / text→L3 routing, and gpt-oss-safeguard decision deny. Does not
+duplicate #2041/#2054. Covered by
+`tests/integration/test_wave_1031_1101_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
