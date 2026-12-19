@@ -10985,6 +10985,16 @@ audio→L4 / text→L3 routing, and gpt-oss-safeguard decision deny. Does not
 duplicate #2041/#2054. Covered by
 `tests/integration/test_wave_1031_1101_gateway.py`.
 
+### Doctor tip: offline_mode with live frontier L6 credentials ([#2079](https://github.com/naveenreddyalka/daari/issues/2079))
+
+<!-- tracking:#2079 -->
+**Status:** Done (2026-12-19). `daari doctor` emits optional
+`offline_mode_frontier_creds` when `security.offline_mode` is on, a frontier
+credential still resolves, and routing still allows L6. Quiet when offline_mode
+is off, no creds, or L6 is unreachable (`frontier.enabled=false` or a local
+`max_tier_for_chat`). Covered by
+`tests/unit/test_doctor_offline_frontier_creds.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
