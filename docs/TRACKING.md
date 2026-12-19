@@ -11014,6 +11014,15 @@ Prometheus/stats `kind="tpd"` gauges and `rate_limit_tpd` reject) and the
 OpenRouter rebuilt performance-router compare pin. Covered by
 `tests/integration/test_wave_1102_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-02/11-03 overnight wave ([#2106](https://github.com/naveenreddyalka/daari/issues/2106))
+
+<!-- tracking:#2106 -->
+**Status:** Done (2026-12-19). Hermetic fence for `X-Daari-Priority`
+admission with `allow_request_priority_boost`, signed `/v1/batches`
+completion webhooks (current and previous secret, no duplicate on re-poll),
+and the LiteLLM compare floor / `1.109.0-dev.2` pin. Covered by
+`tests/integration/test_wave_1102_1103_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
