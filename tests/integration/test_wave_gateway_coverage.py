@@ -22,6 +22,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+import yaml
 from httpx import ASGITransport, AsyncClient
 
 from daari.auth.rate_limit import MemoryCounterBackend, RateLimiter
@@ -47,6 +48,7 @@ from daari.pricing import cost_usd
 from daari.router import breaker_redis
 from daari.router.circuit_breaker import CircuitBreaker
 from daari.router.frontier import FrontierExecutor
+from daari.router.local_pool import BackendUnavailable
 from daari.router.router import AppContext
 from daari.security.at_rest import AtRestDecryptError, is_sealed, reset_at_rest
 from daari.server.app import create_app
@@ -1142,3 +1144,273 @@ async def test_mcp_skills_doors_honor_grant_governance(
     skills_payload = listed.json()["result"]["skills"]
     assert any(s["frontmatter"]["name"] == "fence-skill" for s in skills_payload)
     assert "Body." in read.json()["result"]["contents"][0]["text"]
+
+
+# --- 11-01/11-02 overnight wave (#2089): key signal_overrides, virtual_models
+# PATCH, performance selection, Opus 4.8 fast shield ---
+
+
+def _confident_l3(settings):
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="A confident answer with plenty of length to avoid escalation.",
+            model=settings.models.l3,
+            daari_meta=DaariMeta(
+                tier="L3", executor="ollama", provider_id="ollama", latency_ms=1
+            ),
+        )
+
+    return fake_execute
+
+
+def _image_chat_payload():
+    return {
+        "model": "daari",
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "describe this"},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": "data:image/png;base64,AAAA"},
+                    },
+                ],
+            }
+        ],
+    }
+
+
+@pytest.mark.asyncio
+async def test_key_bound_signal_override_steers_chat(settings, tmp_path, monkeypatch):
+    """#2081: a virtual-key signal_overrides rule steers a matching chat."""
+    settings.server.api_key = "master"
+    settings.server.virtual_keys.path = str(tmp_path / "vk.sqlite3")
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.routing.signal_overrides = []
+    store = VirtualKeyStore(settings.virtual_keys_path)
+    created = store.create(
+        "tenant-a",
+        signal_overrides=[
+            {
+                "id": "key-img",
+                "match": {"has_images": True},
+                "category": "code_gen",
+                "max_tier": "L3",
+            }
+        ],
+    )
+    app = _app(settings)
+    app.state.virtual_key_store = store
+    app.state.ctx.virtual_key_store = store
+    fake = _confident_l3(settings)
+    for attr in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        executor = getattr(app.state.ctx.router, attr, None)
+        if executor is not None:
+            monkeypatch.setattr(executor, "execute", fake)
+
+    headers = {"Authorization": f"Bearer {created.plaintext}", **META_HEADERS}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        chat = await client.post(
+            "/v1/chat/completions",
+            json=_image_chat_payload(),
+            headers=headers,
+        )
+    assert chat.status_code == 200, chat.text
+    meta = chat.json()["daari_meta"]
+    assert meta.get("task_type") == "code_gen"
+    assert meta.get("signals", {}).get("has_images") is True
+    snap = app.state.ctx.metrics.snapshot(include_histograms=True)
+    so = snap.get("signal_override", {}) or {}
+    assert so.get("key-img:key", 0) >= 1 or any(
+        str(k).startswith("key-img") and so[k] >= 1 for k in so
+    )
+
+
+@pytest.mark.asyncio
+async def test_patch_virtual_models_live_reload_and_ownership(
+    settings, tmp_path, monkeypatch
+):
+    """#2082: PATCH routing.virtual_models takes effect; non-editor is 403."""
+    settings.observability.config_editor = True
+    settings.server.api_key = "master-sekret"
+    settings.server.virtual_keys.path = str(tmp_path / "vk.sqlite3")
+    settings.enterprise.sso.enabled = False
+    settings.enterprise.audit_path = str(tmp_path / "audit.sqlite3")
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    monkeypatch.setenv("HOME", str(tmp_path))
+    daari_dir = tmp_path / ".daari"
+    daari_dir.mkdir()
+    (daari_dir / "config.yaml").write_text(
+        yaml.safe_dump({"routing": {"virtual_models": {}}}),
+        encoding="utf-8",
+    )
+    store = VirtualKeyStore(settings.virtual_keys_path)
+    created = store.create("agent", client_id="agent", daily_budget_usd=1.0)
+    app = _app(settings)
+    app.state.virtual_key_store = store
+    app.state.ctx.virtual_key_store = store
+
+    async def ok_l4(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="from-l4-after-patch",
+            model=settings.models.l4,
+            daari_meta=DaariMeta(tier="L4", executor="ollama", provider_id="ollama"),
+        )
+
+    monkeypatch.setattr(app.state.ctx.router.ollama_l4, "execute", ok_l4)
+    mapping = {"chat-default": ["L4"]}
+    headers_vk = {"Authorization": f"Bearer {created.plaintext}"}
+    headers_master = {"Authorization": "Bearer master-sekret"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        denied = await client.patch(
+            "/v1/daari/config",
+            headers=headers_vk,
+            json={"routing": {"virtual_models": mapping}},
+        )
+        assert denied.status_code == 403
+
+        patched = await client.patch(
+            "/v1/daari/config",
+            headers=headers_master,
+            json={"routing": {"virtual_models": mapping}, "persist": True},
+        )
+        assert patched.status_code == 200, patched.text
+        assert settings.routing.virtual_models == mapping
+        assert app.state.ctx.router.virtual_models == mapping
+
+        chat = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "chat-default",
+                "messages": [{"role": "user", "content": "route me"}],
+            },
+            headers={**headers_master, **META_HEADERS},
+        )
+    assert chat.status_code == 200, chat.text
+    meta = chat.json().get("daari_meta") or {}
+    assert meta.get("virtual_model") == "chat-default"
+    assert meta.get("virtual_candidate") == "L4"
+    assert meta.get("tier") == "L4"
+
+
+@pytest.mark.asyncio
+async def test_performance_selection_prefers_healthy_after_failure(
+    settings, monkeypatch
+):
+    """#2083: after L3 fails, performance mode prefers the healthy L4 candidate."""
+    settings.routing.virtual_models = {"chat-default": ["L3", "L4"]}
+    settings.routing.virtual_model_selection = "performance"
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    app = _app(settings)
+    original_run = app.state.ctx.router._run_model_tier
+
+    async def ok_l4(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="from-l4-enough-length-for-confidence",
+            model=settings.models.l4,
+            daari_meta=DaariMeta(tier="L4", executor="ollama", provider_id="ollama"),
+        )
+
+    monkeypatch.setattr(app.state.ctx.router.ollama_l4, "execute", ok_l4)
+
+    async def run_with_fail(tier: str, request: InternalRequest):
+        if tier == "L3":
+            raise BackendUnavailable("L3", "induced failure")
+        return await original_run(tier, request)
+
+    monkeypatch.setattr(app.state.ctx.router, "_run_model_tier", run_with_fail)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        first = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "chat-default",
+                "messages": [{"role": "user", "content": "first try"}],
+            },
+            headers=META_HEADERS,
+        )
+        assert first.status_code == 200, first.text
+        assert first.json()["daari_meta"]["virtual_candidate"] == "L4"
+
+        calls: list[str] = []
+
+        async def run_record(tier: str, request: InternalRequest):
+            calls.append(tier)
+            if tier == "L3":
+                raise BackendUnavailable("L3", "should not be preferred")
+            return await original_run(tier, request)
+
+        monkeypatch.setattr(app.state.ctx.router, "_run_model_tier", run_record)
+        second = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "chat-default",
+                "messages": [{"role": "user", "content": "prefer healthy"}],
+            },
+            headers=META_HEADERS,
+        )
+    assert second.status_code == 200, second.text
+    assert second.json()["daari_meta"]["virtual_candidate"] == "L4"
+    assert calls == ["L4"]
+    assert app.state.ctx.metrics.virtual_model_selection.get("performance", 0) >= 1
+
+
+@pytest.mark.asyncio
+async def test_opus_48_fast_speed_shield_warn_and_deny(settings, monkeypatch):
+    """#2084: Opus 4.8 speed=fast warns before removal and 400s after without degrade."""
+    settings.server.api_key = ""
+    settings.models.degrade_deprecated_speed = False
+    settings.models.speed_lifecycle_as_of = "2026-11-02"
+    app = _app(settings)
+
+    async def fake_route(request: InternalRequest) -> InternalResponse:
+        warning = app.state.ctx.router._gate_client_tiers(request)
+        return InternalResponse(
+            content="ok",
+            model=request.model,
+            daari_meta=DaariMeta(
+                tier="L6",
+                executor="frontier",
+                provider_id="anthropic",
+                warning=warning,
+            ),
+        )
+
+    monkeypatch.setattr(app.state.ctx.router, "route", fake_route)
+    body = {
+        "model": "claude-opus-4-8",
+        "messages": [{"role": "user", "content": "hi"}],
+        "max_tokens": 16,
+        "speed": "fast",
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        warned = await client.post(
+            "/v1/messages",
+            headers={"anthropic-beta": "fast-mode-2026-02-01", **META_HEADERS},
+            json=body,
+        )
+    assert warned.status_code == 200, warned.text
+    warn_meta = warned.json().get("daari_meta") or {}
+    warning = str(warn_meta.get("warning") or "")
+    assert "2026-11-30" in warning or "fast_speed_deprecated" in warning
+
+    settings.models.speed_lifecycle_as_of = "2026-12-01"
+    app_deny = _app(settings)
+    monkeypatch.setattr(app_deny.state.ctx.router, "route", fake_route)
+    async with AsyncClient(
+        transport=ASGITransport(app=app_deny), base_url="http://test"
+    ) as client:
+        denied = await client.post(
+            "/v1/messages",
+            headers={"anthropic-beta": "fast-mode-2026-02-01"},
+            json=body,
+        )
+    assert denied.status_code == 400, denied.text
+    text = str(denied.json())
+    assert "2026-11-30" in text
+    assert "claude-opus-5-5" in text
+    assert denied.json()["error"]["code"] == "deprecated_speed_removed"

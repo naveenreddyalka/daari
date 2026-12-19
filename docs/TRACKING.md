@@ -10995,6 +10995,16 @@ is off, no creds, or L6 is unreachable (`frontier.enabled=false` or a local
 `max_tier_for_chat`). Covered by
 `tests/unit/test_doctor_offline_frontier_creds.py`.
 
+### Gateway-flow fence for the 11-01/11-02 overnight wave ([#2089](https://github.com/naveenreddyalka/daari/issues/2089))
+
+<!-- tracking:#2089 -->
+**Status:** Done (2026-12-19). Hermetic fence for key-bound
+`signal_overrides` steering, PATCH `routing.virtual_models` live reload with
+403 for non-editors, performance-mode virtual-model selection after an induced
+L3 failure, and Opus 4.8 `speed: "fast"` warn/deny at `/v1/messages`. Does not
+duplicate #2041/#2054/#2073. Covered by
+`tests/integration/test_wave_gateway_coverage.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
