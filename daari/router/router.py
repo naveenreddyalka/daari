@@ -843,6 +843,12 @@ class Router:
             anthropic_beta=getattr(request.meta, "anthropic_beta", None),
         )
         warnings: list[str] = []
+        prior_warning = getattr(request.sampling, "gate_warning", None)
+        if prior_warning:
+            for part in str(prior_warning).split(";"):
+                token = part.strip()
+                if token and token not in warnings:
+                    warnings.append(token)
         if tier_decision.warning:
             warnings.append(tier_decision.warning)
         if life.action == "reject":

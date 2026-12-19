@@ -11023,6 +11023,18 @@ completion webhooks (current and previous secret, no duplicate on re-poll),
 and the LiteLLM compare floor / `1.109.0-dev.2` pin. Covered by
 `tests/integration/test_wave_1102_1103_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-03 afternoon governance and speech wave ([#2114](https://github.com/naveenreddyalka/daari/issues/2114))
+
+<!-- tracking:#2114 -->
+**Status:** Done (2026-12-19). Hermetic fence for per-key
+`allowed_service_tiers` excluding `ultrafast` (403
+`service_tier_not_allowed` on chat and a sibling Responses/Messages
+surface), opt-in degrade (`daari_meta.warning=service_tier_not_allowed_degraded`),
+and `daari setup models --lfm3-audio` dry-run/apply staying speech-only
+without chat L4 capabilities. `_gate_client_tiers` now keeps a prior
+allowlist degrade warning so the gateway response can surface it. Covered
+by `tests/integration/test_wave_1103_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

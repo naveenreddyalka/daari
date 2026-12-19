@@ -10,9 +10,25 @@ from daari.auth.service_tier_access import (
     service_tier_permitted,
 )
 from daari.auth.virtual_keys import VirtualKeyStore
-from daari.gateway.internal import DaariMeta, InternalRequest, InternalResponse
+from daari.gateway.internal import DaariMeta, InternalRequest, InternalResponse, Message
+from daari.gateway.sampling import SamplingParams
 from daari.router.router import AppContext
 from daari.server.app import create_app
+
+
+def test_gate_client_tiers_keeps_allowlist_degrade_warning(settings):
+    """#2070/#2114: client-tier gating must not wipe an allowlist degrade warning."""
+    router = AppContext.from_settings(settings).router
+    request = InternalRequest(
+        messages=[Message(role="user", content="hi")],
+        model="llama3.2:3b",
+        sampling=SamplingParams(gate_warning="service_tier_not_allowed_degraded"),
+    )
+    warning = router._gate_client_tiers(request)
+    assert warning is not None
+    assert "service_tier_not_allowed_degraded" in warning
+    assert request.sampling.gate_warning is not None
+    assert "service_tier_not_allowed_degraded" in request.sampling.gate_warning
 
 
 def test_merge_is_most_restrictive_intersection():
