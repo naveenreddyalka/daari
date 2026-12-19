@@ -57,6 +57,9 @@ def run_doctor(
     results.append(_check_secret_refs(cfg))
     results.append(_check_at_rest_encryption(cfg))
     results.append(_check_offline_mode(cfg))
+    offline_frontier_tip = _check_offline_frontier_creds(cfg)
+    if offline_frontier_tip is not None:
+        results.append(offline_frontier_tip)
     omit_ip_tip = _check_audit_omit_client_ip(cfg)
     if omit_ip_tip is not None:
         results.append(omit_ip_tip)
@@ -434,6 +437,69 @@ def _check_offline_mode(settings: Settings) -> CheckResult:
         name="offline_mode",
         ok=True,
         detail=(f"on — refusing non-loopback/non-private egress{allow_detail}"),
+        optional=True,
+    )
+
+
+_LOCAL_TIER_CAPS = ("L3", "L4", "L5")
+
+
+def _frontier_provider_credential_configured(settings: Settings) -> bool:
+    """True when doctor-visible L6 keys exist (env shorthand or provider slots)."""
+    if settings.resolve_frontier_api_key():
+        return True
+    frontier = getattr(settings, "frontier", None)
+    if frontier is None:
+        return False
+    for entry in list(getattr(frontier, "providers", None) or []):
+        keys = [
+            str(k).strip()
+            for k in (getattr(entry, "keys", None) or [])
+            if str(k).strip()
+        ]
+        if keys:
+            return True
+        env_name = str(getattr(entry, "api_key_env", "") or "").strip()
+        if env_name and os.environ.get(env_name):
+            return True
+    return False
+
+
+def _l6_allowed_by_routing_policy(settings: Settings) -> bool:
+    """Config-level L6 reachability: same gates as router._frontier_reachable."""
+    frontier = getattr(settings, "frontier", None)
+    if frontier is None or not bool(getattr(frontier, "enabled", False)):
+        return False
+    cap = str(getattr(getattr(settings, "routing", None), "max_tier_for_chat", None) or "")
+    cap = cap.upper()
+    if cap in _LOCAL_TIER_CAPS:
+        return False
+    return True
+
+
+def _check_offline_frontier_creds(settings: Settings) -> CheckResult | None:
+    """Tip when offline_mode is on but frontier L6 credentials stay live (#2079).
+
+    Quiet when offline_mode is off, no frontier credentials resolve, or routing
+    already makes L6 unreachable (frontier disabled or a local max_tier_for_chat).
+    """
+    security = getattr(settings, "security", None)
+    if not bool(getattr(security, "offline_mode", False)):
+        return None
+    if not _frontier_provider_credential_configured(settings):
+        return None
+    if not _l6_allowed_by_routing_policy(settings):
+        return None
+    return CheckResult(
+        name="offline_mode_frontier_creds",
+        ok=False,
+        detail=(
+            "security.offline_mode is on but frontier L6 credentials are still "
+            "configured and routing still allows L6 — off-box hops will fail "
+            "closed. Clear or disable frontier keys, set routing no-frontier / "
+            "lower max_tier_for_chat, or add needed hosts to "
+            "security.offline_allow_hosts if intentional on-estate proxying"
+        ),
         optional=True,
     )
 
