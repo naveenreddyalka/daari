@@ -719,6 +719,24 @@ def test_grafana_dashboard_includes_orphan_reclaim_and_at_rest_panels():
     assert any("store" in expr for expr in decrypt_exprs)
 
 
+def test_grafana_dashboard_includes_offline_egress_refused_panel():
+    """Offline-mode refused egress panel by surface (#2072)."""
+    payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))
+    panel = next(
+        (
+            p
+            for p in payload["panels"]
+            if "offline" in p.get("title", "").lower()
+            and "egress" in p.get("title", "").lower()
+        ),
+        None,
+    )
+    assert panel is not None, "expected an offline egress refused panel"
+    exprs = [t.get("expr", "") for t in panel.get("targets", [])]
+    assert any("daari_offline_egress_refused_total" in expr for expr in exprs)
+    assert any("surface" in expr for expr in exprs)
+
+
 def test_grafana_dashboard_includes_org_enforcement_webhooks_panel():
     """Org-enforcement webhook ingest counter should chart by result (#1935)."""
     payload = json.loads(DASHBOARD.read_text(encoding="utf-8"))

@@ -347,6 +347,8 @@ class Metrics:
     responses_jobs_reclaimed: int = 0
     # store → count of AtRestDecryptError on payload reads (#1981).
     at_rest_decrypt_failures: dict[str, int] = field(default_factory=dict)
+    # surface → count of security.offline_mode refused off-box egress (#2072).
+    offline_egress_refused: dict[str, int] = field(default_factory=dict)
     batch_webhooks: dict[str, int] = field(default_factory=dict)
     org_enforcement_webhooks: dict[str, int] = field(default_factory=dict)
     soft_warnings: dict[str, int] = field(default_factory=dict)
@@ -634,6 +636,14 @@ class Metrics:
         with self._lock:
             self.at_rest_decrypt_failures[label] = (
                 self.at_rest_decrypt_failures.get(label, 0) + 1
+            )
+
+    def record_offline_egress_refused(self, surface: str) -> None:
+        """security.offline_mode refused an off-box egress attempt (#2072)."""
+        label = (surface or "").strip().lower() or "httpx"
+        with self._lock:
+            self.offline_egress_refused[label] = (
+                self.offline_egress_refused.get(label, 0) + 1
             )
 
     def record_batch_webhook(self, result: str) -> None:
@@ -1086,6 +1096,7 @@ class Metrics:
                 "responses_webhooks": dict(self.responses_webhooks),
                 "responses_jobs_reclaimed": self.responses_jobs_reclaimed,
                 "at_rest_decrypt_failures": dict(self.at_rest_decrypt_failures),
+                "offline_egress_refused": dict(self.offline_egress_refused),
                 "batch_webhooks": dict(self.batch_webhooks),
                 "org_enforcement_webhooks": dict(self.org_enforcement_webhooks),
                 "soft_warnings": dict(self.soft_warnings),

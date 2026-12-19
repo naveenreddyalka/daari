@@ -418,3 +418,17 @@ def test_orphan_reclaim_and_at_rest_decrypt_render_path():
     empty = render_prometheus(Metrics())
     assert "daari_responses_jobs_reclaimed_total" not in empty
     assert "daari_at_rest_decrypt_failures_total" not in empty
+
+
+def test_offline_egress_refused_render_path():
+    """Offline-mode refused egress counter by surface (#2072)."""
+    metrics = Metrics()
+    metrics.record_offline_egress_refused("webhook")
+    metrics.record_offline_egress_refused("mcp")
+    metrics.record_offline_egress_refused("webhook")
+    text = render_prometheus(metrics)
+    assert "# HELP daari_offline_egress_refused_total" in text
+    assert "# TYPE daari_offline_egress_refused_total counter" in text
+    assert 'daari_offline_egress_refused_total{surface="webhook"} 2' in text
+    assert 'daari_offline_egress_refused_total{surface="mcp"} 1' in text
+    assert "daari_offline_egress_refused_total" not in render_prometheus(Metrics())

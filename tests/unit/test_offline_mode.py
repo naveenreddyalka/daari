@@ -113,6 +113,31 @@ def test_refused_egress_logs_gateway_event(monkeypatch):
     assert events[0][1]["surface"] == "webhook"
 
 
+def test_refused_webhook_increments_offline_egress_counter():
+    """Refused webhook URL bumps daari_offline_egress_refused_total{surface} (#2072)."""
+    from daari.observability.metrics import Metrics
+    from daari.observability.prometheus import render_prometheus
+    from daari.security.offline_mode import set_offline_egress_refused_hook
+
+    metrics = Metrics()
+    set_offline_egress_refused_hook(metrics.record_offline_egress_refused)
+    try:
+        configure_offline_mode(enabled=True)
+        with pytest.raises(OfflineEgressBlocked):
+            assert_offline_url_allowed(
+                "https://hooks.example/alert",
+                resolver=lambda _h: ["93.184.216.34"],
+                surface="webhook",
+            )
+        assert metrics.offline_egress_refused.get("webhook") == 1
+        text = render_prometheus(metrics)
+        assert "# TYPE daari_offline_egress_refused_total counter" in text
+        assert 'daari_offline_egress_refused_total{surface="webhook"} 1' in text
+        assert "daari_offline_egress_refused_total" not in render_prometheus(Metrics())
+    finally:
+        set_offline_egress_refused_hook(None)
+
+
 def test_validate_warns_on_offbox_surfaces():
     settings = Settings(
         security={"offline_mode": True},

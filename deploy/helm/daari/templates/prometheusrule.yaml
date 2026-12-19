@@ -226,4 +226,15 @@ spec:
             description: "rate(daari_responses_jobs_reclaimed_total) exceeds {{ ($pr.responsesJobsReclaimed).rateThreshold | default 0.01 }} — background jobs failing after expired owner leases (crash-looping workers)."
             runbook_url: {{ ($pr.responsesJobsReclaimed).runbookUrl | default "https://github.com/naveenreddyalka/daari/blob/main/docs/developer/guides/observability/metrics-prometheus.md#alert-pack" | quote }}
         {{- end }}
+        {{- if ($pr.offlineEgressRefused).enabled | default true }}
+        - alert: DaariOfflineEgressRefused
+          expr: sum(increase(daari_offline_egress_refused_total[{{ ($pr.offlineEgressRefused).window | default "5m" }}])) > {{ ($pr.offlineEgressRefused).threshold | default 0 }}
+          for: {{ ($pr.offlineEgressRefused).for | default "0m" }}
+          labels:
+            severity: {{ ($pr.offlineEgressRefused).severity | default "warning" | quote }}
+          annotations:
+            summary: "daari offline-mode refused off-box egress"
+            description: "increase(daari_offline_egress_refused_total) is above {{ ($pr.offlineEgressRefused).threshold | default 0 }} — security.offline_mode blocked an off-box dial (webhook/provider/mcp/…); air gap held or allowlist needs updating."
+            runbook_url: {{ ($pr.offlineEgressRefused).runbookUrl | default "https://github.com/naveenreddyalka/daari/blob/main/docs/developer/guides/observability/metrics-prometheus.md#alert-pack" | quote }}
+        {{- end }}
 {{- end }}
