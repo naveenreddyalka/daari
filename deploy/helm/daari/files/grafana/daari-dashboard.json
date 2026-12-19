@@ -1262,7 +1262,7 @@
     {
       "id": 72,
       "title": "Virtual-model failover",
-      "description": "Ordered-list candidate hops when a virtual-model backend is unavailable (`rate(daari_virtual_model_failover_total[5m])`). Counter is unlabeled — no per-name/candidate series (#2059). Sibling: Virtual-model selection by mode. TODO: if new selection-mode counters grow labels, keep them on the selection panel rather than this failover rate.",
+      "description": "Ordered-list candidate hops when a virtual-model backend is unavailable (`rate(daari_virtual_model_failover_total[5m])`). Counter is unlabeled \u2014 no per-name/candidate series (#2059). Sibling: Virtual-model selection by mode. TODO: if new selection-mode counters grow labels, keep them on the selection panel rather than this failover rate.",
       "type": "timeseries",
       "gridPos": {
         "h": 8,
@@ -1469,6 +1469,25 @@
         {
           "expr": "sum by (team) (rate(daari_errors_total[5m]))",
           "legendFormat": "{{team}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 73,
+      "title": "Offline egress refused by surface",
+      "description": "security.offline_mode refusals (`daari_offline_egress_refused_total`) by surface (webhook, mcp, provider, \u2026). Flat until the first refusal; any sustained rate means something still dials off-box (#2072).",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 296
+      },
+      "targets": [
+        {
+          "expr": "sum by (surface) (rate(daari_offline_egress_refused_total[5m])) or vector(0)",
+          "legendFormat": "{{surface}}",
           "refId": "A"
         }
       ]

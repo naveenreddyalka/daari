@@ -375,6 +375,7 @@ _PROMETHEUS_RULE_METRICS = (
     "daari_org_enforcement_webhooks_total",
     "daari_at_rest_decrypt_failures_total",
     "daari_responses_jobs_reclaimed_total",
+    "daari_offline_egress_refused_total",
 )
 
 

@@ -19,9 +19,29 @@ Resolver = Callable[[str], Sequence[str]]
 _enabled: bool = False
 _allow_hosts: frozenset[str] = frozenset()
 
+# Process-wide counter hook for refused off-box egress scrapes (#2072).
+_offline_egress_refused_hook: Callable[[str], None] | None = None
+
 
 class OfflineEgressBlocked(RuntimeError):
     """Raised when offline mode refuses an off-box egress attempt."""
+
+
+def set_offline_egress_refused_hook(hook: Callable[[str], None] | None) -> None:
+    """Register a process-wide counter hook (surface label → Metrics)."""
+    global _offline_egress_refused_hook
+    _offline_egress_refused_hook = hook
+
+
+def _note_offline_egress_refused(surface: str) -> None:
+    label = (surface or "httpx").strip().lower() or "httpx"
+    hook = _offline_egress_refused_hook
+    if hook is None:
+        return
+    try:
+        hook(label)
+    except Exception:
+        pass
 
 
 def configure_offline_mode(
@@ -131,10 +151,11 @@ def assert_offline_url_allowed(
     host = url_host(url)
     if host_allowed_offline(host, resolver=resolver):
         return
+    surface_label = surface or "httpx"
     payload = {
         "host": host or "(empty)",
         "url": (url or "")[:200],
-        "surface": surface or "httpx",
+        "surface": surface_label,
     }
     try:
         from daari.gateway.request_log import log_gateway_event
@@ -142,6 +163,7 @@ def assert_offline_url_allowed(
         log_gateway_event("security.offline_egress_refused", payload)
     except Exception:
         pass
+    _note_offline_egress_refused(surface_label)
     where = f" ({surface})" if surface else ""
     raise OfflineEgressBlocked(
         f"offline_mode refused egress to host '{host or '(empty)'}'{where}; "

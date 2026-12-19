@@ -10968,6 +10968,14 @@ PATCH `routing.signal_overrides` steering a chat, spend report `bucket=hour`
 `daari_virtual_model_failover_total` rate next to selection/SLO demotion; unit
 pin in `tests/unit/test_grafana_dashboard.py`; one-line metrics-prometheus note.
 
+### Observability: Prometheus counter for offline-mode refused egress ([#2072](https://github.com/naveenreddyalka/daari/issues/2072))
+
+<!-- tracking:#2072 -->
+**Status:** Done (2026-12-19). `daari_offline_egress_refused_total{surface}`
+increments with the `security.offline_egress_refused` gateway event; Grafana
+panel + alert-pack sibling to at-rest decrypt. Covered by
+`tests/unit/test_offline_mode.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

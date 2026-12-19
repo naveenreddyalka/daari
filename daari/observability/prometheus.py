@@ -888,6 +888,19 @@ def render_prometheus(
                 f"daari_at_rest_decrypt_failures_total{_labels(store=str(store))} {int(count)}"
             )
 
+    offline_egress = snap.get("offline_egress_refused") or {}
+    if offline_egress:
+        lines.append(
+            "# HELP daari_offline_egress_refused_total Off-box egress attempts "
+            "refused while security.offline_mode is enabled, by surface."
+        )
+        lines.append("# TYPE daari_offline_egress_refused_total counter")
+        for surface, count in sorted(offline_egress.items()):
+            lines.append(
+                f"daari_offline_egress_refused_total{_labels(surface=str(surface))} "
+                f"{int(count)}"
+            )
+
     batch_webhooks = snap.get("batch_webhooks") or {}
     if batch_webhooks:
         lines.append(

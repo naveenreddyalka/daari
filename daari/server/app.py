@@ -116,8 +116,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.ctx = AppContext.from_settings(resolved)
         app.state.ctx.virtual_key_store = vk_store
         from daari.security.at_rest import set_decrypt_failure_hook
+        from daari.security.offline_mode import set_offline_egress_refused_hook
 
         set_decrypt_failure_hook(app.state.ctx.metrics.record_at_rest_decrypt_failure)
+        set_offline_egress_refused_hook(app.state.ctx.metrics.record_offline_egress_refused)
         if bool(getattr(resolved.observability, "team_metrics", False)):
             from daari.observability.metrics import sync_team_metrics_allowlist
 
