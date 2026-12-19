@@ -11035,6 +11035,18 @@ without chat L4 capabilities. `_gate_client_tiers` now keeps a prior
 allowlist degrade warning so the gateway response can surface it. Covered
 by `tests/integration/test_wave_1103_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-03 overnight and 11-04 morning wave ([#2126](https://github.com/naveenreddyalka/daari/issues/2126))
+
+<!-- tracking:#2126 -->
+**Status:** Done (2026-12-19). Hermetic fence for PATCH
+`security.offline_mode` refusing subsequent off-box egress, org-default
+`/v1/batches` completion webhook URL when `callback_url` is omitted,
+`X-Daari-Tags` matching a `signal_overrides` tag rule, OTel export of
+key/cost on a completed request (spy on `export_trace`, no process-global
+TracerProvider), and performance virtual-model selection with
+`virtual_model_latency_slo_ms` preferring a within-SLO candidate. Covered
+by `tests/integration/test_wave_1103_1104_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
