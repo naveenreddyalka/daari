@@ -11067,6 +11067,16 @@ webhook secret family through rotation CLI + doctor. OllamaExecutor now
 forwards explicit `request.temperature` in `options`. Covered by
 `tests/integration/test_wave_1105_1106_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-06 afternoon wave ([#2156](https://github.com/naveenreddyalka/daari/issues/2156))
+
+<!-- tracking:#2156 -->
+**Status:** Done (2026-12-20). Hermetic fence for Responses input rebuild
+keeping prior assistant refusal parts on the mocked local hop, and
+`allowed_service_tiers` deny/degrade incrementing
+`service_tier_not_allowed` / `service_tier_not_allowed_degraded` on
+`/metrics` and `/v1/daari/stats`. Covered by
+`tests/integration/test_wave_1106_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
