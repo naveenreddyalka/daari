@@ -13,11 +13,10 @@
 
 ## Where daari stands (verified in-tree, 2026-12-20)
 
-**Loop velocity.** Eligible `auto-dev` backlog is **38** (≥20 cap) —
-**zero** filings this run. The loop drained nine more integration
-fences overnight (#2692–#2700, waves 11-03 → 11-08; eligible fell
-47 → 38 in one day); no feature merges since the 12-19 pm scan.
-Keep the CI-pinned Sol promo cue (`test_sol_promo_end_date`:
+**Loop velocity.** Eligible `auto-dev` backlog remains **38** (≥20
+cap) — **zero** filings this pm re-scan. Morning drain still holds
+(#2692–#2700, waves 11-03 → 11-08); no merges on `main` since the
+12-20 scan. Keep the CI-pinned Sol promo cue (`test_sol_promo_end_date`:
 gpt-5.6 → baseline **2026-11-30**). Regressions #2652/#2654/#2519
 remain in the backlog.
 
@@ -30,23 +29,23 @@ fix, control-token-spelled-as-text tokenize fix, muse-glimmer-1.5 →
 change; 1.3.329 `usage.prompt_tokens_details.
 cache_write_tokens_details` on batch list/get/results + image jobs —
 **passthrough verified in-tree** (`gateway/batches.py` copies the
-upstream usage dict wholesale, ~L126) and aggregate cache-write
+upstream usage dict wholesale, ~L128) and aggregate cache-write
 metering already priced (TTL write rates, `pricing.py` ~L527 /
 `cost_headers.py` ~L227); 1.3.330 batch Responses results gain
 `warnings[]` + analytics 429 statuses; 1.3.331 credits-purchases
 API (`create_credits_purchases`, setup guide, agent-facing
 `skill.md`) — console/billing plane, watch only. Flat: LiteLLM
 1.114.2 stable / 1.116.0-dev.1; Portkey 2.37.0; Kong 2.4.1; vLLM
-0.36.0rc1 hold (GA 0.35.0); llama.cpp b-tags only (b13548); OpenAI
+0.36.0rc1 hold (GA 0.35.0); llama.cpp b-tags only (b13549); OpenAI
 changelog tops 12-18 gpt-live-1.2; Anthropic 12-18 entry unchanged
 on re-read (no appends); OR API changelog 12-03; OR blog 12-15
 Decisions v1; MCP blog 12-17 Swift SDK; semantic-router 1.4.0;
 OptiLLM 0.4.1; GPTCache/RouteLLM dormant.
 
-**Inward.** Since 12-19 pm: fences #2692–#2700 merged (11-03 →
-11-08 waves) — the P3 fence backlog is draining fast. No gateway
-feature merges in the window; 12-19 facts hold (`mcp_egress.py`
-text-only join for 550; tier shadow evals config-only for 549).
+**Inward.** Pm re-check: no merges on `main` since the 12-20 scan.
+`mcp_egress.py` still joins `content[]` text items only (550);
+tier shadow evals stay config-knob replay-compare (549). Compare
+docs still pin stale floors (533/539/540/544) while cap holds.
 
 ---
 
@@ -175,19 +174,14 @@ org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
 Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
 SCIM / Web IQ — demand-triggered.
 
-Verified this run (12-20): batch image responses copy the upstream
-usage dict wholesale (`gateway/batches.py` `shaped["usage"] =
-dict(usage)`, ~L126) — OR 1.3.329's nested
-`cache_write_tokens_details` passes through untouched; aggregate
-cache-write metering already priced (TTL write rates `pricing.py`
-~L527; `cost_headers.py` ~L227). Zero `skill.md` / credits-purchase
-surface in `daari/` (console plane).
-Prior (12-19): vLLM tags list **v0.36.0rc1** ahead of rc0, GA
-remains 0.35.0; `mcp_egress.py` joins `content[]` text items only,
-placeholders non-text (550); Responses MCP flattens tool output to a
-string (`responses_mcp.py` ~L235); tier shadow evals (#318) stay
-config-knob replay-compare, no per-model rules or pinned targets
-(549).
+Verified this run (12-20 pm): llama.cpp latest nightly is **b13549**
+(GPT-NeoX defaults to GELU_ERF + activation metadata); GA floor
+remains v1.2.0 (544). Am verifications hold: batch usage copied
+wholesale (`gateway/batches.py` `shaped["usage"] = dict(usage)`,
+~L128) so OR 1.3.329 `cache_write_tokens_details` still passes
+through; zero `skill.md` / credits-purchase surface in `daari/`.
+`mcp_egress.py` still joins text items only (550); shadow evals
+still config-only (549). vLLM tags still top at **v0.36.0rc1**.
 Prior (12-18 pm): live-fetch `validate_egress_url` per hop → **548
 Shipped**. Portkey 2.37 parity in-tree: `server.max_body_bytes` 413
 pre-buffer + per-path upload caps; guardrail per-rule
@@ -256,14 +250,14 @@ billing; pre-auth spend silence (528).
 
 ## Changelog
 
-- **2026-12-20 (Ollama 0.40.25 GA; OR SDK cache-write details +
-  credits API)** — Ollama **0.40.25 GA** (rc0 hold flipped) → 539;
-  OR SDK **1.3.328–1.3.331**: presets `prompt_cache_options.mode`,
-  batch/image `cache_write_tokens_details` (daari passthrough
-  verified in `gateway/batches.py`), batch `warnings[]` + analytics
-  429, credits-purchases API w/ agent `skill.md` (console plane).
-  Rest flat. Inward: fences #2692–#2700 drained (11-03 → 11-08
-  waves). Eligible 38 → filed **zero**.
+- **2026-12-20 am + pm (Ollama 0.40.25 GA; OR SDK cache-write
+  details + credits API; llama.cpp b13549)** — Ollama **0.40.25
+  GA** (rc0 hold flipped) → 539; OR SDK **1.3.328–1.3.331**:
+  presets `prompt_cache_options.mode`, batch/image
+  `cache_write_tokens_details` (passthrough verified), batch
+  `warnings[]` + analytics 429, credits-purchases API (console
+  plane). Pm: llama.cpp nightly **b13549** (GPT-NeoX GELU_ERF);
+  rest flat. Eligible 38 → filed **zero**.
 
 - **2026-12-19 am + pm (OR shadow routing; MCP tool images; LiteLLM
   1.114.2; Kong 2.4.1; vLLM 0.36.0rc1 hold)** — OR SDK **1.3.326
