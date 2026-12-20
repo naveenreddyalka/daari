@@ -11089,6 +11089,17 @@ compare-litellm GA floor is already pinned by
 `tests/unit/test_compare_litellm_1104.py`. Covered by
 `tests/integration/test_wave_1106_1107_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-07 afternoon wave ([#2173](https://github.com/naveenreddyalka/daari/issues/2173))
+
+<!-- tracking:#2173 -->
+**Status:** Done (2026-12-20). Hermetic fence for performance-mode
+virtual-model latency-SLO demotion incrementing
+`daari_virtual_model_slo_demotion_total{outcome="demoted"}` on
+`/metrics` and `/v1/daari/stats`, and opt-in `daari.request.tags` on
+the root GenAI span when `observability.otel_include_request_tags` is
+on (flag-off keeps the prior span shape). Covered by
+`tests/integration/test_wave_1107_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
