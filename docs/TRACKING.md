@@ -11077,6 +11077,18 @@ keeping prior assistant refusal parts on the mocked local hop, and
 `/metrics` and `/v1/daari/stats`. Covered by
 `tests/integration/test_wave_1106_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-06/11-07 overnight wave ([#2165](https://github.com/naveenreddyalka/daari/issues/2165))
+
+<!-- tracking:#2165 -->
+**Status:** Done (2026-12-20). Hermetic fence for Codex PAT (`at-`) L6
+egress to the Codex backend host while local tiers still win first,
+`X-Daari-Priority` admission incrementing
+`daari_admission_priority_total` on `/metrics`, and
+`allowed_service_tiers` on keys/teams inventory JSON. The 1.108.0
+compare-litellm GA floor is already pinned by
+`tests/unit/test_compare_litellm_1104.py`. Covered by
+`tests/integration/test_wave_1106_1107_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
