@@ -11047,6 +11047,15 @@ TracerProvider), and performance virtual-model selection with
 `virtual_model_latency_slo_ms` preferring a within-SLO candidate. Covered
 by `tests/integration/test_wave_1103_1104_gateway.py`.
 
+### Gateway-flow fence for the 11-04 overnight and 11-05 morning wave ([#2137](https://github.com/naveenreddyalka/daari/issues/2137))
+
+<!-- tracking:#2137 -->
+**Status:** Done (2026-12-19). Hermetic fence for Anthropic message-threads
+create/continue on `/v1/messages` (local create soft-ignore, orphan continue
+fail-closed), `tpd` / `user_tpd` on `GET /v1/daari/keys`, and
+`daari_virtual_model_selection_total{mode=}` on `/metrics`. Covered by
+`tests/integration/test_wave_1104_1105_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
