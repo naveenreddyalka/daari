@@ -11,54 +11,42 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-19)
+## Where daari stands (verified in-tree, 2026-12-20)
 
-**Loop velocity.** Eligible `auto-dev` backlog is **47** (≥20 cap) —
-**zero** filings this pm rescan. Fences 10-29 → 11-03 already drained
-in the morning run. Keep the CI-pinned Sol promo cue
-(`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
-Regressions #2652/#2654/#2519 remain in the backlog.
+**Loop velocity.** Eligible `auto-dev` backlog is **38** (≥20 cap) —
+**zero** filings this run. The loop drained nine more integration
+fences overnight (#2692–#2700, waves 11-03 → 11-08; eligible fell
+47 → 38 in one day); no feature merges since the 12-19 pm scan.
+Keep the CI-pinned Sol promo cue (`test_sol_promo_end_date`:
+gpt-5.6 → baseline **2026-11-30**). Regressions #2652/#2654/#2519
+remain in the backlog.
 
-**Outward.** **LiteLLM 1.114.2 stable** (12-19 backport): spend
-reconciliation and prompt-cache alerts now stay OFF unless their
-`LITELLM_ENABLE_EXPERIMENTAL_*` flag is set (action-required), Entra
-SCIM `attribute_mapping.userName: user_id` fix, `POST /customer/new`
-422 fix for per-model RPM/TPM limits → 533 retargeted (stable →
-**1.114.2**). **Kong 2.4.1** (12-18 bugfix): Gemini/Vertex tool-schema
-union-type conversion (type arrays → `nullable`/`anyOf`, drops
-`allOf`), response-phase plugins now buffer streamed upstreams,
-Responses `web_search` multi-query usage undercount fixed, upgrade
-keeps legacy rate-limit counter usage, Konnect OTel AI-metrics export
-fix → 545 retargeted (floor → **2.4.1**). **OR python-sdk 1.3.326:
-shadow-routing API** — workspace `ShadowRule` CRUD copying live
-traffic of one source model to a pinned target (BYOK key id or
-exact endpoint, no fallback), `sample_percent` bucketed by session
-then conversation id, copies run as a workspace shadow key and never
-change the caller's response → new watch **549**. **1.3.327**:
-Responses `input_audio` input-item shapes (`ResponsesInputAudioFormat`)
-→ 542 retargeted. **Anthropic 12-18 append: images from MCP tools
-beta** (`mcp-client-2026-11-21` header) — MCP connector now returns
-tool-produced images inside `mcp_tool_result` blocks → new watch
-**550**; also git-synced plugin content-scan wait (console plane).
-Ollama **0.40.25-rc0** (hold on 539). **vLLM 0.36.0rc1** (12-18 CI/
-build backport of CUDA release runtime locks + torch backend
-selection) — hold until 0.36.0 GA; docs floor stays **0.35.0** (540).
-Flat: Portkey 2.37.0; OpenAI changelog still tops at 12-18
-gpt-live-1.2; OR API changelog still 12-03 (shadow routing SDK-only);
-llama.cpp build tags only (latest b13523); MCP blog 12-17 Swift SDK;
-semantic-router 1.4.0; OptiLLM 0.4.1; GPTCache/RouteLLM dormant.
+**Outward.** **Ollama v0.40.25 GA** (12-19 — the rc0 hold flipped
+stable): mlxrunner drafts the next block behind a lone verification,
+NemoChonk (Mistral 5) quantized trunk import, headless-Linux signin
+fix, control-token-spelled-as-text tokenize fix, muse-glimmer-1.5 →
+539 retargeted (floor → **0.40.25**). **OR python-sdk
+1.3.328–1.3.331**: 1.3.328 presets `prompt_cache_options.mode`
+change; 1.3.329 `usage.prompt_tokens_details.
+cache_write_tokens_details` on batch list/get/results + image jobs —
+**passthrough verified in-tree** (`gateway/batches.py` copies the
+upstream usage dict wholesale, ~L126) and aggregate cache-write
+metering already priced (TTL write rates, `pricing.py` ~L527 /
+`cost_headers.py` ~L227); 1.3.330 batch Responses results gain
+`warnings[]` + analytics 429 statuses; 1.3.331 credits-purchases
+API (`create_credits_purchases`, setup guide, agent-facing
+`skill.md`) — console/billing plane, watch only. Flat: LiteLLM
+1.114.2 stable / 1.116.0-dev.1; Portkey 2.37.0; Kong 2.4.1; vLLM
+0.36.0rc1 hold (GA 0.35.0); llama.cpp b-tags only (b13548); OpenAI
+changelog tops 12-18 gpt-live-1.2; Anthropic 12-18 entry unchanged
+on re-read (no appends); OR API changelog 12-03; OR blog 12-15
+Decisions v1; MCP blog 12-17 Swift SDK; semantic-router 1.4.0;
+OptiLLM 0.4.1; GPTCache/RouteLLM dormant.
 
-**Inward.** Since 12-18 pm: live-fetch SSRF fix merged (548
-**Shipped**); routing-rules research fit on a frozen JSON Schema
-cohort; Grafana virtual-model failover panel; Prometheus counter for
-offline-mode refused egress + doctor tip when offline_mode leaves
-frontier L6 credentials live; fences 10-29 → 11-03 drained. Verified:
-`daari/providers/mcp_egress.py` joins only `content[]` **text** items
-and placeholders non-text — Anthropic's MCP-image beta (550) has no
-counterpart on daari's bridge. daari tier shadow evals (#318 knobs:
-`shadow_sample_rate`/`shadow_compare_tier`/`shadow_daily_usd`) are
-config-only replay-compare — no per-model rules, pinned targets, or
-CRUD surface like OR 549.
+**Inward.** Since 12-19 pm: fences #2692–#2700 merged (11-03 →
+11-08 waves) — the P3 fence backlog is draining fast. No gateway
+feature merges in the window; 12-19 facts hold (`mcp_egress.py`
+text-only join for 550; tier shadow evals config-only for 549).
 
 ---
 
@@ -78,7 +66,7 @@ CRUD surface like OR 549.
 | 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | Watch (cap) |
 | 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Watch (cap) |
 | 533 | Compare LTS floor → **1.108.33**; stable → **1.114.2** (experimental flags now gate spend reconciliation + prompt-cache alerts); hold 1.115.0-rc.2; note MCP/OAuth SSRF wave + per-caller exact cache + `scheduled_pricing` + `stream_ttft_timeout` parity | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
-| 539 | Docs/setup: Ollama floor → **0.40.24 GA** (decision models, MolmoWeb2 browser agents, OpenAI-compat tool-calling fixes) | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
+| 539 | Docs/setup: Ollama floor → **0.40.25 GA** (0.40.23–24: decision models, MolmoWeb2 browser agents, OpenAI-compat tool-calling fixes; 0.40.25: mlx draft-block verification, Mistral 5 NemoChonk import) | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
 | 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | **Shipped** (12-16, with 529) |
 | 535 | Honor `provider.tee` on marketplace / OpenRouter legs | 3 | 2 | OpenRouter ProviderPreferences | Local TEE preference without cloud OR console | Watch (cap) |
 | 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) + `decisions` input modality on discovery (SDK 1.3.320) | 3 | 2 | OpenRouter 12-01 discovery / SDK 1.3.320 | Local catalog honesty for ASR/rerank clients | Watch (cap) |
@@ -146,8 +134,12 @@ current-key `data_policy`; **1.3.319** `enforce_verified_zdr` +
 **1.3.322** `zdr_enforced` exporter filter → watch **547**;
 **1.3.320** `decisions` modality → 536; **1.3.321** `multi_choice` →
 543; **1.3.325** batch `image_edit_details`; **1.3.326** shadow
-routing → watch **549**; **1.3.327** Responses `input_audio` → 542
-until cap allows); Ollama **0.40.25-rc0** hold until GA (539); OpenAI
+routing → watch **549**; **1.3.327** Responses `input_audio` → 542;
+**1.3.328** presets `prompt_cache_options.mode`; **1.3.329**
+batch/image `cache_write_tokens_details` (passthrough verified);
+**1.3.330** batch `warnings[]` + analytics 429; **1.3.331**
+credits-purchases API w/ agent `skill.md` — console plane, until cap
+allows); Ollama floor **0.40.25 GA** (539); OpenAI
 text-watermarking Admin API (12-11) + self-serve fine-tuning API
 shutdown (12-15 — compare/docs note when cap allows; local mlx-lm
 learning loop unaffected) + Agents API outcome evaluator (12-14 —
@@ -183,14 +175,19 @@ org-resource/console/compliance/telemetry plane; Astra/Sol for Law +
 Rosalind (row 8); Kong Cedar / Token Vault / semantic-router / A2A /
 SCIM / Web IQ — demand-triggered.
 
-Verified this run (12-19 pm): vLLM tags API lists **v0.36.0rc1**
-(commit `89a179d`, CUDA runtime-lock backport) ahead of rc0; GA
-remains 0.35.0. Morning 12-19 still holds: `mcp_egress.py` joins
-`content[]` text items only, placeholders non-text (550);
-Responses MCP flattens tool output to a string (`responses_mcp.py`
-~L235). Tier shadow evals (#318) stay config-knob replay-compare
-(`shadow_sample_rate`/`shadow_compare_tier`/`shadow_daily_usd`) —
-no per-model rules or pinned targets (549).
+Verified this run (12-20): batch image responses copy the upstream
+usage dict wholesale (`gateway/batches.py` `shaped["usage"] =
+dict(usage)`, ~L126) — OR 1.3.329's nested
+`cache_write_tokens_details` passes through untouched; aggregate
+cache-write metering already priced (TTL write rates `pricing.py`
+~L527; `cost_headers.py` ~L227). Zero `skill.md` / credits-purchase
+surface in `daari/` (console plane).
+Prior (12-19): vLLM tags list **v0.36.0rc1** ahead of rc0, GA
+remains 0.35.0; `mcp_egress.py` joins `content[]` text items only,
+placeholders non-text (550); Responses MCP flattens tool output to a
+string (`responses_mcp.py` ~L235); tier shadow evals (#318) stay
+config-knob replay-compare, no per-model rules or pinned targets
+(549).
 Prior (12-18 pm): live-fetch `validate_egress_url` per hop → **548
 Shipped**. Portkey 2.37 parity in-tree: `server.max_body_bytes` 413
 pre-buffer + per-path upload caps; guardrail per-rule
@@ -234,7 +231,7 @@ billing; pre-auth spend silence (528).
    billing factors (545).
 2. **Compare freshness (when cap allows)** — 530 **Shipped** (12-16),
    already stale: LTS → **1.108.33**, stable → **1.114.2**, hold
-   1.115.0-rc.2 (533); Ollama 0.40.24 GA docs (539); vLLM 0.35.0 GA
+   1.115.0-rc.2 (533); Ollama 0.40.25 GA docs (539); vLLM 0.35.0 GA
    docs (540); llama.cpp v1.2.0 floor + systemone engine (544); Kong
    floor → 2.4.1 (545).
 3. **Retention honesty** — Safety Retention openai (518) +
@@ -259,25 +256,29 @@ billing; pre-auth spend silence (528).
 
 ## Changelog
 
-- **2026-12-19 pm (vLLM 0.36.0rc1 hold)** — vLLM tagged **0.36.0rc1**
-  (12-18 CUDA runtime-lock / torch-backend CI backport); docs floor
-  stays 0.35.0 (540) until 0.36.0 GA. Landscape otherwise unchanged
-  since the am scan. Eligible 47 → filed **zero**.
+- **2026-12-20 (Ollama 0.40.25 GA; OR SDK cache-write details +
+  credits API)** — Ollama **0.40.25 GA** (rc0 hold flipped) → 539;
+  OR SDK **1.3.328–1.3.331**: presets `prompt_cache_options.mode`,
+  batch/image `cache_write_tokens_details` (daari passthrough
+  verified in `gateway/batches.py`), batch `warnings[]` + analytics
+  429, credits-purchases API w/ agent `skill.md` (console plane).
+  Rest flat. Inward: fences #2692–#2700 drained (11-03 → 11-08
+  waves). Eligible 38 → filed **zero**.
 
-- **2026-12-19 am (OR shadow routing; MCP tool images; LiteLLM 1.114.2;
-  Kong 2.4.1)** — OR SDK **1.3.326 shadow-routing API** → watch
-  **549**; **1.3.327** Responses `input_audio` → 542; Anthropic 12-18
-  **images from MCP tools beta** → watch **550**; LiteLLM **1.114.2**
-  → 533; **Kong 2.4.1** → 545; Ollama 0.40.25-rc0 hold. Inward: 548
-  + fences 10-29→11-03 + offline-mode observability merged. Eligible
-  47 → filed **zero**.
+- **2026-12-19 am + pm (OR shadow routing; MCP tool images; LiteLLM
+  1.114.2; Kong 2.4.1; vLLM 0.36.0rc1 hold)** — OR SDK **1.3.326
+  shadow-routing API** → watch **549**; **1.3.327** Responses
+  `input_audio` → 542; Anthropic **images from MCP tools beta** →
+  watch **550**; LiteLLM **1.114.2** → 533; **Kong 2.4.1** → 545;
+  vLLM **0.36.0rc1** tagged, docs floor stays 0.35.0 (540). Inward:
+  548 + fences 10-29→11-03 + offline-mode observability merged.
+  Eligible 47 → filed **zero**.
 
 - **2026-12-18 am + pm (LiteLLM MCP-SSRF wave; Portkey 2.37.0;
-  Ollama 0.40.24 GA; 548 filed + Shipped same day)** — LiteLLM
-  1.114.1 / LTS 1.108.33 / 1.115.0-rc.2 harden MCP OAuth egress
-  (533); Portkey 2.37.0 (537); Ollama 0.40.24 GA (539); OR SDK
-  1.3.320–325; OpenAI gpt-live-1.2. Live-fetch SSRF **Shipped**
-  same day. Eligible 55 → zero gap filings.
+  548 filed + Shipped same day)** — LiteLLM 1.114.1 / LTS 1.108.33 /
+  1.115.0-rc.2 harden MCP OAuth egress (533); Portkey 2.37.0 (537);
+  Ollama 0.40.24 GA (539); OR SDK 1.3.320–325; OpenAI gpt-live-1.2.
+  Live-fetch SSRF **Shipped** same day. Eligible 55 → zero filings.
 
 - **2026-12-17 am + pm (cap-zero band)** — LiteLLM **1.114.0 GA** +
   LTS 1.108.32 (533); **Kong 2.4.0** (545); **Ollama 0.40.23 GA**
