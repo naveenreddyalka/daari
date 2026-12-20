@@ -11134,6 +11134,15 @@ deny/allow, SSO `revoke-subject` offboarding, AutoTrust family listing on
 parse/route. Covered by
 `tests/integration/test_wave_1108_1109_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-09 afternoon governance and catalog wave ([#2208](https://github.com/naveenreddyalka/daari/issues/2208))
+
+<!-- tracking:#2208 -->
+**Status:** Done (2026-12-20). Hermetic fence for opt-in
+`routing.baggage_to_tags`, scrapable `service_tier_not_allowed` deny/degrade
+counters plus Grafana panel exprs, and Fable/Mythos 5.2 presence on
+`/v1/models`. Covered by
+`tests/integration/test_wave_1109_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
