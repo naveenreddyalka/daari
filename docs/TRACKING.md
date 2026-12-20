@@ -11114,6 +11114,17 @@ and `auth.throttled` audit rows omitting `client_ip` only when
 `security.audit.omit_client_ip` is on. Does not duplicate #2165/#2173.
 Covered by `tests/integration/test_wave_1107_1108_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-08 morning MCP, cost, and guardrail wave ([#2190](https://github.com/naveenreddyalka/daari/issues/2190))
+
+<!-- tracking:#2190 -->
+**Status:** Done (2026-12-20). Hermetic fence for MCP egress `tools/call`
+returning a >4000-char `content[]` text item unmangled, SSE-framed JSON-RPC
+accepted with `Accept: application/json, text/event-stream`, L6 billed
+responses carrying `x-daari-cost-input-usd` / `x-daari-cost-output-usd`, and
+guardrail events including blocked `content` only when
+`guardrails.log_blocked_content` is on. Does not duplicate #2184. Covered by
+`tests/integration/test_wave_1108_morning_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
