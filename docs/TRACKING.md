@@ -11125,6 +11125,15 @@ guardrail events including blocked `content` only when
 `guardrails.log_blocked_content` is on. Does not duplicate #2184. Covered by
 `tests/integration/test_wave_1108_morning_gateway.py`.
 
+### Gateway-flow fence for the 11-08/11-09 overnight governance and catalog wave ([#2200](https://github.com/naveenreddyalka/daari/issues/2200))
+
+<!-- tracking:#2200 -->
+**Status:** Done (2026-12-20). Hermetic fence for per-key CIDR allowlist
+deny/allow, SSO `revoke-subject` offboarding, AutoTrust family listing on
+`/api/tags` plus mocked `/v1/decisions` routing, and MiMo V2.6 L4 recipe
+parse/route. Covered by
+`tests/integration/test_wave_1108_1109_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
