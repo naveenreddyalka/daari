@@ -11056,6 +11056,17 @@ fail-closed), `tpd` / `user_tpd` on `GET /v1/daari/keys`, and
 `daari_virtual_model_selection_total{mode=}` on `/metrics`. Covered by
 `tests/integration/test_wave_1104_1105_gateway.py`.
 
+### Gateway-flow fence for the 11-05/11-06 overnight wave ([#2148](https://github.com/naveenreddyalka/daari/issues/2148))
+
+<!-- tracking:#2148 -->
+**Status:** Done (2026-12-20). Hermetic fence for omitted `temperature`
+staying off the Ollama wire (explicit value forwarded; L0 keys differ),
+scoped `rate_limit_rpd` / `rate_limit_tpd` reject kinds versus rpm/tpm,
+facade `/api/show` context and output-token limits, and the `batches`
+webhook secret family through rotation CLI + doctor. OllamaExecutor now
+forwards explicit `request.temperature` in `options`. Covered by
+`tests/integration/test_wave_1105_1106_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

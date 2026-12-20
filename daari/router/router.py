@@ -359,6 +359,8 @@ class OllamaExecutor:
         # Client-requested generation controls (#161). num_ctx stays ours: it is
         # sized from the prompt, not something the client asks for.
         options.update(request.sampling.ollama_options())
+        if request.temperature is not None:
+            options["temperature"] = request.temperature
         payload["options"] = options
         response_format = request.sampling.ollama_format()
         if response_format:
