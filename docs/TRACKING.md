@@ -11100,6 +11100,20 @@ the root GenAI span when `observability.otel_include_request_tags` is
 on (flag-off keeps the prior span shape). Covered by
 `tests/integration/test_wave_1107_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-07/11-08 overnight wave ([#2184](https://github.com/naveenreddyalka/daari/issues/2184))
+
+<!-- tracking:#2184 -->
+**Status:** Done (2026-12-20). Hermetic fence for PATCH
+`routing.virtual_model_latency_slo_ms` honoring config ownership,
+Anthropic L6 message-thread create/continue incrementing
+`daari_anthropic_message_thread_total` on `/metrics` and
+`anthropic_message_thread` on `/v1/daari/stats`, opt-in
+`user_agent.original` on the root GenAI span, the configured SLO map
+on stats and `GET /v1/daari/config` (the console inventory source),
+and `auth.throttled` audit rows omitting `client_ip` only when
+`security.audit.omit_client_ip` is on. Does not duplicate #2165/#2173.
+Covered by `tests/integration/test_wave_1107_1108_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
