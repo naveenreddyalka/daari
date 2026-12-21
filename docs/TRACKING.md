@@ -11180,6 +11180,16 @@ Settings defaults, abort stream honesty (`stream_incomplete`, not `stop`),
 and per-model daily quota virtual-model failover / last-candidate deny.
 Covered by `tests/integration/test_wave_1111_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-12/11-13 overnight forensics, effort, cost-counter, and thinking-binding wave ([#2269](https://github.com/naveenreddyalka/daari/issues/2269))
+
+<!-- tracking:#2269 -->
+**Status:** Done (2026-12-21). Hermetic fence for PATCH
+`guardrails.log_blocked_content` forensics, Claude 5.5
+`reasoning_effort=none` thinking disable, Prometheus
+`daari_cost_input_usd_total` / `daari_cost_output_usd_total` counters, and
+default `drop_block` thinking binding with opt-out.
+Covered by `tests/integration/test_wave_1112_1113_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
