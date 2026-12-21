@@ -11171,6 +11171,15 @@ that local hop onto the next candidate with `daari_virtual_model_slo_demotion_to
 and Grafana overview/Helm pins for the SLO-demotion panel.
 Covered by `tests/integration/test_wave_1110_1111_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-11 afternoon coding-router, Gemini 4, and stream-honesty wave ([#2242](https://github.com/naveenreddyalka/daari/issues/2242))
+
+<!-- tracking:#2242 -->
+**Status:** Done (2026-12-21). Hermetic fence for coding-router compose parse
+and cost-mode local preference, Gemini 4 Carbon/Argon catalog rates from
+Settings defaults, abort stream honesty (`stream_incomplete`, not `stop`),
+and per-model daily quota virtual-model failover / last-candidate deny.
+Covered by `tests/integration/test_wave_1111_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
