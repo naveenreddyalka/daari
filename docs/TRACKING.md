@@ -11180,6 +11180,15 @@ Settings defaults, abort stream honesty (`stream_incomplete`, not `stop`),
 and per-model daily quota virtual-model failover / last-candidate deny.
 Covered by `tests/integration/test_wave_1111_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-12 evening LiteLLM 1.108.7 and CMA provider wave ([#2259](https://github.com/naveenreddyalka/daari/issues/2259))
+
+<!-- tracking:#2259 -->
+**Status:** Done (2026-12-21). Hermetic fence for Responses
+`previous_response_id` rejection of failed store rows, `max_tool_calls`
+honesty via `dropped_params`, and Anthropic facade acceptance of
+`metadata.user_id=cma-server`.
+Covered by `tests/integration/test_wave_1112_evening_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
