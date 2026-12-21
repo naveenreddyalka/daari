@@ -11152,6 +11152,16 @@ counters plus Grafana panel exprs, and Fable/Mythos 5.2 presence on
 last-known-good virtual-key auth across a simulated Postgres blip.
 Covered by `tests/integration/test_wave_1109_1110_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-10 evening residency, caching, and failover wave ([#2224](https://github.com/naveenreddyalka/daari/issues/2224))
+
+<!-- tracking:#2224 -->
+**Status:** Done (2026-12-20). Hermetic fence for SG/CA residency 1.10×
+cost, Anthropic `frontier.auto_caching` top-level `cache_control`, opt-in
+`failover_on_http_5xx` retry of a mocked 501, and Fable 5.2 advisor
+fail-fast. Messages conversion now keeps advisor `model` /
+`anthropic_type` through deferral flatten so the L6 gate can 400.
+Covered by `tests/integration/test_wave_1110_evening_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
