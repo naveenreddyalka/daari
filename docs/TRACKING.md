@@ -11162,6 +11162,15 @@ fail-fast. Messages conversion now keeps advisor `model` /
 `anthropic_type` through deferral flatten so the L6 gate can 400.
 Covered by `tests/integration/test_wave_1110_evening_gateway.py`.
 
+### Gateway-flow fence for the 11-10/11-11 overnight cost-aware selection and SLO panel wave ([#2236](https://github.com/naveenreddyalka/daari/issues/2236))
+
+<!-- tracking:#2236 -->
+**Status:** Done (2026-12-21). Hermetic fence for `routing.virtual_model_selection: cost`
+preferring a $0 local candidate over a priced frontier entry, SLO demotion of
+that local hop onto the next candidate with `daari_virtual_model_slo_demotion_total`,
+and Grafana overview/Helm pins for the SLO-demotion panel.
+Covered by `tests/integration/test_wave_1110_1111_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
