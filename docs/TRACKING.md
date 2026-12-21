@@ -11180,6 +11180,16 @@ Settings defaults, abort stream honesty (`stream_incomplete`, not `stop`),
 and per-model daily quota virtual-model failover / last-candidate deny.
 Covered by `tests/integration/test_wave_1111_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-11/11-12 overnight MCP egress, cost split, and guardrail wave ([#2253](https://github.com/naveenreddyalka/daari/issues/2253))
+
+<!-- tracking:#2253 -->
+**Status:** Done (2026-12-21). Hermetic fence for faithful MCP egress
+`tools/call` results (no 4000-char repr), streamable-HTTP Accept + SSE-framed
+JSON-RPC, `x-daari-cost-input-usd` / `x-daari-cost-output-usd` headers,
+opt-in `guardrails.log_blocked_content` forensics (default-off), and a
+prebuilt OpenAI credential-pattern block on a stub secret.
+Covered by `tests/integration/test_wave_1111_1112_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
