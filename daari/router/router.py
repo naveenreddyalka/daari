@@ -6597,9 +6597,15 @@ class Router:
         except ProvisionalProvidersUnavailable:
             raise
         except Exception as exc:
+            from daari.router.anthropic_messages import (
+                AdvisorModelRejected,
+                LegacyComputerToolRejected,
+            )
             from daari.security.egress_url import EgressUrlBlocked
 
             if isinstance(exc, EgressUrlBlocked):
+                raise
+            if isinstance(exc, (AdvisorModelRejected, LegacyComputerToolRejected)):
                 raise
             if isinstance(exc, RegionUnavailable):
                 # Soft-local: keep the best on-box answer rather than leaving the region (#466).

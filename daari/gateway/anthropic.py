@@ -127,7 +127,8 @@ def anthropic_tools_to_openai(tools: list[dict[str, Any]]) -> list[dict[str, Any
 
     The Ollama executor (and frontier providers) speak the OpenAI tools format.
     Preserves Anthropic ``type`` on ``anthropic_type`` so L6 can gate legacy
-    computer_* tools on Fable/Mythos 5.2 (#2206).
+    computer_* tools on Fable/Mythos 5.2 (#2206), and advisor ``model`` so
+    the 5.2 advisor gate can reject a mismatched advisor (#2223).
     """
     converted: list[dict[str, Any]] = []
     for tool in tools:
@@ -144,6 +145,9 @@ def anthropic_tools_to_openai(tools: list[dict[str, Any]]) -> list[dict[str, Any
         anthropic_type = tool.get("type")
         if isinstance(anthropic_type, str) and anthropic_type.strip():
             entry["anthropic_type"] = anthropic_type.strip()
+        advisor_model = tool.get("model")
+        if isinstance(advisor_model, str) and advisor_model.strip():
+            entry["model"] = advisor_model.strip()
         cache_control = tool.get("cache_control")
         if isinstance(cache_control, dict):
             entry["cache_control"] = dict(cache_control)
@@ -748,6 +752,12 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                             flat["defer_loading"] = True
                         if tool.get("namespace"):
                             flat["namespace"] = tool["namespace"]
+                        anthropic_type = tool.get("anthropic_type")
+                        if isinstance(anthropic_type, str) and anthropic_type.strip():
+                            flat["anthropic_type"] = anthropic_type.strip()
+                        advisor_model = tool.get("model")
+                        if isinstance(advisor_model, str) and advisor_model.strip():
+                            flat["model"] = advisor_model.strip()
                         flat_for_defer.append(flat)
                     else:
                         flat_for_defer.append(dict(tool))
@@ -758,8 +768,20 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                     name = str(tool.get("name") or "")
                     if name:
                         for flat in flat_for_defer:
-                            if flat.get("name") == name and tool.get("defer_loading") is True:
+                            if flat.get("name") != name:
+                                continue
+                            if tool.get("defer_loading") is True:
                                 flat["defer_loading"] = True
+                            orig_type = tool.get("type")
+                            if (
+                                isinstance(orig_type, str)
+                                and orig_type.strip()
+                                and orig_type.strip() != "custom"
+                            ):
+                                flat["anthropic_type"] = orig_type.strip()
+                            advisor_model = tool.get("model")
+                            if isinstance(advisor_model, str) and advisor_model.strip():
+                                flat["model"] = advisor_model.strip()
                     elif tool.get("type"):
                         # type-only search tools (tool_search_tool_regex, …)
                         flat_for_defer.append(dict(tool))

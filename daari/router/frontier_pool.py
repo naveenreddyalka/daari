@@ -786,6 +786,13 @@ class FrontierPool:
             except EgressUrlBlocked:
                 raise
             except Exception as exc:  # noqa: BLE001 — try next provider
+                from daari.router.anthropic_messages import (
+                    AdvisorModelRejected,
+                    LegacyComputerToolRejected,
+                )
+
+                if isinstance(exc, (AdvisorModelRejected, LegacyComputerToolRejected)):
+                    raise
                 # The executor has already spent its retry budget on transient
                 # failures, so reaching here means this provider is genuinely
                 # unhealthy (#159). Auth failures never retry and fail over at
@@ -989,6 +996,13 @@ class FrontierPool:
             except EgressUrlBlocked:
                 raise
             except Exception as exc:  # noqa: BLE001 — try next provider
+                from daari.router.anthropic_messages import (
+                    AdvisorModelRejected,
+                    LegacyComputerToolRejected,
+                )
+
+                if isinstance(exc, (AdvisorModelRejected, LegacyComputerToolRejected)):
+                    raise
                 _note_slot_failure(
                     slot,
                     exc,

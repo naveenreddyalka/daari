@@ -378,16 +378,21 @@ def responses_tools_to_openai(tools: list[dict[str, Any]]) -> list[dict[str, Any
     converted = []
     for tool in tools:
         if tool.get("type") == "function" and "function" not in tool:
-            converted.append(
-                {
-                    "type": "function",
-                    "function": {
-                        "name": tool.get("name", ""),
-                        "description": tool.get("description", ""),
-                        "parameters": tool.get("parameters", {}),
-                    },
-                }
-            )
+            entry = {
+                "type": "function",
+                "function": {
+                    "name": tool.get("name", ""),
+                    "description": tool.get("description", ""),
+                    "parameters": tool.get("parameters", {}),
+                },
+            }
+            anthropic_type = tool.get("anthropic_type")
+            if isinstance(anthropic_type, str) and anthropic_type.strip():
+                entry["anthropic_type"] = anthropic_type.strip()
+            advisor_model = tool.get("model")
+            if isinstance(advisor_model, str) and advisor_model.strip():
+                entry["model"] = advisor_model.strip()
+            converted.append(entry)
         else:
             converted.append(tool)
     return converted
