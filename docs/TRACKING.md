@@ -11143,6 +11143,15 @@ counters plus Grafana panel exprs, and Fable/Mythos 5.2 presence on
 `/v1/models`. Covered by
 `tests/integration/test_wave_1109_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-09/11-10 overnight governance and routing wave ([#2218](https://github.com/naveenreddyalka/daari/issues/2218))
+
+<!-- tracking:#2218 -->
+**Status:** Done (2026-12-20). Hermetic fence for admin PATCH of
+`allowed_ips` deny/allow, AU/IN/JP residency 1.10× ledger cost,
+`signal_overrides` `reasoning_effort` on the captured L6 body, and
+last-known-good virtual-key auth across a simulated Postgres blip.
+Covered by `tests/integration/test_wave_1109_1110_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
