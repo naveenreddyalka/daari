@@ -11246,6 +11246,17 @@ with Bedrock exception, PATCH hot-apply of `routing.baggage_to_tags`, and
 `redacted_thinking` on the Anthropic SSE rewrite).
 Covered by `tests/integration/test_wave_1114_1115_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-15 evening truncation and stream_fallback tool-call-safety wave ([#2307](https://github.com/naveenreddyalka/daari/issues/2307))
+
+<!-- tracking:#2307 -->
+**Status:** Done (2026-12-22). Hermetic fence for midstream continue
+refusal after delivered tool_calls (chat + Responses stream), Grafana
+`stream_fallback_continue` panel, doctor tip when
+`routing.stream_fallback_continue` is on, Prom/stats Responses truncation
+auto/rejected counters, and the shipped `truncation: auto` compact /
+`truncation: disabled` 400 regression.
+Covered by `tests/integration/test_wave_1115_evening_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
