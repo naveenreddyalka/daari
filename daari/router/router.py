@@ -4451,9 +4451,13 @@ class Router:
             tier_label: str | None,
             *,
             finish_reason: str | None = None,
+            reasoning_encrypted: str | None = None,
         ) -> list[str]:
-            """A complete single-text-block Anthropic message."""
+            """A complete Anthropic message, packing OpenAI encrypted reasoning first."""
             from daari.router.anthropic_messages import finish_reason_to_anthropic_stop
+            from daari.router.openai_encrypted_reasoning import (
+                pack_encrypted_reasoning_block,
+            )
 
             event_meta = {
                 "tier": tier_label,
@@ -4463,7 +4467,7 @@ class Router:
             }
             if agent_flow:
                 event_meta["agent_turn"] = True
-            return [
+            events = [
                 sse(
                     "message_start",
                     {
@@ -4481,47 +4485,82 @@ class Router:
                         "daari_meta": event_meta,
                     },
                 ),
-                sse(
-                    "content_block_start",
-                    {
-                        "type": "content_block_start",
-                        "index": 0,
-                        "content_block": {"type": "text", "text": ""},
-                        "daari_meta": event_meta,
-                    },
-                ),
-                sse(
-                    "content_block_delta",
-                    {
-                        "type": "content_block_delta",
-                        "index": 0,
-                        "delta": {"type": "text_delta", "text": text},
-                        "daari_meta": event_meta,
-                    },
-                ),
-                sse(
-                    "content_block_stop",
-                    {"type": "content_block_stop", "index": 0, "daari_meta": event_meta},
-                ),
-                sse(
-                    "message_delta",
-                    {
-                        "type": "message_delta",
-                        "delta": {
-                            "stop_reason": finish_reason_to_anthropic_stop(finish_reason),
-                            "stop_sequence": None,
-                        },
-                        "usage": self._anthropic_stream_usage(
-                            tier_label,
-                            prompt_tokens=input_tokens,
-                            output_tokens=max(0, len(text) // 4),
-                            session_id=getattr(request.meta, "session_id", None),
-                        ),
-                        "daari_meta": event_meta,
-                    },
-                ),
-                sse("message_stop", {"type": "message_stop", "daari_meta": event_meta}),
             ]
+            text_index = 0
+            if isinstance(reasoning_encrypted, str) and reasoning_encrypted.strip():
+                events.extend(
+                    [
+                        sse(
+                            "content_block_start",
+                            {
+                                "type": "content_block_start",
+                                "index": 0,
+                                "content_block": pack_encrypted_reasoning_block(
+                                    reasoning_encrypted.strip()
+                                ),
+                                "daari_meta": event_meta,
+                            },
+                        ),
+                        sse(
+                            "content_block_stop",
+                            {
+                                "type": "content_block_stop",
+                                "index": 0,
+                                "daari_meta": event_meta,
+                            },
+                        ),
+                    ]
+                )
+                text_index = 1
+            events.extend(
+                [
+                    sse(
+                        "content_block_start",
+                        {
+                            "type": "content_block_start",
+                            "index": text_index,
+                            "content_block": {"type": "text", "text": ""},
+                            "daari_meta": event_meta,
+                        },
+                    ),
+                    sse(
+                        "content_block_delta",
+                        {
+                            "type": "content_block_delta",
+                            "index": text_index,
+                            "delta": {"type": "text_delta", "text": text},
+                            "daari_meta": event_meta,
+                        },
+                    ),
+                    sse(
+                        "content_block_stop",
+                        {
+                            "type": "content_block_stop",
+                            "index": text_index,
+                            "daari_meta": event_meta,
+                        },
+                    ),
+                    sse(
+                        "message_delta",
+                        {
+                            "type": "message_delta",
+                            "delta": {
+                                "stop_reason": finish_reason_to_anthropic_stop(finish_reason),
+                                "stop_sequence": None,
+                            },
+                            "usage": self._anthropic_stream_usage(
+                                tier_label,
+                                prompt_tokens=input_tokens,
+                                output_tokens=max(0, len(text) // 4),
+                                session_id=getattr(request.meta, "session_id", None),
+                            ),
+                            "daari_meta": event_meta,
+                        },
+                    ),
+                    sse("message_stop", {"type": "message_stop", "daari_meta": event_meta}),
+                ]
+            )
+            return events
 
         # Policy gate before generation, matching route() (#154).
         policy = await self._apply_input_policy(request, profile)
@@ -4677,7 +4716,13 @@ class Router:
                                 user_id=request.meta.user,
                             )
                         outcome.note("L6")
-                        for event in terminal_events(fallback.content, "L6"):
+                        for event in terminal_events(
+                            fallback.content,
+                            "L6",
+                            reasoning_encrypted=getattr(
+                                fallback, "reasoning_encrypted", None
+                            ),
+                        ):
                             yield event
                         return
                     tried_hosts.add(stream_slot.id)
@@ -5296,6 +5341,7 @@ class Router:
                     served.content,
                     served.daari_meta.tier or tier,
                     finish_reason=served.finish_reason,
+                    reasoning_encrypted=getattr(served, "reasoning_encrypted", None),
                 ):
                     yield event
                 latency_ms = int((time.perf_counter() - stream_started) * 1000)
