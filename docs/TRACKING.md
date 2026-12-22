@@ -11236,6 +11236,16 @@ denial panel, and doctor tip when `budgets.reserve_in_flight` is on
 without USD windows.
 Covered by `tests/integration/test_wave_1114_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-14/11-15 overnight thinking-strip, toolset-gate, baggage-PATCH, and encrypted-reasoning wave ([#2300](https://github.com/naveenreddyalka/daari/issues/2300))
+
+<!-- tracking:#2300 -->
+**Status:** Done (2026-12-22). Hermetic fence for Fable/Mythos 5.2
+thinking strip on model-switch failover, `computer_20251124` fail-fast
+with Bedrock exception, PATCH hot-apply of `routing.baggage_to_tags`, and
+`/v1/messages` OpenAI encrypted-reasoning round-trip (stream packs
+`redacted_thinking` on the Anthropic SSE rewrite).
+Covered by `tests/integration/test_wave_1114_1115_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
