@@ -11209,6 +11209,15 @@ Covered by `tests/integration/test_wave_1112_evening_gateway.py`.
 default `drop_block` thinking binding with opt-out.
 Covered by `tests/integration/test_wave_1112_1113_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-13/11-14 overnight tool-billing, reservation, key-metrics, and 5.2-catalog wave ([#2285](https://github.com/naveenreddyalka/daari/issues/2285))
+
+<!-- tracking:#2285 -->
+**Status:** Done (2026-12-22). Hermetic fence for Responses `web_search`
+`tool_usage` + fee, `budgets.reserve_in_flight` deny/release,
+`observability.key_metrics` overflow labels, and Claude Fable 5.2
+$8/$40 catalog rates with $16/$80 fast mode.
+Covered by `tests/integration/test_wave_1113_1114_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
