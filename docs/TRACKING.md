@@ -11257,6 +11257,15 @@ auto/rejected counters, and the shipped `truncation: auto` compact /
 `truncation: disabled` 400 regression.
 Covered by `tests/integration/test_wave_1115_evening_gateway.py`.
 
+### Gateway-flow fence for the 11-15/11-16 overnight team BYOK and Ripple recipe wave ([#2317](https://github.com/naveenreddyalka/daari/issues/2317))
+
+<!-- tracking:#2317 -->
+**Status:** Done (2026-12-22). Hermetic fence for key-over-team frontier
+BYOK on L6, unresolvable `secret://` bindings failing closed with 502
+(never the global key), admin team inventory redaction, the doctor tip on
+an unresolvable ref, and the Ripple Preview L5 recipe doc/config smoke.
+Covered by `tests/integration/test_wave_1115_1116_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
