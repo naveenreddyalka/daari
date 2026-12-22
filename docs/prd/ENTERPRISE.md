@@ -11,41 +11,43 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-22)
+## Where daari stands (verified in-tree, 2026-12-22 pm)
 
-**Loop velocity.** Eligible `auto-dev` backlog **25** (≥20 cap) —
-**zero** filings this run. Fences #2712 + #2715–#2718 drained
-11-12 → 11-15 waves; zero feature merges in window. Keep the
+**Loop velocity.** Eligible `auto-dev` backlog **23** (≥20 cap) —
+**zero** filings this run. Afternoon fences drained the 11-15
+evening / overnight waves; zero feature merges in window. Keep the
 CI-pinned Sol promo cue (`test_sol_promo_end_date`: gpt-5.6 →
-baseline **2026-11-30**). Regressions #2652/#2654/#2519 remain open.
+baseline **2026-11-30**). Open regressions remain.
 
-**Outward.** Quiet window. **OR python-sdk 1.3.338–342**: 339 adds
-`perf_last_30m_by_workload.realtime` on endpoints + ZDR-endpoints
-discovery; 342 reshapes `input_modalities[].union(image)
-.supported_inputs` across STT/embeddings/images/rerank/video
-discovery (536 note); 340 `submit_product_feedback` console plane;
-338/341 regen noise. llama.cpp **b13611** (GA v1.2.0). Prior 12-21
-pm: **Anthropic Claude Opus 5.6 / Sonnet 5.6** (`$4/$20`, `$2/$10`;
-Opus 30-day retention unless ZDR-eligible; Sonnet thinking
-always-on, default `medium`; `schema_enforcement_failed` stop;
-thinking-titles beta; Google Cloud fast mode) → **watch 551**;
-OpenAI **gpt-6.2-cyber** → demand/watch. Anthropic 12-21 re-read
-in full — no appends. Flat: LiteLLM 1.114.2 / 1.116.0-dev.1;
-Portkey 2.37.0; Kong 2.4.1; Ollama 0.40.25 GA; vLLM 0.36.0rc1
-hold (GA 0.35.0); OpenAI else tops 12-18 gpt-live-1.2; OR blog/
-changelog; MCP/semantic-router/OptiLLM/GPTCache/RouteLLM unchanged.
+**Outward.** Anthropic **12-22 Resumable Messages** beta
+(`resumption-2026-10-08`): a turn that stops at `max_tokens`,
+`server_timeout`, or `pause_turn` can return
+`stop_details.resumption.token` (24h). `stop_details` is a union;
+`server_timeout` is a new stop; incomplete blocks leave `content`.
+Console: Enterprise cost-report nulls + in-month costs; Claude Tag
+Bundle credentials. **OR python-sdk 1.3.343–344**: SCIM org-role
+`viewer`; capacity-policy `workspace_id` reshape — demand/console
+(538). llama.cpp **b13636** (GA v1.2.0). Prior 12-22 am: OR SDK
+1.3.338–342; 12-21 pm: Claude Opus/Sonnet 5.6 → **watch 551**;
+OpenAI **gpt-6.2-cyber** → demand/watch. Flat: LiteLLM 1.114.2 /
+1.116.0-dev.1; Portkey 2.37.0; Kong 2.4.1; Ollama 0.40.25 GA;
+vLLM 0.36.0rc1 hold (GA 0.35.0); OpenAI changelog tops 12-21
+gpt-6.2-cyber (OpenAPI GET `/models` pagination is additive);
+OR blog 12-21; MCP/semantic-router/OptiLLM/GPTCache/RouteLLM
+unchanged.
 
-**Inward.** Catalog/pricing/lifecycle still pin **5-5** successors
-(`settings.py` rates, `pricing.py` migrate_to, doctor tips) — zero
-`claude-opus-5-6` / `claude-sonnet-5-6` / `gpt-6.2-cyber` rate
-rows. `anthropic_stop_to_finish_reason` maps unknown stops
-(incl. `schema_enforcement_failed`) → `"stop"` and the reverse map
-collapses unknowns → `end_turn` (551). Zero `:tee` /
-`verified_zdr` / `zdr_enforced` (535/547); zero `supported_inputs`
-/ `input_modalities` / `perf_last_30m` (1.3.339/342 churn is
-OR-side catalog, nothing to wire). `mcp_egress.py` text-only (550);
-shadow evals config-only (549). Compare floors stale
-(533/539/540/544) while cap holds.
+**Inward.** Zero `resumption` / `stop_details` / `server_timeout`
+in `daari/`. `anthropic_stop_to_finish_reason` maps unknown stops
+(incl. `server_timeout` and `schema_enforcement_failed`) → `"stop"`
+and the reverse map collapses unknowns → `end_turn` (551/552).
+`pause_turn` is already preserved. Catalog/pricing/lifecycle still
+pin **5-5** successors — zero `claude-opus-5-6` /
+`claude-sonnet-5-6` / `gpt-6.2-cyber` rate rows. Client
+`anthropic-beta` already forwards on the L6 Anthropic leg. Zero
+`:tee` / `verified_zdr` / `zdr_enforced` (535/547); zero
+`supported_inputs` / `input_modalities` / `perf_last_30m`.
+`mcp_egress.py` text-only (550); shadow evals config-only (549).
+Compare floors stale (533/539/540/544) while cap holds.
 
 ---
 
@@ -53,6 +55,7 @@ shadow evals config-only (549). Compare floors stale
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
+| 552 | Resumable Messages beta (API 12-22): pass `resumption-2026-10-08` + `resumption` body + token round-trip; preserve `server_timeout` (today unknown → `stop`/`end_turn`); pass `stop_details` union + incomplete blocks; do not cache a paused turn as complete | 4 | 3 | Anthropic Platform 12-22 / TS SDK 1.25.0 | Long Claude turns through the local daemon keep pause honesty; local tiers must not swallow the new stop or drop the token | Watch (cap) |
 | 551 | Claude Opus/Sonnet 5.6 wave (API 12-21): catalog IDs + rates (`claude-opus-5-6` $4/$20, `claude-sonnet-5-6` $2/$10) + lifecycle `migrate_to` off 5-5; Opus 30-day retention / ZDR eligibility honesty; Sonnet thinking always-on + default `medium`; pass through `schema_enforcement_failed` (today unknown → `stop`/`end_turn`); thinking-titles beta + Google Cloud `speed:"fast"` for Opus | 4 | 2 | Anthropic Platform 12-21 / Structured Outputs v2 | On-box FinOps + stop-reason honesty for the new default Claude pair without a hosted catalog round-trip; local tiers must not swallow the enforcement stop | Watch (cap) |
 | 550 | Images from MCP tools: Anthropic's MCP connector beta (`mcp-client-2026-11-21`) returns tool-produced images in `mcp_tool_result`; daari's bridge (`providers/mcp_egress.py`) joins text items only and placeholders non-text | 3 | 2 | Anthropic Messages API 12-18 | Local MCP egress can pass image blocks to vision-capable local tiers without a hosted connector | Watch (cap) |
 | 549 | Shadow routing rules: per-source-model traffic copies pinned to a BYOK key or exact endpoint, session-bucketed `sample_percent`, CRUD + targets listing; daari's #318 shadow evals are config-knob replay-compare only | 3 | 3 | OpenRouter SDK 1.3.326 12-19 | Shadow a frontier model onto a **local tier** under real load before cutting over — no cloud workspace or shadow key needed | Watch (cap) |
@@ -100,7 +103,7 @@ shadow evals config-only (549). Compare floors stale
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (do not file yet — backlog ≥20): **533–547, 549–551**
+Watch rows (do not file yet — backlog ≥20): **533–547, 549–552**
 above (548 **Shipped** 12-18); LiteLLM **1.114.x** remainder
 (spend reconciliation vs provider bills,
 `/v1/messages` for chat-mode deployments, per-caller exact cache,
@@ -147,21 +150,27 @@ batch `response.body` reshape + `compaction.signature` content union
 **1.3.339** endpoints `perf_last_30m_by_workload.realtime`;
 **1.3.340** product-feedback console plane; **1.3.342** discovery
 `input_modalities[].union(image).supported_inputs` reshape → 536 —
-until cap allows); Ollama floor **0.40.25 GA** (539); OpenAI
-gpt-6.2-cyber (12-21, approved-org Responses) + text-watermarking
+until cap allows; **1.3.343** SCIM `viewer` + **1.3.344**
+capacity `workspace_id` → 538 demand); Ollama floor **0.40.25 GA**
+(539); OpenAI gpt-6.2-cyber (12-21, approved-org Responses) +
+silent GET `/models` pagination + text-watermarking
 Admin API + fine-tuning shutdown + Agents outcome evaluator +
 webhook Admin API — org/console / demand plane; Portkey 2.36
 Gemini thought signatures + Realtime forward-headers (row 8); vLLM
 `/v1/realtime` + `0.36.0rc1` hold; Kong 2.4.0 non-545 Konnect/
 identity planes; Anthropic console/compliance watches through
-Claude Academy (12-21) + Claude 5.6 catalog → **551**; Astra/Sol
+Claude Academy (12-21) + Tag Bundle + Claude 5.6 catalog → **551**
++ Resumable Messages → **552**; Astra/Sol
 for Law + Rosalind (row 8); Kong Cedar / Token Vault /
 semantic-router / A2A / SCIM / Web IQ — demand-triggered.
 
-Verified this run (12-22): zero `supported_inputs` /
-`input_modalities` / `perf_last_30m` in `daari/` — OR SDK
-1.3.339/342 discovery churn never touches a daari wire shape.
-Prior (12-21 pm): zero `claude-opus-5-6` / `claude-sonnet-5-6` /
+Verified this run (12-22 pm): zero `resumption` / `stop_details`
+/ `server_timeout` in `daari/`; unknown Anthropic stops still
+collapse to `stop`/`end_turn` (552). Prior (12-22 am): zero
+`supported_inputs` / `input_modalities` / `perf_last_30m` in
+`daari/` — OR SDK 1.3.339/342 discovery churn never touches a
+daari wire shape. Prior (12-21 pm): zero `claude-opus-5-6` /
+`claude-sonnet-5-6` /
 `gpt-6.2-cyber` pricing/catalog rows; `schema_enforcement_failed`
 collapses in stop maps (551); SDK 1.3.335–337 = `alchemy` +
 presets noise. Prior (12-21 am): OR Verified ZDR + `:tee` +
@@ -195,13 +204,14 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
    current-key `data_policy` (547 — public OR tier, 12-21); TEE door
    `provider.tee` + `:tee` slug (535); Opus 5.6 30-day / ZDR floor
    (551).
-4. **Frontier / batch wire-shape + local decisions** — Claude 5.6
-   wave (551, new); Messages async tools (541); MCP tool-result
-   images (550); OR Decisions v1 unify (543); local decisions
-   catalog (546); shadow routing onto local tiers (549); batch image
-   schemas (529/534) **Shipped**; STT/rerank discovery (536);
-   Portkey MCP auth-URL (537); GPT-6.3 Responses audio /
-   `video_read` / persistent-reasoning (542); gpt-6.2-cyber demand.
+4. **Frontier / batch wire-shape + local decisions** — Resumable
+   Messages (552, new); Claude 5.6 wave (551); Messages async
+   tools (541); MCP tool-result images (550); OR Decisions v1
+   unify (543); local decisions catalog (546); shadow routing
+   onto local tiers (549); batch image schemas (529/534)
+   **Shipped**; STT/rerank discovery (536); Portkey MCP auth-URL
+   (537); GPT-6.3 Responses audio / `video_read` /
+   persistent-reasoning (542); gpt-6.2-cyber demand.
 5. **Hermetic fences + demand row 8** — fence 532 + prior-wave fences
    (505 evening fence Shipped 12-08); OR SCIM/capacity (538) and
    DCR / A2A / Realtime / FIPS / BAA only on buyer pull.
@@ -210,7 +220,15 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 
 ## Changelog
 
-- **2026-12-22 (quiet window; OR SDK 1.3.338–342)** — OR SDK
+- **2026-12-22 pm (Anthropic Resumable Messages; OR SDK
+  1.3.343–344)** — Anthropic **Resumable Messages** beta → watch
+  **552** (`server_timeout` stop, `stop_details` union, token
+  round-trip). Console: cost-report nulls + Claude Tag Bundle.
+  OR SDK **1.3.343** SCIM `viewer` + **1.3.344** capacity
+  `workspace_id` → 538 demand. llama.cpp **b13636**. Inward:
+  afternoon fences drained 11-15 waves. Eligible 25→23 → **zero**.
+
+- **2026-12-22 am (quiet window; OR SDK 1.3.338–342)** — OR SDK
   **1.3.339** endpoints/ZDR-endpoints `perf_last_30m_by_workload
   .realtime`; **1.3.342** discovery `supported_inputs` reshape
   (536 note); 340 feedback console plane; 338/341 regen noise —
