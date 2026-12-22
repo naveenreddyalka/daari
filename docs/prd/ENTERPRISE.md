@@ -11,30 +11,29 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-21 pm)
+## Where daari stands (verified in-tree, 2026-12-22)
 
-**Loop velocity.** Eligible `auto-dev` backlog **29** (≥20 cap) —
-**zero** filings this run. Fences through #2711 drained 11-08 →
-11-12 waves; zero feature merges in window. Keep the CI-pinned Sol
-promo cue (`test_sol_promo_end_date`: gpt-5.6 → baseline
-**2026-11-30**). Regressions #2652/#2654/#2519 remain open.
+**Loop velocity.** Eligible `auto-dev` backlog **25** (≥20 cap) —
+**zero** filings this run. Fences #2712 + #2715–#2718 drained
+11-12 → 11-15 waves; zero feature merges in window. Keep the
+CI-pinned Sol promo cue (`test_sol_promo_end_date`: gpt-5.6 →
+baseline **2026-11-30**). Regressions #2652/#2654/#2519 remain open.
 
-**Outward.** **Anthropic Claude Opus 5.6 / Sonnet 5.6 (API, 12-21)**:
-`$4/$20` and `$2/$10`; Opus requires 30-day retention unless ZDR-
-eligible; Sonnet thinking always-on (default effort `medium`); new
-`schema_enforcement_failed` stop reason on structured outputs /
-strict tools; thinking-titles beta
-(`thinking.display:"titles"`); Google Cloud fast mode for Opus —
-**watch 551**. OpenAI **gpt-6.2-cyber** (Responses, approved orgs)
-→ demand/watch. **OR python-sdk 1.3.335–337**: `alchemy` provider
-enum across BYOK/endpoints/ZDR/batches (catalog noise); presets
-ImageGeneration tool union + request churn. Prior 12-21 am:
-Verified ZDR + `:tee` + canary + security table (535/547);
-SDK 1.3.332–334 batch-body passthrough verified. Flat: LiteLLM
-1.114.2 / 1.116.0-dev.1; Portkey 2.37.0; Kong 2.4.1; Ollama
-0.40.25 GA; vLLM 0.36.0rc1 hold (GA 0.35.0); llama.cpp **b13584**
-(GA v1.2.0); OpenAI else tops 12-18 gpt-live-1.2; MCP/semantic-
-router/OptiLLM/GPTCache/RouteLLM unchanged.
+**Outward.** Quiet window. **OR python-sdk 1.3.338–342**: 339 adds
+`perf_last_30m_by_workload.realtime` on endpoints + ZDR-endpoints
+discovery; 342 reshapes `input_modalities[].union(image)
+.supported_inputs` across STT/embeddings/images/rerank/video
+discovery (536 note); 340 `submit_product_feedback` console plane;
+338/341 regen noise. llama.cpp **b13611** (GA v1.2.0). Prior 12-21
+pm: **Anthropic Claude Opus 5.6 / Sonnet 5.6** (`$4/$20`, `$2/$10`;
+Opus 30-day retention unless ZDR-eligible; Sonnet thinking
+always-on, default `medium`; `schema_enforcement_failed` stop;
+thinking-titles beta; Google Cloud fast mode) → **watch 551**;
+OpenAI **gpt-6.2-cyber** → demand/watch. Anthropic 12-21 re-read
+in full — no appends. Flat: LiteLLM 1.114.2 / 1.116.0-dev.1;
+Portkey 2.37.0; Kong 2.4.1; Ollama 0.40.25 GA; vLLM 0.36.0rc1
+hold (GA 0.35.0); OpenAI else tops 12-18 gpt-live-1.2; OR blog/
+changelog; MCP/semantic-router/OptiLLM/GPTCache/RouteLLM unchanged.
 
 **Inward.** Catalog/pricing/lifecycle still pin **5-5** successors
 (`settings.py` rates, `pricing.py` migrate_to, doctor tips) — zero
@@ -42,9 +41,11 @@ router/OptiLLM/GPTCache/RouteLLM unchanged.
 rows. `anthropic_stop_to_finish_reason` maps unknown stops
 (incl. `schema_enforcement_failed`) → `"stop"` and the reverse map
 collapses unknowns → `end_turn` (551). Zero `:tee` /
-`verified_zdr` / `zdr_enforced` (535/547). `mcp_egress.py`
-text-only (550); shadow evals config-only (549). Compare floors
-stale (533/539/540/544) while cap holds.
+`verified_zdr` / `zdr_enforced` (535/547); zero `supported_inputs`
+/ `input_modalities` / `perf_last_30m` (1.3.339/342 churn is
+OR-side catalog, nothing to wire). `mcp_egress.py` text-only (550);
+shadow evals config-only (549). Compare floors stale
+(533/539/540/544) while cap holds.
 
 ---
 
@@ -142,7 +143,10 @@ credits-purchases API w/ agent `skill.md` — console plane;
 **1.3.332** TTS/image/video job error-shape noise; **1.3.333/334**
 batch `response.body` reshape + `compaction.signature` content union
 (passthrough verified) + presets request change; **1.3.335–337**
-`alchemy` provider enum + presets ImageGeneration tool union —
+`alchemy` provider enum + presets ImageGeneration tool union;
+**1.3.339** endpoints `perf_last_30m_by_workload.realtime`;
+**1.3.340** product-feedback console plane; **1.3.342** discovery
+`input_modalities[].union(image).supported_inputs` reshape → 536 —
 until cap allows); Ollama floor **0.40.25 GA** (539); OpenAI
 gpt-6.2-cyber (12-21, approved-org Responses) + text-watermarking
 Admin API + fine-tuning shutdown + Agents outcome evaluator +
@@ -154,12 +158,15 @@ Claude Academy (12-21) + Claude 5.6 catalog → **551**; Astra/Sol
 for Law + Rosalind (row 8); Kong Cedar / Token Vault /
 semantic-router / A2A / SCIM / Web IQ — demand-triggered.
 
-Verified this run (12-21 pm): zero `claude-opus-5-6` /
-`claude-sonnet-5-6` / `gpt-6.2-cyber` pricing/catalog rows;
-`schema_enforcement_failed` collapses in stop maps (551). OR SDK
-1.3.335–337 = `alchemy` + presets noise. llama.cpp **b13584**.
-Prior (12-21 am): OR Verified ZDR + `:tee` + canary + security
-table (535/547); SDK 1.3.332–334 batch-body passthrough verified.
+Verified this run (12-22): zero `supported_inputs` /
+`input_modalities` / `perf_last_30m` in `daari/` — OR SDK
+1.3.339/342 discovery churn never touches a daari wire shape.
+Prior (12-21 pm): zero `claude-opus-5-6` / `claude-sonnet-5-6` /
+`gpt-6.2-cyber` pricing/catalog rows; `schema_enforcement_failed`
+collapses in stop maps (551); SDK 1.3.335–337 = `alchemy` +
+presets noise. Prior (12-21 am): OR Verified ZDR + `:tee` +
+canary + security table (535/547); SDK 1.3.332–334 batch-body
+passthrough verified.
 Prior (12-18 pm): live-fetch SSRF → **548 Shipped**; Portkey 2.37
 parity in-tree. Prior condensed: Kong 2.4 / LiteLLM 1.114 /
 Ollama decisions (546) / OR 1.3.318–325 (547) / llama.cpp v1.2.0
@@ -203,24 +210,27 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 
 ## Changelog
 
-- **2026-12-21 pm (Claude Opus/Sonnet 5.6 API + gpt-6.2-cyber; OR
-  SDK 1.3.335–337)** — Anthropic Platform 12-21: Opus/Sonnet 5.6
-  GA → watch **551** (catalog/rates, retention floor, thinking
-  always-on, `schema_enforcement_failed`, thinking-titles, GC fast
-  mode). OpenAI gpt-6.2-cyber → demand/watch. OR SDK **1.3.335–337**
-  `alchemy` provider enum + presets noise. llama.cpp **b13584**.
-  Inward: fences through #2711. Eligible 29 → **zero**.
+- **2026-12-22 (quiet window; OR SDK 1.3.338–342)** — OR SDK
+  **1.3.339** endpoints/ZDR-endpoints `perf_last_30m_by_workload
+  .realtime`; **1.3.342** discovery `supported_inputs` reshape
+  (536 note); 340 feedback console plane; 338/341 regen noise —
+  all verified no-wire in-tree. llama.cpp **b13611**; rest flat
+  (Anthropic/OpenAI 12-21 entries re-read, no appends). Inward:
+  fences #2712 + #2715–#2718 (11-12 → 11-15 waves). Eligible
+  29→25 → **zero**.
 
-- **2026-12-21 (OpenRouter data-trust quad-drop: Verified ZDR +
-  `:tee` + canary testing + provider security table)** — OR blog
-  12-21: **Verified ZDR tier launched** → 547 (impact 3→4);
-  **`:tee` model-slug TEE routing** → 535 (impact 3→4); canary
-  retention/model-swap probes + provider security-transparency
-  table folded into 547. OR SDK **1.3.332–334**: batch
-  `response.body` reshape + `compaction.signature` (passthrough
-  verified in-tree), error-shape + presets noise. Anthropic 12-21
-  Claude Academy Admin API → console watch. llama.cpp **b13578**;
-  rest flat. Inward: fences #2703–#2708. Eligible 32 → **zero**.
+- **2026-12-21 am + pm (OR data-trust quad-drop; Claude Opus/Sonnet
+  5.6; gpt-6.2-cyber)** — OR blog 12-21: **Verified ZDR tier** →
+  547 (impact 3→4); **`:tee` TEE routing** → 535 (impact 3→4);
+  canary probes + provider security table folded into 547.
+  Anthropic 12-21: **Opus/Sonnet 5.6 GA** → watch **551**
+  (catalog/rates, retention floor, thinking always-on,
+  `schema_enforcement_failed`, thinking-titles, GC fast mode);
+  Claude Academy Admin API → console watch. OpenAI gpt-6.2-cyber →
+  demand/watch. OR SDK **1.3.332–337**: batch `response.body` +
+  `compaction.signature` (passthrough verified), `alchemy` enum +
+  presets noise. Inward: fences #2703–#2711. Eligible 32→29 →
+  **zero** both runs.
 
 - **2026-12-19 + 12-20 (OR shadow routing; MCP tool images; LiteLLM
   1.114.2; Kong 2.4.1; Ollama 0.40.25 GA; OR SDK 1.3.326–331)** —
