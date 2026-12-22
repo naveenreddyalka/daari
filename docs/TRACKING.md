@@ -11226,6 +11226,16 @@ notes. Covered by `tests/integration/test_wave_1113_evening_gateway.py`.
 $8/$40 catalog rates with $16/$80 fast mode.
 Covered by `tests/integration/test_wave_1113_1114_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-14 afternoon deadline, tool-fee metrics, and reservation-observability wave ([#2291](https://github.com/naveenreddyalka/daari/issues/2291))
+
+<!-- tracking:#2291 -->
+**Status:** Done (2026-12-22). Hermetic fence for OCR/image
+`X-Daari-Deadline-Ms: 0` 504s, server-tool fee Prometheus/stats counters
+on billed settle (flat on $0 local paths), Grafana budget-reservation
+denial panel, and doctor tip when `budgets.reserve_in_flight` is on
+without USD windows.
+Covered by `tests/integration/test_wave_1114_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
