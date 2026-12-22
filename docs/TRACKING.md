@@ -11190,6 +11190,15 @@ opt-in `guardrails.log_blocked_content` forensics (default-off), and a
 prebuilt OpenAI credential-pattern block on a stub secret.
 Covered by `tests/integration/test_wave_1111_1112_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-12 evening LiteLLM 1.108.7 and CMA provider wave ([#2259](https://github.com/naveenreddyalka/daari/issues/2259))
+
+<!-- tracking:#2259 -->
+**Status:** Done (2026-12-21). Hermetic fence for Responses
+`previous_response_id` rejection of failed store rows, `max_tool_calls`
+honesty via `dropped_params`, and Anthropic facade acceptance of
+`metadata.user_id=cma-server`.
+Covered by `tests/integration/test_wave_1112_evening_gateway.py`.
+
 ### Gateway-flow fence for the 11-12/11-13 overnight forensics, effort, cost-counter, and thinking-binding wave ([#2269](https://github.com/naveenreddyalka/daari/issues/2269))
 
 <!-- tracking:#2269 -->
