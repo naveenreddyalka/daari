@@ -11209,6 +11209,14 @@ Covered by `tests/integration/test_wave_1112_evening_gateway.py`.
 default `drop_block` thinking binding with opt-out.
 Covered by `tests/integration/test_wave_1112_1113_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-13 evening Extractions, refused-leg billing, and cost-panel wave ([#2275](https://github.com/naveenreddyalka/daari/issues/2275))
+
+<!-- tracking:#2275 -->
+**Status:** Done (2026-12-22). Hermetic fence for POST `/v1/extractions`
+typed answers, refused/safeguard L6 failover cost summing, Grafana panel
+id 62 input/output cost counters, and compare-doc LiteLLM **1.108.8**
+notes. Covered by `tests/integration/test_wave_1113_evening_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
