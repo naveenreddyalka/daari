@@ -1,20 +1,32 @@
 # llama.cpp server as a local tier
 
-**Outcome:** Pin [llama.cpp v1.0.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0)
-(first stable major, 2026-11-13) as an OpenAI-compatible L3–L5 backend. Cache,
-budgets, and policy stay in daari; inference stays on your GPU/CPU.
+**Outcome:** Pin [llama.cpp v1.2.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0)
+(GA, 2026-12-16) as an OpenAI-compatible L3–L5 backend. First-stable history
+is [v1.0.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0)
+(2026-11-13). Cache, budgets, and policy stay in daari; inference stays on
+your GPU/CPU.
 
 For the shared `kind: openai` pool shape (also used by vLLM / LM Studio), see
 [vLLM / llama.cpp local tier](vllm-local-tier.md). This page is the
 llama.cpp-specific operator guide: release pinning, `llama-server` security
 opt-ins, VRAM levers, TTS, Ripple, and explicit non-goals.
 
-## Why v1.0.0
+## Why v1.2.0
 
-**v0.8.0** (2026-10-28) started the semver line. **v1.0.0** is the first stable
-major operators should pin for production boxes
-([blog](https://huggingface.co/blog/ggml-org/llama-cpp-v1)). Highlights that
-matter for daari:
+**v0.8.0** (2026-10-28) started the semver line. **v1.0.0** is the first
+stable major (history). **v1.2.0** is the current GA floor
+([release](https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0)).
+Highlights that matter for daari on v1.2.0:
+
+- `llama-server` **named tools** for the Anthropic API, and single
+  text-block **prompt-cache** normalization.
+- `/v1/responses` reports limit stops as `incomplete` and emits
+  `function_call_arguments.done`.
+- NVIDIA **Nemotron 3.5 Decision 8B** via `/v1/systemone` — daari can
+  point `systemone.base_url` at that engine.
+
+v1.0.0 highlights that still apply
+([blog](https://huggingface.co/blog/ggml-org/llama-cpp-v1)):
 
 - `llama-server` security pass: SSRF / CORS / DNS-rebinding fixes; new opt-ins
   `--allow-unauthenticated-tools` and `--media-allow-private-urls`; `HF_TOKEN`
@@ -29,7 +41,7 @@ matter for daari:
 
 ## Pin and run `llama-server`
 
-Build or download a **v1.0.0+** binary. Prefer loopback unless you terminate TLS
+Build or download a **v1.2.0+** binary (v1.0.0+ still runs). Prefer loopback unless you terminate TLS
 and auth in front of the process:
 
 ```bash
@@ -120,7 +132,7 @@ speech route notes: [TTS backends](../backends/tts.md).
 ## Ripple-65B on llama.cpp
 
 [Ripple Preview](../../../setup/ollama.md) (#2217) is not Ollama-only on Linux.
-Serve a Ripple GGUF with `llama-server` ≥ v1.0.0 and register it as an L5
+Serve a Ripple GGUF with `llama-server` ≥ v1.2.0 and register it as an L5
 `kind: openai` slot the same way as LFM3 above. Prefer Ollama's
 `daari setup models --ripple` when you already run Ollama ≥ 0.40.16 and want
 library UX; prefer this guide when you want a pinned `llama-server` binary.
@@ -129,7 +141,7 @@ library UX; prefer this guide when you want a pinned `llama-server` binary.
 
 | Path | LFM3 / d1 availability |
 |------|------------------------|
-| **llama.cpp ≥ v1.0.0** | Runs on Linux / Windows / macOS wherever llama.cpp builds |
+| **llama.cpp ≥ v1.2.0** | Runs on Linux / Windows / macOS wherever llama.cpp builds |
 | **Ollama [0.40.12](https://github.com/ollama/ollama/releases/tag/v0.40.12)** | LFM3 + d1:2b **Apple hardware only** ("Linux/Windows coming soon" in that release note) |
 | **Ollama [0.40.13](https://github.com/ollama/ollama/releases/tag/v0.40.13)** | LFM3 (incl. audio/omni) on Linux and Windows as well as Apple silicon |
 

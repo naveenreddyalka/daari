@@ -25,7 +25,9 @@ daari serve
 
 Second identical `curl` should show `"tier": "L0"`. Docs: [quickstart](../get-started/quickstart.md).
 
-## Recommended Ollama floor: 0.40.19 GA
+## Recommended Ollama floor: 0.40.25 GA
 
-Pin local L3–L5 hosts to **[Ollama 0.40.19](https://github.com/ollama/ollama/releases/tag/v0.40.19)** (GA, 2026-11-26) or newer. Upstream 0.40.19 speeds up Inkling 2 short histories, draft proposals, and conversation snapshots, compacts MLX Engram history buffers to trim memory pressure, and ships a `llama-server` bump. Note: the short-history speedup applies to the **Metal** path on Apple Silicon — other backends (CUDA, ROCm, CPU) are unchanged for that optimization per upstream.
+Pin local L3–L5 hosts to **[Ollama 0.40.25](https://github.com/ollama/ollama/releases/tag/v0.40.25)** (GA, 2026-12-19) or newer. 0.40.23 added local decision models (Nemotron 3.5 Decision 8B, clef-2, d3.1-nano); 0.40.24 added MolmoWeb2 browser agents and OpenAI-compat tool-calling fixes; 0.40.25 drafts the next mlx block behind a lone verification, imports Mistral 5 NemoChonk, and bumps llama.cpp.
+
+Prior floor **[0.40.19](https://github.com/ollama/ollama/releases/tag/v0.40.19)** (GA, 2026-11-26) stays history: it speeds up Inkling 2 short histories, draft proposals, and conversation snapshots, compacts MLX Engram history buffers to trim memory pressure, and ships a `llama-server` bump. Note: the short-history speedup applies to the **Metal** path on Apple Silicon — other backends (CUDA, ROCm, CPU) are unchanged for that optimization per upstream.
 

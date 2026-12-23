@@ -11308,6 +11308,14 @@ credential fields being stripped while a metadata-only equivalent still
 proceeds. Covered by
 `tests/integration/test_wave_1118_afternoon_gateway.py`.
 
+### Docs: compare/setup floors — LiteLLM 1.115.0 GA / 1.108.34 LTS, Ollama 0.40.25, vLLM 0.35.0, llama.cpp v1.2.0 ([#2727](https://github.com/naveenreddyalka/daari/issues/2727))
+
+<!-- tracking:#2727 -->
+**Status:** Done (2026-12-23). Promoted compare/setup floors to LiteLLM
+**1.115.0** GA and LTS **1.108.34** (1.111.x / 1.108.21 kept as history),
+Ollama **0.40.25**, vLLM **0.35.0** (0.36.0rc1 hold), and llama.cpp
+**v1.2.0**. Covered by `tests/unit/test_compare_litellm_11500.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
