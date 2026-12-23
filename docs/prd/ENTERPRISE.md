@@ -11,43 +11,45 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-22 pm)
+## Where daari stands (verified in-tree, 2026-12-23)
 
-**Loop velocity.** Eligible `auto-dev` backlog **23** (≥20 cap) —
-**zero** filings this run. Afternoon fences drained the 11-15
-evening / overnight waves; zero feature merges in window. Keep the
-CI-pinned Sol promo cue (`test_sol_promo_end_date`: gpt-5.6 →
-baseline **2026-11-30**). Open regressions remain.
+**Loop velocity.** Eligible `auto-dev` backlog **19** (8–19 band:
+at most one real-delta filing) — filed **one**:
+[#2727](https://github.com/naveenreddyalka/daari/issues/2727)
+compare/setup floors (533, bundling the 539/540/544 doc floors).
+Fences #2723–#2726 drained the 11-16 → 11-18 waves; zero feature
+merges in window. Keep the CI-pinned Sol promo cue
+(`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
+Open regressions remain.
 
-**Outward.** Anthropic **12-22 Resumable Messages** beta
-(`resumption-2026-10-08`): a turn that stops at `max_tokens`,
-`server_timeout`, or `pause_turn` can return
-`stop_details.resumption.token` (24h). `stop_details` is a union;
-`server_timeout` is a new stop; incomplete blocks leave `content`.
-Console: Enterprise cost-report nulls + in-month costs; Claude Tag
-Bundle credentials. **OR python-sdk 1.3.343–344**: SCIM org-role
-`viewer`; capacity-policy `workspace_id` reshape — demand/console
-(538). llama.cpp **b13636** (GA v1.2.0). Prior 12-22 am: OR SDK
-1.3.338–342; 12-21 pm: Claude Opus/Sonnet 5.6 → **watch 551**;
-OpenAI **gpt-6.2-cyber** → demand/watch. Flat: LiteLLM 1.114.2 /
-1.116.0-dev.1; Portkey 2.37.0; Kong 2.4.1; Ollama 0.40.25 GA;
-vLLM 0.36.0rc1 hold (GA 0.35.0); OpenAI changelog tops 12-21
-gpt-6.2-cyber (OpenAPI GET `/models` pagination is additive);
-OR blog 12-21; MCP/semantic-router/OptiLLM/GPTCache/RouteLLM
-unchanged.
+**Outward.** **LiteLLM v1.115.0 STABLE** (12-22, ends the rc hold):
+Gateway Chat, gateway-hosted MCP-published artifacts, per-key
+Allowed IPs, identity-aware proxy JWT, Antigravity passthrough;
+rc2's MCP OAuth `user_url_allowed_hosts` + no-redirect hardening
+and provider budget-reset fix ride along. **LTS 1.108.34** (12-23):
+SSO/JWT exact-email linking (`LITELLM_EMAIL_FALLBACK_LINKS_ANY_USER`
+escape), `/v1/messages` guardrails keep Claude Code billing header
++ system blocks, RDS-Proxy spend-pinning fix. Hold 1.116.0-rc.1.
+**OR python-sdk 1.3.345–351**: discovery/console churn, no daari
+wire shapes (see watch band). **semantic-router 1.4.1 + 1.5.0**:
+library-plane fixes (zero-vector NaN scoring, euclidean/manhattan
+distance-as-score inversion, Chain/Merge thresholds, TF-IDF
+Unicode). llama.cpp **b13665** (GA v1.2.0). OR blog: Batch API
+scaling stats — marketing plane. Flat: Portkey 2.37.0; Kong 2.4.1;
+Ollama 0.40.25 GA; vLLM 0.36.0rc1 hold (GA 0.35.0); OpenAI 12-21;
+Anthropic 12-22 (no appends); OR API changelog 12-03; MCP 12-17;
+OptiLLM/GPTCache/RouteLLM unchanged.
 
-**Inward.** Zero `resumption` / `stop_details` / `server_timeout`
-in `daari/`. `anthropic_stop_to_finish_reason` maps unknown stops
-(incl. `server_timeout` and `schema_enforcement_failed`) → `"stop"`
-and the reverse map collapses unknowns → `end_turn` (551/552).
-`pause_turn` is already preserved. Catalog/pricing/lifecycle still
-pin **5-5** successors — zero `claude-opus-5-6` /
-`claude-sonnet-5-6` / `gpt-6.2-cyber` rate rows. Client
-`anthropic-beta` already forwards on the L6 Anthropic leg. Zero
-`:tee` / `verified_zdr` / `zdr_enforced` (535/547); zero
-`supported_inputs` / `input_modalities` / `perf_last_30m`.
-`mcp_egress.py` text-only (550); shadow evals config-only (549).
-Compare floors stale (533/539/540/544) while cap holds.
+**Inward.** `cosine_similarity` (`daari/cache/semantic.py`) guards
+zero norms → returns 0.0 — the semantic-router 1.4.1 NaN class
+does not apply, never file. Per-key/team `allowed_ips` shipped
+(#2144) — 1.115's per-key Allowed IPs already have daari parity.
+Compare pins confirmed stale (stable 1.111.0/1.111.1, LTS
+1.108.21, Ollama 0.40.19, vLLM 0.33/0.34, llama.cpp v1.0.0) →
+filed #2727. Prior: unknown Anthropic stops still collapse to
+`stop`/`end_turn` (551/552); zero 5.6/cyber rate rows; zero
+`:tee`/`verified_zdr` (535/547); `mcp_egress.py` text-only (550);
+shadow evals config-only (549).
 
 ---
 
@@ -63,13 +65,13 @@ Compare floors stale (533/539/540/544) while cap holds.
 | 547 | Verified ZDR honesty (now a public OR tier, blog 12-21, with canary retention/model-swap probes + a provider security-transparency table): `enforce_verified_zdr` sieve, current-key `data_policy`, `GET /generation` stored `metadata`, exporter `zdr_enforced` filter | 4 | 2 | OpenRouter Verified ZDR launch 12-21 / SDK 1.3.319–322 | On-box ZDR/trace honesty without a hosted OR round-trip; daari has ZDR + Safety Retention + traces, no verified sieve or key data_policy | Watch (cap) |
 | 546 | Local decisions catalog: route `POST /v1/decisions` to Ollama-GA decision models (Nemotron 3.5 Decision 8B, clef-2, d3.1-nano) instead of hosted-only | 4 | 2 | Ollama 0.40.23 GA 12-17 / Kong 2.4.0 Decisions | Calibrated judgments fully on-device; Kong/OR need a hosted or catalog round-trip | Watch (cap) |
 | 545 | Kong 2.4.x parity cluster: policy-filtered `ai-models-list` (OpenAI + Anthropic shapes), guardrail chunking + stream withhold/release, `batch_factor` + regional pricing + `output_file_id` repeat-read metering, `ai-budget-status`, MCP PII sanitizer; 2.4.1 adds Gemini tool-schema union conversion + `web_search` usage-count fix | 3 | 2 | Kong AI Gateway 2.4.1 12-18 | daari already policy-filters MCP `tools/list` + buffers guarded streams; models-list filtering and batch/regional billing factors are the real deltas | Watch (cap) |
-| 544 | llama.cpp floor → v1.2.0 GA: compare/setup docs off v1.0.0; `llama-server` Anthropic named tools + prompt-cache normalization; `/v1/responses` `incomplete` limit stops + `function_call_arguments.done`; `/v1/systemone` Nemotron 3.5 Decision 8B as a systemone base_url | 3 | 1 | llama.cpp v1.2.0 12-16 | Local engine floor honesty; decisions facade gets a second native engine, no hosted round-trip | Watch (cap) |
+| 544 | llama.cpp floor → v1.2.0 GA: compare/setup docs off v1.0.0 (**filed with 533, #2727**); `llama-server` Anthropic named tools + prompt-cache normalization; `/v1/responses` `incomplete` limit stops + `function_call_arguments.done`; `/v1/systemone` Nemotron 3.5 Decision 8B as a systemone base_url | 3 | 1 | llama.cpp v1.2.0 12-16 | Local engine floor honesty; decisions facade gets a second native engine, no hosted round-trip | Docs Filed (#2727); engine doors Watch |
 | 543 | OR Decisions v1: keyed `questions` map + mixed `extract_*` + `multi_choice` questions/answers (SDK 1.3.321) on `POST /v1/decisions` (keep `/v1/extractions` as the alpha twin) | 4 | 3 | OpenRouter Decisions API v1 12-15 / SDK 1.3.321 | Local System One can judge+extract without a hosted OR round-trip | Watch (cap) |
 | 542 | GPT-6.3 Astra: catalog rates ($8/$40, cached $0.40; >272K $16/$80; fast 2×, no Ultrafast; batch-only discount) + capability doors (Responses audio input — `input_audio` item shapes in SDK 1.3.327, `video_read`, persistent reasoning, `reasoning.persistent` on `/v1/models`) + healthcare configs (6.3-astra / 6.1-terra / 6-luna) + wrong-door honesty | 4 | 2 | OpenAI 12-11 / OR SDK 1.3.327 | Spend caps and routing honesty for the new frontier default; local tiers must not swallow audio/video doors | Watch (cap) |
 | 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | Watch (cap) |
-| 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Watch (cap) |
-| 533 | Compare LTS floor → **1.108.33**; stable → **1.114.2** (experimental flags now gate spend reconciliation + prompt-cache alerts); hold 1.115.0-rc.2; note MCP/OAuth SSRF wave + per-caller exact cache + `scheduled_pricing` + `stream_ttft_timeout` parity | 2 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Watch (cap) |
-| 539 | Docs/setup: Ollama floor → **0.40.25 GA** (0.40.23–24: decision models, MolmoWeb2 browser agents, OpenAI-compat tool-calling fixes; 0.40.25: mlx draft-block verification, Mistral 5 NemoChonk import) | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Watch (cap) |
+| 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | Filed with 533 (#2727) |
+| 533 | Compare floors → stable **1.115.0 GA** (12-22: Gateway Chat, MCP artifacts, per-key Allowed IPs — daari parity #2144 — identity-aware proxy JWT) + LTS **1.108.34** (exact-email SSO linking, `/v1/messages` guardrail fix); hold 1.116.0-rc.1; note MCP/OAuth SSRF wave + `scheduled_pricing` + `stream_ttft_timeout` parity | 3 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | Filed [#2727](https://github.com/naveenreddyalka/daari/issues/2727) (bundles 539/540/544 doc floors) |
+| 539 | Docs/setup: Ollama floor → **0.40.25 GA** (0.40.23–24: decision models, MolmoWeb2 browser agents, OpenAI-compat tool-calling fixes; 0.40.25: mlx draft-block verification, Mistral 5 NemoChonk import) | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | Filed with 533 (#2727) |
 | 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | **Shipped** (12-16, with 529) |
 | 535 | TEE routing door: honor `provider.tee` AND the new `:tee` model-slug suffix (encrypted inference, OR blog 12-21) on marketplace / OpenRouter legs | 4 | 2 | OpenRouter `:tee` launch 12-21 | Local tiers are the original "provider can't read your prompts" story; pass the `:tee` door through honestly when a leg does go to OR | Watch (cap) |
 | 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) + `decisions` input modality on discovery (SDK 1.3.320) | 3 | 2 | OpenRouter 12-01 discovery / SDK 1.3.320 | Local catalog honesty for ASR/rerank clients | Watch (cap) |
@@ -103,17 +105,19 @@ Compare floors stale (533/539/540/544) while cap holds.
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (do not file yet — backlog ≥20): **533–547, 549–552**
-above (548 **Shipped** 12-18); LiteLLM **1.114.x** remainder
+Watch rows (backlog 19 — one real-delta filing max): **534–547,
+549–552** above (548 **Shipped** 12-18; 533 + the 539/540/544 doc
+floors **Filed #2727** 12-23); LiteLLM **1.114.x** remainder
 (spend reconciliation vs provider bills,
 `/v1/messages` for chat-mode deployments, per-caller exact cache,
 `scheduled_pricing`, `stream_ttft_timeout`, `latest`-alias governance;
 plus the 1.113.x set: ITPM/OTPM, LDAP sync, Lens key/team tracing,
 Presidio tool-call PII mask, per-key/user/team semantic-cache params,
 `silent_model`, spend-queue default / `use_spend_logs_ledger`) until
-cap allows compare + parity picks; **1.115.0-rc.2** hold until GA
-(Gateway Chat, MCP-published artifacts, per-key Allowed IPs,
-identity-aware proxy JWT, control-plane Admin UI at `/ui/`);
+cap allows parity picks; **1.115.0 GA** feature parity beyond #2144
+IP allowlists (Gateway Chat, MCP-published artifacts, identity-aware
+proxy JWT, control-plane Admin UI at `/ui/`) — demand-triggered;
+**1.116.0-rc.1** hold until GA;
 control plane / priority queues /
 gpt-live-1.2 WebRTC live-video + voices (12-18) / Redis-shared
 cooldowns / Meta Muse / Live Avatar /
@@ -151,7 +155,15 @@ batch `response.body` reshape + `compaction.signature` content union
 **1.3.340** product-feedback console plane; **1.3.342** discovery
 `input_modalities[].union(image).supported_inputs` reshape → 536 —
 until cap allows; **1.3.343** SCIM `viewer` + **1.3.344**
-capacity `workspace_id` → 538 demand); Ollama floor **0.40.25 GA**
+capacity `workspace_id` → 538 demand; **1.3.345** TTS
+`response_format` change + **1.3.349/350** discovery
+`max_characters`/`max_pixels`/`max_edge` → 536; **1.3.346**
+capacity `limits[].models` breaking → 538; **1.3.347** models.list
+`zdr` param change → 547; **1.3.348** regen noise; **1.3.351**
+observability `filter_rules.field` — console plane);
+semantic-router **1.5.0/1.4.1** (zero-vector NaN, distance-metric
+score inversion, Chain/Merge thresholds — library plane; daari
+zero-norm guard verified, never file); Ollama floor **0.40.25 GA**
 (539); OpenAI gpt-6.2-cyber (12-21, approved-org Responses) +
 silent GET `/models` pagination + text-watermarking
 Admin API + fine-tuning shutdown + Agents outcome evaluator +
@@ -164,18 +176,19 @@ Claude Academy (12-21) + Tag Bundle + Claude 5.6 catalog → **551**
 for Law + Rosalind (row 8); Kong Cedar / Token Vault /
 semantic-router / A2A / SCIM / Web IQ — demand-triggered.
 
-Verified this run (12-22 pm): zero `resumption` / `stop_details`
-/ `server_timeout` in `daari/`; unknown Anthropic stops still
-collapse to `stop`/`end_turn` (552). Prior (12-22 am): zero
-`supported_inputs` / `input_modalities` / `perf_last_30m` in
-`daari/` — OR SDK 1.3.339/342 discovery churn never touches a
-daari wire shape. Prior (12-21 pm): zero `claude-opus-5-6` /
-`claude-sonnet-5-6` /
+Verified this run (12-23): `cosine_similarity` zero-norm guard
+(`daari/cache/semantic.py` ~L121) — semantic-router 1.4.1 NaN
+class N/A; per-key/team `allowed_ips` (#2144) = 1.115 Allowed-IPs
+parity; compare pins stale → #2727. Prior (12-22): zero
+`resumption` / `stop_details` / `server_timeout` in `daari/`;
+unknown Anthropic stops collapse to `stop`/`end_turn` (552); zero
+`supported_inputs` / `input_modalities` / `perf_last_30m` — OR SDK
+1.3.338–342 discovery churn never touches a daari wire shape.
+Prior (12-21): zero `claude-opus-5-6` / `claude-sonnet-5-6` /
 `gpt-6.2-cyber` pricing/catalog rows; `schema_enforcement_failed`
-collapses in stop maps (551); SDK 1.3.335–337 = `alchemy` +
-presets noise. Prior (12-21 am): OR Verified ZDR + `:tee` +
-canary + security table (535/547); SDK 1.3.332–334 batch-body
-passthrough verified.
+collapses in stop maps (551); OR Verified ZDR + `:tee` + canary +
+security table (535/547); SDK 1.3.332–337 batch-body passthrough
+verified + `alchemy`/presets noise.
 Prior (12-18 pm): live-fetch SSRF → **548 Shipped**; Portkey 2.37
 parity in-tree. Prior condensed: Kong 2.4 / LiteLLM 1.114 /
 Ollama decisions (546) / OR 1.3.318–325 (547) / llama.cpp v1.2.0
@@ -193,11 +206,11 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
    526, BYOK triad all **Shipped**. Next when cap allows: Claude 5.6
    catalog + stop-reason honesty (551), GPT-6.3 catalog + healthcare
    (542), Kong-parity batch/regional billing (545).
-2. **Compare freshness (when cap allows)** — 530 **Shipped** (12-16),
-   already stale: LTS → **1.108.33**, stable → **1.114.2**, hold
-   1.115.0-rc.2 (533); Ollama 0.40.25 GA docs (539); vLLM 0.35.0 GA
-   docs (540); llama.cpp v1.2.0 floor + systemone engine (544); Kong
-   floor → 2.4.1 (545).
+2. **Compare freshness** — **Filed #2727** (12-23): stable →
+   **1.115.0 GA**, LTS → **1.108.34** (533); Ollama 0.40.25 GA docs
+   (539); vLLM 0.35.0 GA docs (540); llama.cpp v1.2.0 floor (544
+   docs part). Still watch: 544 systemone engine doors; Kong floor
+   → 2.4.1 (545).
 3. **Retention honesty** — Safety Retention openai (518) +
    google/other (524) **Shipped**; data-policy floor (Shipped);
    zero_retention (Shipped); EFS / image ZDR; Verified ZDR sieve +
@@ -220,22 +233,27 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 
 ## Changelog
 
-- **2026-12-22 pm (Anthropic Resumable Messages; OR SDK
-  1.3.343–344)** — Anthropic **Resumable Messages** beta → watch
-  **552** (`server_timeout` stop, `stop_details` union, token
-  round-trip). Console: cost-report nulls + Claude Tag Bundle.
-  OR SDK **1.3.343** SCIM `viewer` + **1.3.344** capacity
-  `workspace_id` → 538 demand. llama.cpp **b13636**. Inward:
-  afternoon fences drained 11-15 waves. Eligible 25→23 → **zero**.
+- **2026-12-23 (LiteLLM 1.115.0 STABLE + 1.108.34 LTS; filed
+  #2727)** — **v1.115.0 GA** ends the rc hold (Gateway Chat, MCP
+  artifacts, per-key Allowed IPs — daari parity #2144 —
+  identity-aware proxy JWT); **LTS 1.108.34** (exact-email SSO
+  linking, `/v1/messages` guardrail fix); hold 1.116.0-rc.1.
+  Filed **#2727**: compare/setup floors (533 + 539/540/544 docs).
+  OR SDK **1.3.345–351** discovery/console churn (no wire shapes);
+  **semantic-router 1.5.0/1.4.1** library fixes — daari zero-norm
+  guard verified. OR blog Batch-API stats post — marketing.
+  Inward: fences #2723–#2726 (11-16 → 11-18 waves). Eligible 19
+  (8–19 band) → **one** filing.
 
-- **2026-12-22 am (quiet window; OR SDK 1.3.338–342)** — OR SDK
-  **1.3.339** endpoints/ZDR-endpoints `perf_last_30m_by_workload
-  .realtime`; **1.3.342** discovery `supported_inputs` reshape
-  (536 note); 340 feedback console plane; 338/341 regen noise —
-  all verified no-wire in-tree. llama.cpp **b13611**; rest flat
-  (Anthropic/OpenAI 12-21 entries re-read, no appends). Inward:
-  fences #2712 + #2715–#2718 (11-12 → 11-15 waves). Eligible
-  29→25 → **zero**.
+- **2026-12-22 am + pm (Resumable Messages; OR SDK 1.3.338–344)** —
+  Anthropic **Resumable Messages** beta → watch **552**
+  (`server_timeout` stop, `stop_details` union, token round-trip);
+  console cost-report nulls + Claude Tag Bundle. OR SDK
+  **1.3.343/344** SCIM `viewer` + capacity `workspace_id` → 538;
+  **1.3.338–342** discovery churn (`perf_last_30m`,
+  `supported_inputs` reshape → 536) — all verified no-wire.
+  llama.cpp b13611/b13636. Inward: fences #2712 + #2715–#2722
+  waves. Eligible 29→25→23 → **zero** both runs.
 
 - **2026-12-21 am + pm (OR data-trust quad-drop; Claude Opus/Sonnet
   5.6; gpt-6.2-cyber)** — OR blog 12-21: **Verified ZDR tier** →
