@@ -11277,6 +11277,16 @@ Covered by `tests/integration/test_wave_1115_1116_overnight_gateway.py`.
 `1.108.10`. Covered by
 `tests/integration/test_wave_1116_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-16/11-17 overnight 5xx-failover, advisor-gate, and stop_reason wave ([#2334](https://github.com/naveenreddyalka/daari/issues/2334))
+
+<!-- tracking:#2334 -->
+**Status:** Done (2026-12-23). Hermetic fence for opt-in
+`upstream.retry.failover_on_http_5xx` retrying 501/522 (dial off leaves
+them unretried), Fable 5.2 advisor reject/pass with the shipped error
+copy, and Anthropic `max_tokens` / `pause_turn` / `refusal` round-tripping
+as chat `finish_reason` and `/v1/messages` `stop_reason`. Covered by
+`tests/integration/test_wave_1116_1117_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
