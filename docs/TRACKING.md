@@ -11199,6 +11199,115 @@ honesty via `dropped_params`, and Anthropic facade acceptance of
 `metadata.user_id=cma-server`.
 Covered by `tests/integration/test_wave_1112_evening_gateway.py`.
 
+### Gateway-flow fence for the 11-12/11-13 overnight forensics, effort, cost-counter, and thinking-binding wave ([#2269](https://github.com/naveenreddyalka/daari/issues/2269))
+
+<!-- tracking:#2269 -->
+**Status:** Done (2026-12-21). Hermetic fence for PATCH
+`guardrails.log_blocked_content` forensics, Claude 5.5
+`reasoning_effort=none` thinking disable, Prometheus
+`daari_cost_input_usd_total` / `daari_cost_output_usd_total` counters, and
+default `drop_block` thinking binding with opt-out.
+Covered by `tests/integration/test_wave_1112_1113_overnight_gateway.py`.
+
+### Gateway-flow fence for the 11-13 evening Extractions, refused-leg billing, and cost-panel wave ([#2275](https://github.com/naveenreddyalka/daari/issues/2275))
+
+<!-- tracking:#2275 -->
+**Status:** Done (2026-12-22). Hermetic fence for POST `/v1/extractions`
+typed answers, refused/safeguard L6 failover cost summing, Grafana panel
+id 62 input/output cost counters, and compare-doc LiteLLM **1.108.8**
+notes. Covered by `tests/integration/test_wave_1113_evening_gateway.py`.
+
+### Gateway-flow fence for the 11-13/11-14 overnight tool-billing, reservation, key-metrics, and 5.2-catalog wave ([#2285](https://github.com/naveenreddyalka/daari/issues/2285))
+
+<!-- tracking:#2285 -->
+**Status:** Done (2026-12-22). Hermetic fence for Responses `web_search`
+`tool_usage` + fee, `budgets.reserve_in_flight` deny/release,
+`observability.key_metrics` overflow labels, and Claude Fable 5.2
+$8/$40 catalog rates with $16/$80 fast mode.
+Covered by `tests/integration/test_wave_1113_1114_overnight_gateway.py`.
+
+### Gateway-flow fence for the 11-14 afternoon deadline, tool-fee metrics, and reservation-observability wave ([#2291](https://github.com/naveenreddyalka/daari/issues/2291))
+
+<!-- tracking:#2291 -->
+**Status:** Done (2026-12-22). Hermetic fence for OCR/image
+`X-Daari-Deadline-Ms: 0` 504s, server-tool fee Prometheus/stats counters
+on billed settle (flat on $0 local paths), Grafana budget-reservation
+denial panel, and doctor tip when `budgets.reserve_in_flight` is on
+without USD windows.
+Covered by `tests/integration/test_wave_1114_afternoon_gateway.py`.
+
+### Gateway-flow fence for the 11-14/11-15 overnight thinking-strip, toolset-gate, baggage-PATCH, and encrypted-reasoning wave ([#2300](https://github.com/naveenreddyalka/daari/issues/2300))
+
+<!-- tracking:#2300 -->
+**Status:** Done (2026-12-22). Hermetic fence for Fable/Mythos 5.2
+thinking strip on model-switch failover, `computer_20251124` fail-fast
+with Bedrock exception, PATCH hot-apply of `routing.baggage_to_tags`, and
+`/v1/messages` OpenAI encrypted-reasoning round-trip (stream packs
+`redacted_thinking` on the Anthropic SSE rewrite).
+Covered by `tests/integration/test_wave_1114_1115_overnight_gateway.py`.
+
+### Gateway-flow fence for the 11-15 evening truncation and stream_fallback tool-call-safety wave ([#2307](https://github.com/naveenreddyalka/daari/issues/2307))
+
+<!-- tracking:#2307 -->
+**Status:** Done (2026-12-22). Hermetic fence for midstream continue
+refusal after delivered tool_calls (chat + Responses stream), Grafana
+`stream_fallback_continue` panel, doctor tip when
+`routing.stream_fallback_continue` is on, Prom/stats Responses truncation
+auto/rejected counters, and the shipped `truncation: auto` compact /
+`truncation: disabled` 400 regression.
+Covered by `tests/integration/test_wave_1115_evening_gateway.py`.
+
+### Gateway-flow fence for the 11-15/11-16 overnight team BYOK and Ripple recipe wave ([#2317](https://github.com/naveenreddyalka/daari/issues/2317))
+
+<!-- tracking:#2317 -->
+**Status:** Done (2026-12-22). Hermetic fence for key-over-team frontier
+BYOK on L6, unresolvable `secret://` bindings failing closed with 502
+(never the global key), admin team inventory redaction, the doctor tip on
+an unresolvable ref, and the Ripple Preview L5 recipe doc/config smoke.
+Covered by `tests/integration/test_wave_1115_1116_overnight_gateway.py`.
+
+### Gateway-flow fence for the 11-16 afternoon auto_caching, residency uplift, and LTS-floor wave ([#2325](https://github.com/naveenreddyalka/daari/issues/2325))
+
+<!-- tracking:#2325 -->
+**Status:** Done (2026-12-23). Hermetic fence for Anthropic
+`frontier.auto_caching` top-level `cache_control` inject, client-supplied
+`cache_control` preserved, non-Anthropic L6 bodies omitting the field,
+`regional_processing_factor` 1.10 on ca/sg/kr/gb/ae premium OpenAI models
+(1.0 unpinned; KR/GB/AE gateway cost), and compare-litellm naming
+`1.108.10`. Covered by
+`tests/integration/test_wave_1116_afternoon_gateway.py`.
+
+### Gateway-flow fence for the 11-16/11-17 overnight 5xx-failover, advisor-gate, and stop_reason wave ([#2334](https://github.com/naveenreddyalka/daari/issues/2334))
+
+<!-- tracking:#2334 -->
+**Status:** Done (2026-12-23). Hermetic fence for opt-in
+`upstream.retry.failover_on_http_5xx` retrying 501/522 (dial off leaves
+them unretried), Fable 5.2 advisor reject/pass with the shipped error
+copy, and Anthropic `max_tokens` / `pause_turn` / `refusal` round-tripping
+as chat `finish_reason` and `/v1/messages` `stop_reason`. Covered by
+`tests/integration/test_wave_1116_1117_overnight_gateway.py`.
+
+### Gateway-flow fence for the 11-17/11-18 overnight guardrails, L0 tool_calls, and coding-router wave ([#2350](https://github.com/naveenreddyalka/daari/issues/2350))
+
+<!-- tracking:#2350 -->
+**Status:** Done (2026-12-23). Hermetic fence for opt-in
+`guardrails.scan_tool_results` redacting/blocking secret-bearing assistant
+`tool_calls` arguments, `guardrails.scan_system` flipping a system-secret
+block, non-stream `tool_calls` replies missing L0 on the identical
+follow-up while plain text still hits, and the `coding_router_compose`
+doctor tip. Covered by
+`tests/integration/test_wave_1117_1118_overnight_gateway.py`.
+
+### Gateway-flow fence for the 11-18 afternoon Gemini Carbon/Argon and credential-hygiene wave ([#2363](https://github.com/naveenreddyalka/daari/issues/2363))
+
+<!-- tracking:#2363 -->
+**Status:** Done (2026-12-23). Hermetic fence for Gemini 4 Carbon/Argon
+catalog rates and `/v1/models` capabilities (not a generic `gemini-4`
+fallback) and chat bodies carrying Azure `client_id` / `tenant_id`
+credential fields being stripped while a metadata-only equivalent still
+proceeds. Covered by
+`tests/integration/test_wave_1118_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
