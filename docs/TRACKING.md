@@ -11266,6 +11266,17 @@ BYOK on L6, unresolvable `secret://` bindings failing closed with 502
 an unresolvable ref, and the Ripple Preview L5 recipe doc/config smoke.
 Covered by `tests/integration/test_wave_1115_1116_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-16 afternoon auto_caching, residency uplift, and LTS-floor wave ([#2325](https://github.com/naveenreddyalka/daari/issues/2325))
+
+<!-- tracking:#2325 -->
+**Status:** Done (2026-12-23). Hermetic fence for Anthropic
+`frontier.auto_caching` top-level `cache_control` inject, client-supplied
+`cache_control` preserved, non-Anthropic L6 bodies omitting the field,
+`regional_processing_factor` 1.10 on ca/sg/kr/gb/ae premium OpenAI models
+(1.0 unpinned; KR/GB/AE gateway cost), and compare-litellm naming
+`1.108.10`. Covered by
+`tests/integration/test_wave_1116_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
