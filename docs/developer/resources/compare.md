@@ -11,7 +11,7 @@ For a comparison of research methods rather than product features, see
 | Same-model provider pick | Honors OpenRouter `provider` on L6 (G2); ZDR fail-closed | Price / latency / throughput + ZDR; Private Endpoints still via OpenRouter API | Fallback between deployments |
 | Live provider / hop scoring | Opt-in `routing.virtual_model_selection: performance` (on-box EWMA) or `cost` (blended $/1M, local=0) | Rebuilt default routing (price/TTFT/throughput/errors; `preferred_*` soft knobs) | Fallback between deployments |
 | IDE one-click | Cursor/Claude/JB/VS Code | API + playground | DIY |
-| Local engine floor | [llama.cpp v1.0.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0) via `kind: openai` ([guide](../guides/configuration/llamacpp-local-tier.md)) | N/A (hosted) | Optional backend among many |
+| Local engine floor | [llama.cpp v1.2.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0) via `kind: openai` (first-stable [v1.0.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0); [guide](../guides/configuration/llamacpp-local-tier.md)) | N/A (hosted) | Optional backend among many |
 
 OpenRouter (Stripe, Aug 2026) is not a clone target. Late Oct 2026 rebuilt
 default routing, Private Endpoints, and in-flight CSAM screening (incl. ZDR),
@@ -21,8 +21,8 @@ Full gap + 90-day plan: [ROADMAP-v3](../../prd/ROADMAP-v3.md).
 
 Buyer pages (when to pick which, licenses named):
 
-- [daari vs LiteLLM](compare-litellm.md) (stable floor **1.111.0**, patch **1.111.1**; LTS **1.108.21**)
-- [daari vs Ollama](compare-ollama.md) (recommended floor **0.40.19**)
+- [daari vs LiteLLM](compare-litellm.md) (stable floor **1.115.0**; prior **1.111.0** / patch **1.111.1** history; LTS **1.108.34**, prior LTS **1.108.21** history)
+- [daari vs Ollama](compare-ollama.md) (recommended floor **0.40.25**; prior **0.40.19** history)
 - [daari vs OpenRouter](compare-openrouter.md)
 
 Measured head-to-head on this machine:

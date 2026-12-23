@@ -62,8 +62,29 @@ Same release also adds surfaces daari already fronts:
 - Ops watch: `/checkpoint/prepare|status|restore` and opt-in cache-aware
   admission — capacity-relevant, not required for the OpenAI-compat pool.
 
-The ≥0.32.0 security floor above is unchanged; 0.34.0 is the current
-recommended upgrade path when you can absorb the runner / KV / ROCm moves.
+The ≥0.32.0 security floor above is unchanged; 0.34.0 is an operator
+upgrade path when you can absorb the runner / KV / ROCm moves.
+
+### 0.35.0 upgrade notes
+
+[vLLM 0.35.0](https://github.com/vllm-project/vllm/releases/tag/v0.35.0)
+(GA 2026-12-08) is the current recommended GA floor:
+
+- **Python 3.14** default on all release Docker images (was 3.12).
+- **`/health_generate`** generation-readiness endpoint (Python and Rust
+  frontends). daari `kind: openai` still probes `/v1/models`; operators
+  can use `/health_generate` as a process-level ready check.
+- **Decisions / scoring routes:** `/v1/decisions`, `/v1/systemone`,
+  `/generative_scoring` on the Rust frontend. daari already serves
+  `/v1/decisions` and `/v1/systemone` on-box and can point
+  `systemone.base_url` at a vLLM host.
+- **Responses tool search:** client-executed tool search on
+  `/v1/responses`.
+
+Hold **v0.36.0rc1** as a **prerelease**; do not promote it as the floor.
+
+The ≥0.32.0 security floor above is unchanged; 0.35.0 is the current
+recommended upgrade path.
 
 ## Config
 
@@ -86,7 +107,7 @@ models:
 ```
 
 Same shape works for llama.cpp server (`--port 8080`) and LM Studio
-(`http://127.0.0.1:1234`). For llama.cpp **v1.0.0+** release pinning, security
+(`http://127.0.0.1:1234`). For llama.cpp **v1.2.0+** release pinning, security
 opt-ins, TTS, Ripple, and VRAM levers, see
 [llama.cpp local tier](llamacpp-local-tier.md). Capability tags on
 `models.capabilities` apply to the slot model the same way they apply to
