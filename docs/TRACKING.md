@@ -11298,6 +11298,16 @@ follow-up while plain text still hits, and the `coding_router_compose`
 doctor tip. Covered by
 `tests/integration/test_wave_1117_1118_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-18 afternoon Gemini Carbon/Argon and credential-hygiene wave ([#2363](https://github.com/naveenreddyalka/daari/issues/2363))
+
+<!-- tracking:#2363 -->
+**Status:** Done (2026-12-23). Hermetic fence for Gemini 4 Carbon/Argon
+catalog rates and `/v1/models` capabilities (not a generic `gemini-4`
+fallback) and chat bodies carrying Azure `client_id` / `tenant_id`
+credential fields being stripped while a metadata-only equivalent still
+proceeds. Covered by
+`tests/integration/test_wave_1118_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
