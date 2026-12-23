@@ -11287,6 +11287,17 @@ copy, and Anthropic `max_tokens` / `pause_turn` / `refusal` round-tripping
 as chat `finish_reason` and `/v1/messages` `stop_reason`. Covered by
 `tests/integration/test_wave_1116_1117_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-17/11-18 overnight guardrails, L0 tool_calls, and coding-router wave ([#2350](https://github.com/naveenreddyalka/daari/issues/2350))
+
+<!-- tracking:#2350 -->
+**Status:** Done (2026-12-23). Hermetic fence for opt-in
+`guardrails.scan_tool_results` redacting/blocking secret-bearing assistant
+`tool_calls` arguments, `guardrails.scan_system` flipping a system-secret
+block, non-stream `tool_calls` replies missing L0 on the identical
+follow-up while plain text still hits, and the `coding_router_compose`
+doctor tip. Covered by
+`tests/integration/test_wave_1117_1118_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
