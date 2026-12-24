@@ -11308,6 +11308,15 @@ credential fields being stripped while a metadata-only equivalent still
 proceeds. Covered by
 `tests/integration/test_wave_1118_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-18/11-19 overnight rpd/tpd failover and abort-stream wave ([#2371](https://github.com/naveenreddyalka/daari/issues/2371))
+
+<!-- tracking:#2371 -->
+**Status:** Done (2026-12-24). Hermetic fence for exhausted per-model
+`rpd`/`tpd` skipping a virtual-model candidate and walking to the next
+hop, plus frontier streams that abort or omit `finish_reason` surfacing
+`stream_incomplete`. Covered by
+`tests/integration/test_wave_1118_1119_overnight_gateway.py`.
+
 ### Gateway: speech-model discovery on /v1/models ([#2370](https://github.com/naveenreddyalka/daari/issues/2370))
 
 <!-- tracking:#2370 -->
