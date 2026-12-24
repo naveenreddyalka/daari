@@ -11345,6 +11345,15 @@ and frontier image usage landing in spend plus `/v1/daari/stats` image
 counts. Covered by
 `tests/integration/test_wave_1119_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-19/11-20 overnight ASR-billing, allowed_tools, failed-chain, and max_tool_calls wave ([#2388](https://github.com/naveenreddyalka/daari/issues/2388))
+
+<!-- tracking:#2388 -->
+**Status:** Done (2026-12-24). Hermetic fence for frontier ASR usage
+billing vs local $0, nested/flat `allowed_tools` on `/v1/messages` and
+local chat, `previous_response_id` rejection of failed/cancelled turns,
+and Responses `max_tool_calls` declared on `X-Daari-Dropped-Params`.
+Covered by `tests/integration/test_wave_1119_1120_overnight_gateway.py`.
+
 ### Gateway: speech discovery languages on /v1/models ([#2735](https://github.com/naveenreddyalka/daari/issues/2735))
 
 <!-- tracking:#2735 -->
