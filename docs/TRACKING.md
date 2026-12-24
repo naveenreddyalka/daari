@@ -11334,6 +11334,17 @@ allowlist scoping still applies. Covered by
 Ollama **0.40.25**, vLLM **0.35.0** (0.36.0rc1 hold), and llama.cpp
 **v1.2.0**. Covered by `tests/unit/test_compare_litellm_11500.py`.
 
+### Gateway-flow fence for the 11-19 pm GPT-6.2 follow-through and frontier image-billing wave ([#2378](https://github.com/naveenreddyalka/daari/issues/2378))
+
+<!-- tracking:#2378 -->
+**Status:** Done (2026-12-24). Hermetic fence for GPT-6.2
+`tools_transport` / sampler strip, Ultrafast allow/deny on 6.2 pins
+(including Astra EU), Responses `store:false` leading-developer
+placement, background `completion_window` 0.70× on a billed spend row,
+and frontier image usage landing in spend plus `/v1/daari/stats` image
+counts. Covered by
+`tests/integration/test_wave_1119_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
