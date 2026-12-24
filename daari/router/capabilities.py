@@ -291,9 +291,12 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
             card["streaming"] = True
             card["response_formats"] = list(_TTS_RESPONSE_FORMATS)
             card["voices"] = {"count": _TTS_VOICE_COUNT}
-            from daari.gateway.speech import SPEECH_ACCEPTED_PARAMETERS
+            from daari.gateway.speech import SPEECH_ACCEPTED_PARAMETERS, speech_languages_for
 
             card["accepted_parameters"] = list(SPEECH_ACCEPTED_PARAMETERS)
+            languages = speech_languages_for(model_id)
+            if languages:
+                card["languages"] = list(languages)
         cards.append(card)
 
     local_union: set[str] = set()
@@ -383,6 +386,11 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
             local_card["voices"] = {"ids": voices, "count": len(voices)}
             local_card["response_formats"] = list(local_speech["response_formats"])
             local_card["accepted_parameters"] = list(local_speech["accepted_parameters"])
+            languages = local_speech.get("languages")
+            if languages:
+                local_card["languages"] = list(languages)
+            else:
+                local_card.pop("languages", None)
 
     # OpenAI healthcare configs — discovery honesty (#2453).
     for model_id in _HEALTHCARE_CATALOG_MODELS:
@@ -781,6 +789,8 @@ def anthropic_model_cards(settings: Any) -> list[dict[str, Any]]:
                 speech_caps["accepted_parameters"] = card["accepted_parameters"]
             if "response_formats" in card:
                 speech_caps["response_formats"] = card["response_formats"]
+            if "languages" in card:
+                speech_caps["languages"] = card["languages"]
             caps = {**caps, "speech": speech_caps}
             row["capabilities"] = caps
             if "modalities" in card:

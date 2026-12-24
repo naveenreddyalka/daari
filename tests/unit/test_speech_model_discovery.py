@@ -172,3 +172,80 @@ async def test_http_modality_filter_respects_vk_allowlist(tmp_path):
         assert SEED_TTS in scoped_ids
         assert "phonon" not in scoped_ids
         assert scoped_ids <= master_ids
+
+
+def _assert_language_codes(langs: object) -> list[str]:
+    assert isinstance(langs, list) and langs
+    codes = [str(item) for item in langs]
+    assert codes == [code.lower() for code in codes]
+    assert all(code.replace("-", "").isalnum() for code in codes)
+    return codes
+
+
+def test_catalog_speech_cards_carry_documented_languages():
+    """Seed-TTS cards advertise BytePlus-documented BCP-47 languages (#2735)."""
+    settings = Settings()
+    cards = {card["id"]: card for card in openai_model_cards(settings)}
+    for model_id in (SEED_TTS, "bytedance-seed/seed-tts-3-0"):
+        langs = _assert_language_codes(cards[model_id]["languages"])
+        assert "en" in langs
+        assert "zh" in langs
+
+
+def test_local_phonon_card_carries_english_and_unknown_custom_omits_languages():
+    phonon = {card["id"]: card for card in openai_model_cards(_phonon_settings())}
+    assert _assert_language_codes(phonon["phonon"]["languages"]) == ["en"]
+
+    custom = Settings.model_validate(
+        {"tts": {"base_url": "http://127.0.0.1:8080/v1", "model": "drama-3"}}
+    )
+    cards = {card["id"]: card for card in openai_model_cards(custom)}
+    assert "drama-3" in cards
+    assert "languages" not in cards["drama-3"]
+    speech = (cards["drama-3"].get("capabilities") or {})
+    if isinstance(speech, dict):
+        nested = speech.get("speech") or {}
+        assert "languages" not in nested
+
+
+def test_modality_filter_round_trip_keeps_speech_languages():
+    settings = _phonon_settings()
+    filtered = openai_models_payload(settings, modality="tts")
+    by_id = {card["id"]: card for card in filtered["data"]}
+    seed_langs = _assert_language_codes(by_id[SEED_TTS]["languages"])
+    assert "en" in seed_langs and "zh" in seed_langs
+    assert _assert_language_codes(by_id["phonon"]["languages"]) == ["en"]
+    unfiltered = {card["id"]: card for card in openai_models_payload(settings)["data"]}
+    assert unfiltered[SEED_TTS]["languages"] == by_id[SEED_TTS]["languages"]
+    assert unfiltered["phonon"]["languages"] == by_id["phonon"]["languages"]
+
+
+def test_non_speech_cards_do_not_leak_languages():
+    settings = _phonon_settings()
+    payload = openai_models_payload(settings)
+    chat = next(card for card in payload["data"] if card["id"] == settings.models.l3)
+    assert "languages" not in chat
+    daari = next(card for card in payload["data"] if card["id"] == "daari")
+    assert "languages" not in daari
+    for card in payload["data"]:
+        caps = card.get("capabilities") or []
+        speechish = "speech" in caps or "streaming_tts" in caps
+        if not speechish:
+            assert "languages" not in card
+
+
+def test_anthropic_speech_capabilities_mirror_languages():
+    settings = _phonon_settings()
+    payload = anthropic_models_payload(settings, modality="tts")
+    by_id = {card["id"]: card for card in payload["data"]}
+    openai_cards = {card["id"]: card for card in openai_model_cards(settings)}
+    for model_id in (SEED_TTS, "phonon"):
+        nested = by_id[model_id]["capabilities"]["speech"]
+        assert nested["languages"] == openai_cards[model_id]["languages"]
+    custom = Settings.model_validate(
+        {"tts": {"base_url": "http://127.0.0.1:8080/v1", "model": "drama-3"}}
+    )
+    custom_anth = {
+        card["id"]: card for card in anthropic_models_payload(custom, modality="tts")["data"]
+    }
+    assert "languages" not in custom_anth["drama-3"]["capabilities"]["speech"]

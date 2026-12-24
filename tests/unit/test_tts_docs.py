@@ -79,6 +79,14 @@ def test_tts_guide_documents_models_modality_discovery() -> None:
     assert "accepted_parameters" in text or "voices" in text
 
 
+def test_tts_guide_documents_speech_card_languages() -> None:
+    """Speech cards advertise catalog languages when known (#2735)."""
+    text = TTS_GUIDE.read_text(encoding="utf-8")
+    assert "languages" in text
+    assert "BCP-47" in text or "bcp-47" in text.lower()
+    assert "omit" in text.lower()
+
+
 def test_tts_guide_documents_phonon_response_format_coerce() -> None:
     """Phonon accepts wav/pcm; daari coerces OpenAI mp3 defaults (#1952)."""
     text = TTS_GUIDE.read_text(encoding="utf-8")
