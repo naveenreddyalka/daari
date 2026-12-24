@@ -11345,6 +11345,15 @@ and frontier image usage landing in spend plus `/v1/daari/stats` image
 counts. Covered by
 `tests/integration/test_wave_1119_afternoon_gateway.py`.
 
+### Gateway: speech discovery languages on /v1/models ([#2735](https://github.com/naveenreddyalka/daari/issues/2735))
+
+<!-- tracking:#2735 -->
+**Status:** Done (2026-12-24). Speech cards on `GET /v1/models` carry a
+catalog-sourced `languages` list (lowercase BCP-47) when known; unknown
+local backends omit the field. Anthropic `capabilities.speech` mirrors
+the same list. Non-speech cards stay unchanged. Covered by
+`tests/unit/test_speech_model_discovery.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

@@ -828,6 +828,190 @@ SPEECH_ACCEPTED_PARAMETERS: tuple[str, ...] = (
     "response_format",
 )
 
+# BytePlus Seed-TTS 3.0 synthesis language_code list (2026-11-23). Lowercase
+# BCP-47. https://docs.byteplus.com/en/docs/byteplusvoice/seed-tts-3-0-language-support
+_SEED_TTS_LANGUAGES: tuple[str, ...] = (
+    "af",
+    "am",
+    "ar",
+    "as",
+    "ast",
+    "az",
+    "be",
+    "bg",
+    "bn",
+    "bs",
+    "ca",
+    "ceb",
+    "ckb",
+    "cs",
+    "cy",
+    "da",
+    "de",
+    "el",
+    "en",
+    "en-gb",
+    "es",
+    "es-mx",
+    "et",
+    "fa",
+    "fi",
+    "fil",
+    "fr",
+    "fuv",
+    "gl",
+    "gu",
+    "ha",
+    "he",
+    "hi",
+    "hr",
+    "hu",
+    "hy",
+    "id",
+    "ig",
+    "is",
+    "it",
+    "ja",
+    "jv",
+    "ka",
+    "kam",
+    "kea",
+    "kk",
+    "km",
+    "kn",
+    "ko",
+    "ky",
+    "lb",
+    "lg",
+    "ln",
+    "lo",
+    "lt",
+    "luo",
+    "lv",
+    "mi",
+    "mk",
+    "ml",
+    "mn",
+    "mr",
+    "ms",
+    "mt",
+    "my",
+    "ne",
+    "nl",
+    "no",
+    "nso",
+    "ny",
+    "oc",
+    "ory",
+    "pa",
+    "pl",
+    "ps",
+    "pt",
+    "pt-br",
+    "ro",
+    "ru",
+    "sd",
+    "sk",
+    "sl",
+    "sn",
+    "sq",
+    "sr",
+    "sv",
+    "sw",
+    "ta",
+    "te",
+    "tg",
+    "th",
+    "tr",
+    "uk",
+    "umb",
+    "ur",
+    "uz",
+    "vi",
+    "wo",
+    "xh",
+    "yo",
+    "yue",
+    "zh",
+    "zh-cn-x-beijing",
+    "zh-cn-x-changsha",
+    "zh-cn-x-dongbei",
+    "zh-cn-x-henan",
+    "zh-cn-x-hubei",
+    "zh-cn-x-kejia",
+    "zh-cn-x-minnan",
+    "zh-cn-x-nanchang",
+    "zh-cn-x-nanjing",
+    "zh-cn-x-shaanxi",
+    "zh-cn-x-shandong",
+    "zh-cn-x-shanghai",
+    "zh-cn-x-sichuan",
+    "zh-cn-x-taiwan",
+    "zh-cn-x-tangshan",
+    "zh-cn-x-tianjin",
+    "zu",
+)
+
+# LiquidAI LFM3-Audio / LFM3-Omni speech languages (18). Hugging Face model card.
+_LFM3_SPEECH_LANGUAGES: tuple[str, ...] = (
+    "ar",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "fi",
+    "fr",
+    "he",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "sv",
+    "tr",
+    "zh",
+)
+
+_PHONON_TAG_LANGUAGES: dict[str, tuple[str, ...]] = {
+    "phonon": ("en",),
+    "phonon:31m-en": ("en",),
+    "phonon:en": ("en",),
+    "phonon:40m-en": ("en",),
+    "phonon:40m-fr": ("fr",),
+    "phonon:fr": ("fr",),
+    "phonon:40m-de": ("de",),
+    "phonon:de": ("de",),
+    "phonon:40m-es": ("es",),
+    "phonon:es": ("es",),
+    "phonon:40m-pt": ("pt",),
+    "phonon:pt": ("pt",),
+    "phonon:40m-multilingual": ("de", "en", "es", "fr", "pt"),
+    "phonon:multilingual": ("de", "en", "es", "fr", "pt"),
+}
+
+_SPEECH_LANGUAGES: dict[str, tuple[str, ...]] = {
+    "bytedance-seed/seed-tts-3-0": _SEED_TTS_LANGUAGES,
+    "seed-tts-3-0": _SEED_TTS_LANGUAGES,
+    "lfm3-audio": _LFM3_SPEECH_LANGUAGES,
+    "lfm3-omni": _LFM3_SPEECH_LANGUAGES,
+    **_PHONON_TAG_LANGUAGES,
+}
+
+
+def speech_languages_for(model_id: str) -> tuple[str, ...] | None:
+    """Catalog-documented speech languages, or ``None`` when unknown (#2735)."""
+    key = (model_id or "").strip().lower()
+    if not key:
+        return None
+    langs = _SPEECH_LANGUAGES.get(key)
+    if langs:
+        return langs
+    if key.startswith("phonon"):
+        return _PHONON_TAG_LANGUAGES.get(key)
+    return None
+
 
 def local_speech_discovery(settings: Any) -> dict[str, Any] | None:
     """Configured local TTS id plus fallback voices / accepted parameters.
@@ -856,13 +1040,17 @@ def local_speech_discovery(settings: Any) -> dict[str, Any] | None:
         formats = list(_CONTENT_TYPES)
         lowered = model_id.lower()
         owned_by = "ollama" if "lfm3" in lowered else "local"
-    return {
+    payload: dict[str, Any] = {
         "id": model_id,
         "owned_by": owned_by,
         "voices": voices,
         "response_formats": formats,
         "accepted_parameters": list(SPEECH_ACCEPTED_PARAMETERS),
     }
+    languages = speech_languages_for(model_id)
+    if languages:
+        payload["languages"] = list(languages)
+    return payload
 
 
 def is_phonon_tts(target: TtsTarget, model_name: str = "") -> bool:
