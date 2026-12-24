@@ -2149,6 +2149,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             ctx: AppContext = request.app.state.ctx
             # Lifecycle filter (repeatable / comma) on both facades (#1507 / #1521).
             lifecycle_vals = list(request.query_params.getlist("lifecycle"))
+            modality_vals = list(request.query_params.getlist("modality"))
             claims = getattr(request.state, "auth_claims", None)
             catalog = getattr(ctx.settings, "model_groups", None) or {}
             key_patterns, team_patterns = patterns_from_claims(claims, catalog)
@@ -2157,12 +2158,14 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 return anthropic_models_payload(
                     ctx.settings,
                     lifecycle=lifecycle_vals or None,
+                    modality=modality_vals or None,
                     key_patterns=key_patterns,
                     team_patterns=team_patterns,
                 )
             return openai_models_payload(
                 ctx.settings,
                 lifecycle=lifecycle_vals or None,
+                modality=modality_vals or None,
                 key_patterns=key_patterns,
                 team_patterns=team_patterns,
             )

@@ -71,6 +71,14 @@ def test_tts_guide_documents_voice_catalog_and_list() -> None:
     assert "alloy" in text
 
 
+def test_tts_guide_documents_models_modality_discovery() -> None:
+    """Speech discovery lives next to the speech recipe (#2370)."""
+    text = TTS_GUIDE.read_text(encoding="utf-8")
+    assert "/v1/models" in text
+    assert "modality=tts" in text
+    assert "accepted_parameters" in text or "voices" in text
+
+
 def test_tts_guide_documents_phonon_response_format_coerce() -> None:
     """Phonon accepts wav/pcm; daari coerces OpenAI mp3 defaults (#1952)."""
     text = TTS_GUIDE.read_text(encoding="utf-8")

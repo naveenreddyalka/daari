@@ -291,6 +291,9 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
             card["streaming"] = True
             card["response_formats"] = list(_TTS_RESPONSE_FORMATS)
             card["voices"] = {"count": _TTS_VOICE_COUNT}
+            from daari.gateway.speech import SPEECH_ACCEPTED_PARAMETERS
+
+            card["accepted_parameters"] = list(SPEECH_ACCEPTED_PARAMETERS)
         cards.append(card)
 
     local_union: set[str] = set()
@@ -364,6 +367,22 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
     # OpenRouter Seed-TTS 3.0 — discovery honesty for speech filters (#2543).
     for model_id in _TTS_CATALOG_MODELS:
         add(model_id, "openrouter", _TTS_CAPABILITIES)
+
+    # Configured local TTS (#2370). Default listing is unchanged when TTS is off.
+    from daari.gateway.speech import local_speech_discovery
+
+    local_speech = local_speech_discovery(settings)
+    if local_speech is not None:
+        add(str(local_speech["id"]), str(local_speech["owned_by"]), _TTS_CAPABILITIES)
+        local_card = next(
+            (card for card in cards if card["id"] == local_speech["id"]),
+            None,
+        )
+        if local_card is not None:
+            voices = list(local_speech["voices"])
+            local_card["voices"] = {"ids": voices, "count": len(voices)}
+            local_card["response_formats"] = list(local_speech["response_formats"])
+            local_card["accepted_parameters"] = list(local_speech["accepted_parameters"])
 
     # OpenAI healthcare configs — discovery honesty (#2453).
     for model_id in _HEALTHCARE_CATALOG_MODELS:
@@ -753,8 +772,56 @@ def anthropic_model_cards(settings: Any) -> list[dict[str, Any]]:
         row.update(anthropic_model_limits(model_id))
         if card.get("hosted_on"):
             row["hosted_on"] = card["hosted_on"]
+        openai_caps_set = set(openai_caps)
+        if "speech" in openai_caps_set or "streaming_tts" in openai_caps_set:
+            speech_caps: dict[str, Any] = {"supported": True}
+            if "voices" in card:
+                speech_caps["voices"] = card["voices"]
+            if "accepted_parameters" in card:
+                speech_caps["accepted_parameters"] = card["accepted_parameters"]
+            if "response_formats" in card:
+                speech_caps["response_formats"] = card["response_formats"]
+            caps = {**caps, "speech": speech_caps}
+            row["capabilities"] = caps
+            if "modalities" in card:
+                row["modalities"] = card["modalities"]
         cards.append(row)
     return cards
+
+
+def _parse_modality_filter(modality: Any) -> frozenset[str] | None:
+    """Parse modality query (repeatable / comma). ``None`` / empty → no filter."""
+    if modality is None:
+        return None
+    parts: list[str] = []
+    if isinstance(modality, str):
+        parts = [p.strip() for p in modality.split(",")]
+    elif isinstance(modality, (list, tuple, set, frozenset)):
+        for item in modality:
+            parts.extend(str(item).split(","))
+    else:
+        return None
+    aliases = {"speech": "tts"}
+    tags = {aliases.get(p.strip().lower(), p.strip().lower()) for p in parts if p and p.strip()}
+    return frozenset(tags) if tags else None
+
+
+def _card_matches_modality(card: dict[str, Any], allowed: frozenset[str] | None) -> bool:
+    if not allowed:
+        return True
+    caps = {str(c).lower() for c in (card.get("capabilities") or [])}
+    nested = card.get("capabilities")
+    if isinstance(nested, dict):
+        caps.update(str(k).lower() for k in nested)
+        speech = nested.get("speech")
+        if isinstance(speech, dict) and speech.get("supported"):
+            caps.add("speech")
+    tags = set(caps)
+    if "speech" in caps or "streaming_tts" in caps:
+        tags.update({"tts", "speech"})
+    if "embed" in caps:
+        tags.add("embed")
+    return bool(allowed & tags)
 
 
 def _parse_lifecycle_filter(lifecycle: Any) -> frozenset[str]:
@@ -800,15 +867,18 @@ def anthropic_models_payload(
     settings: Any,
     *,
     lifecycle: Any = None,
+    modality: Any = None,
     key_patterns: list[str] | tuple[str, ...] | None = None,
     team_patterns: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
     """Full Anthropic list-models response body (#454 / #1507 / #1555)."""
     allowed = _parse_lifecycle_filter(lifecycle)
+    modalities = _parse_modality_filter(modality)
     data = [
         card
         for card in anthropic_model_cards(settings)
         if str(card.get("lifecycle") or "active") in allowed
+        and _card_matches_modality(card, modalities)
     ]
     data = _filter_cards_by_allowlist(data, key_patterns=key_patterns, team_patterns=team_patterns)
     return {
@@ -823,15 +893,18 @@ def openai_models_payload(
     settings: Any,
     *,
     lifecycle: Any = None,
+    modality: Any = None,
     key_patterns: list[str] | tuple[str, ...] | None = None,
     team_patterns: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
     """OpenAI list-models body with lifecycle + VK allowlist (#1521 / #1555)."""
     allowed = _parse_lifecycle_filter(lifecycle)
+    modalities = _parse_modality_filter(modality)
     data = [
         card
         for card in openai_model_cards(settings)
         if str(card.get("lifecycle") or "active") in allowed
+        and _card_matches_modality(card, modalities)
     ]
     data = _filter_cards_by_allowlist(data, key_patterns=key_patterns, team_patterns=team_patterns)
     return {"object": "list", "data": data}

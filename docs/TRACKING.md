@@ -11308,6 +11308,15 @@ credential fields being stripped while a metadata-only equivalent still
 proceeds. Covered by
 `tests/integration/test_wave_1118_afternoon_gateway.py`.
 
+### Gateway: speech-model discovery on /v1/models ([#2370](https://github.com/naveenreddyalka/daari/issues/2370))
+
+<!-- tracking:#2370 -->
+**Status:** Done (2026-12-24). `GET /v1/models` accepts a repeatable
+`modality` filter (`modality=tts`). Speech cards carry the `speech`
+marker plus voices and `accepted_parameters` from the local catalog;
+allowlist scoping still applies. Covered by
+`tests/unit/test_speech_model_discovery.py`.
+
 ### Docs: compare/setup floors — LiteLLM 1.115.0 GA / 1.108.34 LTS, Ollama 0.40.25, vLLM 0.35.0, llama.cpp v1.2.0 ([#2727](https://github.com/naveenreddyalka/daari/issues/2727))
 
 <!-- tracking:#2727 -->

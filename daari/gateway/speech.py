@@ -819,6 +819,52 @@ def resolve_tts_target(settings: Any) -> TtsTarget | None:
     )
 
 
+# Static discovery fields for GET /v1/models (#2370). Live catalogs stay on
+# GET /v1/audio/voices so listing models does not depend on the TTS hop.
+SPEECH_ACCEPTED_PARAMETERS: tuple[str, ...] = (
+    "model",
+    "input",
+    "voice",
+    "response_format",
+)
+
+
+def local_speech_discovery(settings: Any) -> dict[str, Any] | None:
+    """Configured local TTS id plus fallback voices / accepted parameters.
+
+    Returns ``None`` when TTS is unconfigured or no stable model id is known.
+    """
+    target = resolve_tts_target(settings)
+    if target is None:
+        return None
+    model_id = target.model
+    phonon = is_phonon_tts(target, model_id)
+    if not model_id:
+        if phonon:
+            model_id = "phonon"
+        else:
+            return None
+    if phonon:
+        voices = sorted(
+            {*_PHONON_FALLBACK_VOICES, *_OPENAI_TO_PHONON.keys()},
+            key=str.casefold,
+        )
+        formats = ["pcm", "wav"]
+        owned_by = "ollama"
+    else:
+        voices = [target.voice] if target.voice else []
+        formats = list(_CONTENT_TYPES)
+        lowered = model_id.lower()
+        owned_by = "ollama" if "lfm3" in lowered else "local"
+    return {
+        "id": model_id,
+        "owned_by": owned_by,
+        "voices": voices,
+        "response_formats": formats,
+        "accepted_parameters": list(SPEECH_ACCEPTED_PARAMETERS),
+    }
+
+
 def is_phonon_tts(target: TtsTarget, model_name: str = "") -> bool:
     """True when the configured TTS target is Ollama Phonon (#1909)."""
     blob = f"{target.model} {model_name}".lower()
