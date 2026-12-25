@@ -434,7 +434,12 @@ class OllamaExecutor:
         done_reason = normalize_stream_finish_reason(data.get("done_reason"))
         if tool_calls:
             finish_reason = "tool_calls"
-        elif done_reason in {"length", "pause_turn", "refusal"}:
+        elif done_reason in {
+            "length",
+            "pause_turn",
+            "refusal",
+            "schema_enforcement_failed",
+        }:
             finish_reason = done_reason
         else:
             finish_reason = "stop"

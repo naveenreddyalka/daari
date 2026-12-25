@@ -35,8 +35,10 @@ _FRONTIER_CAPABILITIES: dict[str, frozenset[str]] = {
         "claude-mythos-5-2",
         "claude-opus-5",
         "claude-opus-5-5",
+        "claude-opus-5-6",
         "claude-sonnet-5",
         "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
         "claude-haiku-4-5",
         "claude-haiku-5-5",
         "gpt-6-astra",
@@ -438,11 +440,13 @@ def _anthropic_display_name(model_id: str) -> str:
 # Explicit Anthropic Models API `line` values (#1451). Unknown / local ids → null.
 # Do not parse free-form id tokens — only this map (plus dated/vendor aliases).
 _ANTHROPIC_MODEL_LINES: dict[str, str] = {
+    "claude-sonnet-5-6": "sonnet",
     "claude-sonnet-5-5": "sonnet",
     "claude-sonnet-5": "sonnet",
     "claude-3-5-sonnet": "sonnet",
     "claude-opus-5": "opus",
     "claude-opus-5-5": "opus",
+    "claude-opus-5-6": "opus",
     "claude-3-opus": "opus",
     "claude-haiku-4-5": "haiku",
     "claude-haiku-5-5": "haiku",
@@ -481,8 +485,8 @@ def anthropic_model_line(model_id: str) -> str | None:
 
 
 # Models that reject ``thinking: {type: "disabled"}`` with HTTP 400.
-# Empty today — Anthropic's always-on thinking ids are rare; default is accept.
-_THINKING_DISABLED_UNSUPPORTED: frozenset[str] = frozenset()
+# Sonnet 5.6 thinking is always on (#2739).
+_THINKING_DISABLED_UNSUPPORTED: frozenset[str] = frozenset({"claude-sonnet-5-6"})
 
 
 def anthropic_thinking_disabled_supported(model_id: str) -> bool:
@@ -730,11 +734,21 @@ def anthropic_capabilities(model_id: str, settings: Any = None) -> dict[str, Any
     if matching_model_key(model_id, ("claude-haiku-5-5",)) is not None:
         thinking_types["adaptive"] = {"supported": True, "default": True}
         caps["thinking"]["default_effort"] = "medium"
+    if matching_model_key(model_id, ("claude-sonnet-5-6",)) is not None:
+        thinking_types["adaptive"] = {"supported": True, "default": True}
+        caps["thinking"]["default_effort"] = "medium"
     if is_retention_required_model(model_id):
         caps["retention"] = {
             "required": True,
             "zero_data_retention": False,
             "min_days": 30,
+        }
+    elif matching_model_key(model_id, ("claude-opus-5-6",)) is not None:
+        # Default 30-day retention; ZDR-eligible orgs are not hard-blocked (#2739).
+        caps["retention"] = {
+            "required": False,
+            "zero_data_retention": True,
+            "default_days": 30,
         }
     speed = anthropic_speed_capability(
         model_id,

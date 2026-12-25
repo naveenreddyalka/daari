@@ -11363,6 +11363,19 @@ local backends omit the field. Anthropic `capabilities.speech` mirrors
 the same list. Non-speech cards stay unchanged. Covered by
 `tests/unit/test_speech_model_discovery.py`.
 
+### Pricing: Claude Opus/Sonnet 5.6 catalog, collision-safe matching, schema_enforcement_failed honesty ([#2739](https://github.com/naveenreddyalka/daari/issues/2739))
+
+<!-- tracking:#2739 -->
+**Status:** Done (2026-12-25). Shipped `claude-opus-5-6` ($4/$20, cache-read
+$0.20, 1h write $8) and `claude-sonnet-5-6` ($2/$10, cache-read $0.10, 1h
+write $4) with longest-key matching so they no longer bill as the 5.0
+family. Sonnet 5.6 thinking stays on (default effort `medium`); Opus 5.6
+advertises default 30-day retention without a ZDR hard-block.
+`schema_enforcement_failed` round-trips and is not cached as a complete
+turn. Covered by `tests/unit/test_claude_5_6_pricing.py`,
+`tests/unit/test_stop_reason_honesty.py`, and
+`tests/unit/test_cache_finish_reason_gate.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

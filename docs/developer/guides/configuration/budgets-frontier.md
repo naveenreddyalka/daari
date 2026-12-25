@@ -410,8 +410,10 @@ rates. Current flagship and workhorse models, USD per 1M tokens:
 | `claude-fable-5-1` | 10.00 | 0.25 | 20.00 | 50.00 | [Fable 5.1](https://platform.claude.com/docs/en/models/fable-5-1/overview) |
 | `claude-opus-5` | 5.00 | 0.50 | 10.00 | 25.00 | [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
 | `claude-opus-5-5` | 4.00 | 0.20 | 8.00 | 20.00 | LiteLLM 1.104 / Anthropic Opus 5.5; cache read halved 2026-10-07; non-default temperature/top_p/top_k stripped |
+| `claude-opus-5-6` | 4.00 | 0.20 | 8.00 | 20.00 | [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing) (2026-12-21); default 30-day retention, ZDR-eligible orgs not hard-blocked; non-default temperature/top_p/top_k stripped |
 | `claude-sonnet-5` | 2.00 | 0.20 | 4.00 | 10.00 | Anthropic pricing |
 | `claude-sonnet-5-5` | 2.00 | 0.10 | 4.00 | 10.00 | [Sonnet 5.5](https://www.anthropic.com/claude-sonnet-5-5); cache read halved 2026-10-07; non-default temperature/top_p/top_k stripped |
+| `claude-sonnet-5-6` | 2.00 | 0.10 | 4.00 | 10.00 | [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing) (2026-12-21); thinking always on, default effort `medium`; non-default temperature/top_p/top_k stripped |
 | `claude-haiku-4-5` | 1.00 | 0.10 | 2.00 | 5.00 | Anthropic pricing |
 | `claude-haiku-5-5` | 0.10 | 0.01 | 0.20 | 0.50 | [Haiku 5.5](https://www.anthropic.com/claude-haiku-5-5) (2026-10-07); 5m write $0.125 (≥100K $0.625); 1h write $0.20 (≥100K $1.00); adaptive thinking maps `budget_tokens` → effort |
 | `gpt-6-astra` | 10.00 | 1.00 | — | 50.00 | OpenAI; ≥272K input → $20 / $2 / $75 |

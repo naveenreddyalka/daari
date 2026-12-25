@@ -28,7 +28,16 @@ def cache_write_ttl_label(ttl: str | None) -> str:
 
 # Honest finish_reason / stop_reason labels (#2338). ``other`` bounds unknowns.
 _FINISH_REASON_LABELS = frozenset(
-    {"stop", "tool_calls", "length", "pause_turn", "refusal", "content_filter", "other"}
+    {
+        "stop",
+        "tool_calls",
+        "length",
+        "pause_turn",
+        "refusal",
+        "content_filter",
+        "schema_enforcement_failed",
+        "other",
+    }
 )
 # Anthropic stop_reason (and Ollama max_tokens) → OpenAI-shaped finish_reason.
 _FINISH_REASON_ALIASES = {

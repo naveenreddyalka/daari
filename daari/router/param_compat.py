@@ -53,6 +53,9 @@ _CLAUDE_55_ADAPTIVE_DEFAULT: tuple[str, ...] = (
     "claude-haiku-5-5",
 )
 
+# Sonnet 5.6: thinking always on; default effort medium; none must not disable.
+_CLAUDE_SONNET_56_ALWAYS_ON: tuple[str, ...] = ("claude-sonnet-5-6",)
+
 # Fable/Mythos 5.1+5.2: sampling trio always 400 (even defaults); adaptive
 # thinking cannot be disabled; budget_tokens / forced tool_choice any|tool
 # also 400 (#2384 / Anthropic migration guide; litellm#52341).
@@ -104,6 +107,14 @@ _FRONTIER_PARAM_COMPAT: dict[str, FrontierParamCompat] = {
     ),
     "claude-opus-5-5": FrontierParamCompat(
         unsupported_params=frozenset({"temperature", "top_p", "top_k"}),
+    ),
+    "claude-opus-5-6": FrontierParamCompat(
+        unsupported_params=frozenset({"temperature", "top_p", "top_k"}),
+    ),
+    "claude-sonnet-5-6": FrontierParamCompat(
+        unsupported_params=frozenset({"temperature", "top_p", "top_k"}),
+        unsupported_reasoning_efforts=frozenset({"none"}),
+        reasoning_effort_floor="medium",
     ),
     "claude-haiku-5-5": FrontierParamCompat(
         unsupported_params=frozenset({"temperature", "top_p", "top_k"}),
@@ -279,6 +290,10 @@ def apply_frontier_param_compat(
         if warning:
             result.warnings.append(warning)
 
+    # Sonnet 5.6: never emit disabled; none floors to medium; omitted → medium.
+    if matching_model_key(model, _CLAUDE_SONNET_56_ALWAYS_ON) is not None:
+        _apply_sonnet_56_always_on_thinking(payload, model, result)
+
     return result
 
 
@@ -293,6 +308,47 @@ def _payload_reasoning_effort(payload: dict[str, Any]) -> str | None:
         if isinstance(effort, str) and effort.strip():
             return effort.strip().lower()
     return None
+
+
+def _apply_sonnet_56_always_on_thinking(
+    payload: dict[str, Any],
+    model: str,
+    result: FrontierParamCompatResult,
+) -> None:
+    """Keep Sonnet 5.6 thinking on; default effort medium (#2739)."""
+    output_config = payload.get("output_config")
+    if isinstance(output_config, dict):
+        raw_effort = output_config.get("effort")
+        if isinstance(raw_effort, str) and raw_effort.strip().lower() == "none":
+            _ensure_output_config_effort(payload, "medium")
+            if "reasoning_effort" not in result.dropped_params:
+                result.dropped_params.append("reasoning_effort")
+            result.warnings.append(
+                f"reasoning_effort/output_config.effort 'none' is not supported "
+                f"by {model}; coerced to 'medium'"
+            )
+
+    thinking = payload.get("thinking")
+    if isinstance(thinking, dict):
+        kind = str(thinking.get("type") or "").strip().lower()
+        if kind == "disabled":
+            payload["thinking"] = {"type": "adaptive"}
+            result.warnings.append(
+                f"thinking.type 'disabled' is not supported by {model}; "
+                "mapped to adaptive thinking with effort 'medium'"
+            )
+    elif thinking is None:
+        payload["thinking"] = {"type": "adaptive"}
+
+    effort = _payload_reasoning_effort(payload)
+    if effort in (None, "none"):
+        _ensure_output_config_effort(payload, "medium")
+    elif not (
+        isinstance(payload.get("output_config"), dict)
+        and payload["output_config"].get("effort")
+    ):
+        _ensure_output_config_effort(payload, effort)
+    payload.pop("reasoning_effort", None)
 
 
 def _disable_claude_55_thinking_on_none_effort(payload: dict[str, Any]) -> str | None:

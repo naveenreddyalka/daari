@@ -193,13 +193,13 @@ def clear_anthropic_thread_creates() -> None:
 def anthropic_stop_to_finish_reason(stop_reason: str | None) -> str:
     """Map Anthropic ``stop_reason`` onto OpenAI-shaped ``finish_reason`` (#2232).
 
-    ``pause_turn`` and ``refusal`` are preserved so agent loops can tell a
-    paused/refused turn from a finished ``end_turn``.
+    ``pause_turn``, ``refusal``, and ``schema_enforcement_failed`` are
+    preserved so agent loops can tell those stops from a finished ``end_turn``.
     """
     raw = (stop_reason or "").strip()
     if not raw:
         return "stop"
-    if raw in {"pause_turn", "refusal"}:
+    if raw in {"pause_turn", "refusal", "schema_enforcement_failed"}:
         return raw
     return {
         "end_turn": "stop",
@@ -214,7 +214,7 @@ def finish_reason_to_anthropic_stop(finish_reason: str | None) -> str:
     raw = (finish_reason or "").strip()
     if not raw:
         return "end_turn"
-    if raw in {"pause_turn", "refusal"}:
+    if raw in {"pause_turn", "refusal", "schema_enforcement_failed"}:
         return raw
     return {
         "stop": "end_turn",
