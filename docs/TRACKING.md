@@ -11403,6 +11403,16 @@ counter exprs, and GPT-6.2 sampler strip, `effort: none`→`low`, and tools
 Responses-transport warning. Covered by
 `tests/integration/test_wave_1121_1122_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-22 afternoon MCP secret re-resolve, Neon catalog, omit-headers, and image-priority wave ([#2430](https://github.com/naveenreddyalka/daari/issues/2430))
+
+<!-- tracking:#2430 -->
+**Status:** Done (2026-12-25). Hermetic fence for MCP egress `secret://`
+re-resolve near use (OAuth remint + env-file rotation), Gemini 4 Neon catalog
+rates and `/v1/models` capabilities, `include_daari_headers: false` stripping
+on JSON and SSE, Priority × image-input 2× billing, and image-door
+`provider.zdr` / `data_collection` forwarding. Covered by
+`tests/integration/test_wave_1122_afternoon_gateway.py`.
+
 ### Docs: compare/setup floors — LiteLLM 1.115.1 GA / 1.108.35 LTS, Ollama 0.40.26, vLLM 0.36.0 ([#2745](https://github.com/naveenreddyalka/daari/issues/2745))
 
 <!-- tracking:#2745 -->
