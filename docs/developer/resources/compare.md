@@ -21,8 +21,8 @@ Full gap + 90-day plan: [ROADMAP-v3](../../prd/ROADMAP-v3.md).
 
 Buyer pages (when to pick which, licenses named):
 
-- [daari vs LiteLLM](compare-litellm.md) (stable floor **1.115.0**; prior **1.111.0** / patch **1.111.1** history; LTS **1.108.34**, prior LTS **1.108.21** history)
-- [daari vs Ollama](compare-ollama.md) (recommended floor **0.40.25**; prior **0.40.19** history)
+- [daari vs LiteLLM](compare-litellm.md) (stable floor **1.115.1**; prior **1.115.0** / **1.111.0** / patch **1.111.1** history; LTS **1.108.35**, prior LTS **1.108.34** / **1.108.21** history)
+- [daari vs Ollama](compare-ollama.md) (recommended floor **0.40.26**; prior **0.40.25** / **0.40.19** history)
 - [daari vs OpenRouter](compare-openrouter.md)
 
 Measured head-to-head on this machine:
