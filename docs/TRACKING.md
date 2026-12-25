@@ -11363,6 +11363,15 @@ local backends omit the field. Anthropic `capabilities.speech` mirrors
 the same list. Non-speech cards stay unchanged. Covered by
 `tests/unit/test_speech_model_discovery.py`.
 
+### Gateway-flow fence for the 11-20/11-21 overnight MCP-cancel, abandoned-stream ledger, and session-pin wave ([#2406](https://github.com/naveenreddyalka/daari/issues/2406))
+
+<!-- tracking:#2406 -->
+**Status:** Done (2026-12-25). Hermetic fence for MCP
+`notifications/cancelled` on abort (ingress + egress), client-abandoned
+frontier stream spend settlement, and session pins scoped by conversation
+prefix. Covered by
+`tests/integration/test_wave_1120_1121_overnight_gateway.py`.
+
 ### Pricing: Claude Opus/Sonnet 5.6 catalog, collision-safe matching, schema_enforcement_failed honesty ([#2739](https://github.com/naveenreddyalka/daari/issues/2739))
 
 <!-- tracking:#2739 -->
