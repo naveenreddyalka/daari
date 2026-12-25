@@ -68,7 +68,7 @@ upgrade path when you can absorb the runner / KV / ROCm moves.
 ### 0.35.0 upgrade notes
 
 [vLLM 0.35.0](https://github.com/vllm-project/vllm/releases/tag/v0.35.0)
-(GA 2026-12-08) is the current recommended GA floor:
+(GA 2026-12-08) is the prior GA floor:
 
 - **Python 3.14** default on all release Docker images (was 3.12).
 - **`/health_generate`** generation-readiness endpoint (Python and Rust
@@ -81,10 +81,26 @@ upgrade path when you can absorb the runner / KV / ROCm moves.
 - **Responses tool search:** client-executed tool search on
   `/v1/responses`.
 
-Hold **v0.36.0rc1** as a **prerelease**; do not promote it as the floor.
-
-The ≥0.32.0 security floor above is unchanged; 0.35.0 is the current
+The ≥0.32.0 security floor above is unchanged; 0.35.0 is the prior
 recommended upgrade path.
+
+### 0.36.0 upgrade notes
+
+[vLLM 0.36.0](https://github.com/vllm-project/vllm/releases/tag/v0.36.0)
+(GA 2026-12-25) ends the 0.36.0rc hold and is the current recommended GA
+floor:
+
+- **Rust frontend Anthropic** `/v1/messages` and `/v1/messages/render` with
+  `tool_addition`. daari already serves `/v1/messages` on-box; a vLLM host
+  can now take that door as an OpenAI-compat / Anthropic-compat backend.
+- **`/v1/responses/render`** and **client-executed tool search**.
+- **`cp311-abi3` wheels** — one CPython 3.11+ ABI tag instead of per-minor
+  wheels.
+- CUDA 13.2 default images (`vllm/vllm-openai:v0.36.0`); Python 3.14 remains
+  the image default from 0.35.0.
+
+The ≥0.32.0 security floor above is unchanged; 0.36.0 is the current
+recommended upgrade path. 0.35.0 is the prior floor.
 
 ## Config
 

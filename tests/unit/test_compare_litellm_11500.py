@@ -1,4 +1,4 @@
-"""Hermetic pin: LiteLLM 1.115.0 GA / 1.108.34 LTS and engine floors (#2727)."""
+"""Hermetic pin: LiteLLM 1.115.0 / 1.108.34 history floors (#2727, #2745)."""
 
 from __future__ import annotations
 
@@ -21,15 +21,14 @@ def _markdown_section(text: str, heading_prefix: str) -> str:
     return text[start:] if nxt < 0 else text[start : start + len(heading_prefix) + nxt]
 
 
-def test_compare_litellm_promotes_11500_stable_floor() -> None:
+def test_compare_litellm_keeps_11500_as_history() -> None:
     text = COMPARE.read_text(encoding="utf-8")
-    section = _markdown_section(text, "## LiteLLM 1.115")
+    section = _markdown_section(text, "## LiteLLM 1.115.0")
     lower = section.lower()
     assert "1.115.0" in section
     assert "releases/tag/v1.115.0" in text
     assert "2026-12-22" in section
-    assert "ga" in lower or "stable" in lower
-    assert "stable comparison floor" in lower
+    assert "history" in lower
     assert "gateway chat" in lower
     assert "mcp" in lower and "artifact" in lower
     assert "allowed ip" in lower or "allowed_ips" in lower
@@ -37,22 +36,18 @@ def test_compare_litellm_promotes_11500_stable_floor() -> None:
     assert "jwt" in lower or "identity-aware" in lower
     assert "user_url_allowed_hosts" in section
     assert "redirect" in lower
-    assert "1.116" in section
-    assert "prerelease" in lower or "pre-release" in lower or "hold" in lower
     older = _markdown_section(text, "## LiteLLM 1.111")
     assert "history" in older.lower()
     assert "stable comparison floor" in older.lower()
-    assert "1.115.0" in older
+    assert "1.115.1" in older
 
 
-def test_compare_litellm_promotes_lts_floor_to_10834() -> None:
+def test_compare_litellm_keeps_lts_10834_as_history() -> None:
     text = COMPARE.read_text(encoding="utf-8")
     section = _markdown_section(text, "## LiteLLM 1.108")
     lower = section.lower()
     assert "1.108.34" in section
     assert "releases/tag/v1.108.34" in text
-    assert "2026-12-23" in section
-    assert "live" in lower and ("lts patch" in lower or "lts" in lower)
     assert "exact email" in lower or "exact-email" in lower
     assert "/v1/messages" in section and "guardrail" in lower
     assert "1.108.21" in section
@@ -64,25 +59,24 @@ def test_compare_litellm_promotes_lts_floor_to_10834() -> None:
     assert "1.111.0" in short
 
 
-def test_compare_and_setup_promote_ollama_04025() -> None:
+def test_compare_and_setup_keep_ollama_04025_history() -> None:
     short = COMPARE_SHORT.read_text(encoding="utf-8")
     assert "0.40.25" in short
     for path in (COMPARE_OLLAMA, SETUP_OLLAMA):
         text = path.read_text(encoding="utf-8")
-        assert "0.40.25" in text, f"{path.name} missing 0.40.25 floor"
+        assert "0.40.25" in text, f"{path.name} missing 0.40.25 history"
         assert "releases/tag/v0.40.25" in text, f"{path.name} missing v0.40.25 release link"
         assert "0.40.19" in text, f"{path.name} dropped 0.40.19 history"
 
 
-def test_vllm_guide_pins_0350_ga_and_holds_036_rc() -> None:
+def test_vllm_guide_pins_0350_as_prior_floor() -> None:
     text = VLLM.read_text(encoding="utf-8")
     lower = text.lower()
     assert "0.35.0" in text
     assert "releases/tag/v0.35.0" in text
     assert "health_generate" in lower
-    assert "0.36.0rc1" in text or "v0.36.0rc1" in text
-    assert "prerelease" in lower or "pre-release" in lower or "hold" in lower
     assert "0.34.0" in text
+    assert "0.36.0" in text
 
 
 def test_llamacpp_and_setup_pin_v120() -> None:

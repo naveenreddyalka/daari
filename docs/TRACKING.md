@@ -11403,6 +11403,15 @@ counter exprs, and GPT-6.2 sampler strip, `effort: none`→`low`, and tools
 Responses-transport warning. Covered by
 `tests/integration/test_wave_1121_1122_overnight_gateway.py`.
 
+### Docs: compare/setup floors — LiteLLM 1.115.1 GA / 1.108.35 LTS, Ollama 0.40.26, vLLM 0.36.0 ([#2745](https://github.com/naveenreddyalka/daari/issues/2745))
+
+<!-- tracking:#2745 -->
+**Status:** Done (2026-12-25). Promoted compare/setup floors to LiteLLM
+**1.115.1** GA and LTS **1.108.35** (1.115.0 / 1.108.34 kept as history),
+Ollama **0.40.26** GA, and vLLM **0.36.0** GA (0.35.0 prior floor). llama.cpp
+stays **v1.2.0**. Covered by `tests/unit/test_compare_floors_2745.py` and
+`tests/unit/test_compare_litellm_11500.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
