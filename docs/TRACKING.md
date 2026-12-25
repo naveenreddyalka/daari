@@ -11385,6 +11385,15 @@ turn. Covered by `tests/unit/test_claude_5_6_pricing.py`,
 `tests/unit/test_stop_reason_honesty.py`, and
 `tests/unit/test_cache_finish_reason_gate.py`.
 
+### Gateway-flow fence for the 11-21 Extractions ship and linked-billing follow-through wave ([#2413](https://github.com/naveenreddyalka/daari/issues/2413))
+
+<!-- tracking:#2413 -->
+**Status:** Done (2026-12-25). Hermetic fence for customer-paid
+`code_execution` 400 with zero frontier calls, batch `bill_to=user_profile`
+item errors with platform-paid siblings proceeding, TTS `input_references`
+refuse on an incapable backend, and Extractions team-BYOK credential
+binding. Covered by `tests/integration/test_wave_1121_afternoon_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
