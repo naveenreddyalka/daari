@@ -55,12 +55,14 @@ FLEX_UNSUPPORTED_AFTER = date(2026, 11, 17)
 ANTHROPIC_FAST_MODE_BETA = "fast-mode-2026-02-01"
 _ANTHROPIC_FAST_GA = frozenset({"claude-opus-5-5", "claude-fable-5-2"})
 _ANTHROPIC_FAST_MODELS = (
+    "claude-opus-5-6",
     "claude-opus-5-5",
     "claude-fable-5-2",
     "claude-opus-5",
     "claude-opus-4.8",
     "claude-opus-4-8",
 )
+# 5.6 is listed so prefix match cannot inherit Opus 5 preview; fast is unpublished.
 _ANTHROPIC_FAST_PREVIEW = frozenset({"claude-opus-5", "claude-opus-4.8", "claude-opus-4-8"})
 # Astra-class Ultrafast supports US residency + global only; EU pin is unsupported.
 _ULTRAFAST_EU_UNSUPPORTED = frozenset({"gpt-6-astra", "gpt-6.2-astra"})
@@ -384,6 +386,8 @@ def anthropic_fast_mode_spec(model: str | None) -> dict[str, bool] | None:
     """
     matched = matching_model_key(model or "", _ANTHROPIC_FAST_MODELS) if model else None
     if matched is None:
+        return None
+    if matched not in _ANTHROPIC_FAST_GA and matched not in _ANTHROPIC_FAST_PREVIEW:
         return None
     return {"supported": True, "beta_header": matched in _ANTHROPIC_FAST_PREVIEW}
 

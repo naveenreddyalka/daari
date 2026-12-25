@@ -21,6 +21,7 @@ from daari.router.frontier import FrontierExecutor
         ("tool_use", "tool_calls"),
         ("pause_turn", "pause_turn"),
         ("refusal", "refusal"),
+        ("schema_enforcement_failed", "schema_enforcement_failed"),
         (None, "stop"),
         ("", "stop"),
     ],
@@ -37,6 +38,7 @@ def test_anthropic_stop_to_finish_reason(anthropic: str | None, openai: str) -> 
         ("tool_calls", "tool_use"),
         ("pause_turn", "pause_turn"),
         ("refusal", "refusal"),
+        ("schema_enforcement_failed", "schema_enforcement_failed"),
         (None, "end_turn"),
         ("", "end_turn"),
     ],
@@ -62,6 +64,7 @@ def _anthropic_request() -> InternalRequest:
         ("tool_use", "tool_calls"),
         ("pause_turn", "pause_turn"),
         ("refusal", "refusal"),
+        ("schema_enforcement_failed", "schema_enforcement_failed"),
     ],
 )
 async def test_frontier_anthropic_records_stop_reason(

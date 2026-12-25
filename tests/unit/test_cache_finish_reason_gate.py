@@ -20,7 +20,14 @@ from daari.router.stream_terminal import is_cacheable_finish_reason
 from tests.conftest import NoopEmbedder
 from tests.unit.test_router_org_cache import FakeOrgCacheClient
 
-INCOMPLETE = ["length", "max_tokens", "pause_turn", "refusal", "content_filter"]
+INCOMPLETE = [
+    "length",
+    "max_tokens",
+    "pause_turn",
+    "refusal",
+    "content_filter",
+    "schema_enforcement_failed",
+]
 
 
 @pytest.mark.parametrize("reason", INCOMPLETE + ["LENGTH", " refusal "])
@@ -119,7 +126,9 @@ def _anthropic_stop_reasons(body: str) -> list[str]:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reason", ["length", "pause_turn", "refusal"])
+@pytest.mark.parametrize(
+    "reason", ["length", "pause_turn", "refusal", "schema_enforcement_failed"]
+)
 async def test_nonstream_incomplete_turn_is_served_but_never_cached(tmp_path, reason):
     executor = _Executor(done_reason=reason)
     router, semantic, org = _router(tmp_path, executor)

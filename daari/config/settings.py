@@ -2031,6 +2031,16 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
         "cached_input_per_1m": 0.20,
         "cache_write_1h_per_1m": 8.00,
     },
+    # Anthropic Claude Opus 5.6 (2026-12-21): $4/$20; cache-read $0.20, 1h write $8.00.
+    # Longer key must win over claude-opus-5 / claude-opus-5-5 for dated/vendor ids.
+    # https://platform.claude.com/docs/en/release-notes/overview
+    # https://platform.claude.com/docs/en/about-claude/pricing
+    "claude-opus-5-6": {
+        "input_per_1m": 4.00,
+        "output_per_1m": 20.00,
+        "cached_input_per_1m": 0.20,
+        "cache_write_1h_per_1m": 8.00,
+    },
     "claude-sonnet-5": {
         "input_per_1m": 2.00,
         "output_per_1m": 10.00,
@@ -2043,6 +2053,16 @@ _DEFAULT_MODEL_PRICES: dict[str, dict[str, Any]] = {
     # https://platform.claude.com/docs/en/about-claude/pricing
     # Longer key must win over claude-sonnet-5 for dated/vendor ids.
     "claude-sonnet-5-5": {
+        "input_per_1m": 2.00,
+        "output_per_1m": 10.00,
+        "cached_input_per_1m": 0.10,
+        "cache_write_1h_per_1m": 4.00,
+    },
+    # Anthropic Claude Sonnet 5.6 (2026-12-21): $2/$10; cache-read $0.10, 1h write $4.00.
+    # Longer key must win over claude-sonnet-5 / claude-sonnet-5-5 for dated/vendor ids.
+    # https://platform.claude.com/docs/en/release-notes/overview
+    # https://platform.claude.com/docs/en/about-claude/pricing
+    "claude-sonnet-5-6": {
         "input_per_1m": 2.00,
         "output_per_1m": 10.00,
         "cached_input_per_1m": 0.10,
