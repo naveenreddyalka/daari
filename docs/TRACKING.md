@@ -11394,6 +11394,15 @@ item errors with platform-paid siblings proceeding, TTS `input_references`
 refuse on an incapable backend, and Extractions team-BYOK credential
 binding. Covered by `tests/integration/test_wave_1121_afternoon_gateway.py`.
 
+### Gateway-flow fence for the 11-21/11-22 overnight refused-leg billing, cost panels, and GPT-6.2 param_compat wave ([#2422](https://github.com/naveenreddyalka/daari/issues/2422))
+
+<!-- tracking:#2422 -->
+**Status:** Done (2026-12-25). Hermetic fence for refused/safeguard L6
+failover spend booking, Grafana **Input / output cost USD** panel title and
+counter exprs, and GPT-6.2 sampler strip, `effort: none`→`low`, and tools
+Responses-transport warning. Covered by
+`tests/integration/test_wave_1121_1122_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
