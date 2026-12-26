@@ -2548,6 +2548,12 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 ),
                 "cost_input_usd": float(full.get("cost_input_usd") or 0.0),
                 "cost_output_usd": float(full.get("cost_output_usd") or 0.0),
+                "server_tool_cost_usd": {
+                    str(tool): float(amount)
+                    for tool, amount in dict(
+                        full.get("server_tool_cost_usd") or {}
+                    ).items()
+                },
                 "regional_processing_applied": {
                     str(region): int(count)
                     for region, count in dict(
