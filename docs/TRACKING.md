@@ -11460,6 +11460,17 @@ tool-fee Prometheus/stats counters, and `$0` `web_fetch` emitting nothing.
 `GET /v1/daari/stats` now includes `server_tool_cost_usd`. Covered by
 `tests/integration/test_wave_1123_1124_evening_gateway.py`.
 
+### Gateway-flow fence for the 11-24 night budget-reservation ops and healthcare follow-through wave ([#2457](https://github.com/naveenreddyalka/daari/issues/2457))
+
+<!-- tracking:#2457 -->
+**Status:** Done (2026-12-26). Hermetic fence for oversized
+`budgets.reserve_in_flight` admission 402s with no upstream hop,
+`budget_reservation_denied` / `rejects.budget_reservation` counters, the
+Grafana reservation-denied panel pin, the doctor tip when the flag is on
+without USD windows, healthcare catalog cards on `/v1/models`, and GPT-6.2
+`configuration_update` Responses forwarding. Covered by
+`tests/integration/test_wave_1124_night_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
