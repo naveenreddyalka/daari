@@ -94,6 +94,13 @@ _FRONTIER_PARAM_COMPAT: dict[str, FrontierParamCompat] = {
         tools_transport="responses",
         system_as_developer=True,
     ),
+    "gpt-6.3-astra": FrontierParamCompat(
+        unsupported_params=frozenset({"temperature", "top_p", "logprobs"}),
+        unsupported_reasoning_efforts=frozenset({"none"}),
+        reasoning_effort_floor="low",
+        tools_transport="responses",
+        system_as_developer=True,
+    ),
     "gpt-6.1-terra": FrontierParamCompat(
         unsupported_params=frozenset({"temperature", "top_p", "logprobs"}),
         tools_transport="responses",
