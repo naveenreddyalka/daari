@@ -31,6 +31,7 @@ from daari.router.anthropic_messages import (
     text_from_anthropic_content,
     to_anthropic_payload,
 )
+from daari.gateway.content import signed_anthropic_content_blocks
 from daari.router.openai_encrypted_reasoning import (
     messages_to_responses_input,
     output_items_from_responses_output,
@@ -1008,8 +1009,10 @@ class FrontierExecutor:
         output_items = None
         chat_annotations = None
         finish_reason = "stop"
+        anthropic_content = None
         if anthropic:
             content = text_from_anthropic_content(data.get("content"))
+            anthropic_content = signed_anthropic_content_blocks(data.get("content"))
             tool_calls = _tool_calls_from_anthropic_content(data.get("content"))
             from daari.router.anthropic_messages import anthropic_stop_to_finish_reason
 
@@ -1120,4 +1123,5 @@ class FrontierExecutor:
             reasoning_encrypted=reasoning_encrypted,
             output_items=output_items,
             annotations=chat_annotations if chat_annotations else None,
+            anthropic_content=anthropic_content,
         )

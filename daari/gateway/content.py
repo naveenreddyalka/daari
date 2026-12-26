@@ -40,6 +40,71 @@ def content_to_text(content: str | list[dict[str, Any]] | dict[str, Any] | None)
     return joined or None
 
 
+def extract_anthropic_replay_blocks(
+    content: str | list[dict[str, Any]] | dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Keep thinking and text in written order when thinking follows text (#2749).
+
+    Simple prefix turns (`thinking` then `text` / `tool_use`) stay empty so L6
+    replay keeps the historical thinking-ahead-of-joined-text shape.
+    """
+    if content is None or isinstance(content, str):
+        return []
+    blocks = [content] if isinstance(content, dict) else content
+    ordered: list[dict[str, Any]] = []
+    seen_text = False
+    interleaved = False
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        block_type = block.get("type")
+        if block_type == "thinking":
+            thinking = block.get("thinking")
+            signature = block.get("signature")
+            has_text = isinstance(thinking, str) and bool(thinking.strip())
+            has_sig = isinstance(signature, str) and bool(signature.strip())
+            if not (has_text or has_sig):
+                continue
+            if seen_text:
+                interleaved = True
+            ordered.append(dict(block))
+            continue
+        if block_type == "redacted_thinking":
+            data = block.get("data")
+            if not (isinstance(data, str) and data.strip()):
+                continue
+            if seen_text:
+                interleaved = True
+            ordered.append(dict(block))
+            continue
+        if block_type in _TEXT_BLOCK_TYPES and isinstance(block.get("text"), str):
+            text = block["text"]
+            if text:
+                seen_text = True
+                ordered.append({"type": "text", "text": text})
+    return ordered if interleaved else []
+
+
+def signed_anthropic_content_blocks(content: Any) -> list[dict[str, Any]] | None:
+    """Provider Messages blocks to echo on L6 egress when thinking is present."""
+    if not isinstance(content, list):
+        return None
+    kept: list[dict[str, Any]] = []
+    saw_thinking = False
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        block_type = block.get("type")
+        if block_type in _THINKING_BLOCK_TYPES:
+            saw_thinking = True
+            kept.append(dict(block))
+        elif block_type == "text":
+            kept.append({"type": "text", "text": block.get("text") or ""})
+        elif block_type == "tool_use":
+            kept.append(dict(block))
+    return kept if saw_thinking else None
+
+
 def extract_thinking_blocks(
     content: str | list[dict[str, Any]] | dict[str, Any] | None,
 ) -> list[dict[str, Any]]:

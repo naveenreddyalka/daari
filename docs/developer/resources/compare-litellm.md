@@ -735,9 +735,10 @@ mapped to daari parity / non-goals:
 
 - **Claude 5.6 thinking-block signatures:** 400 `Invalid signature in
   thinking block` on Anthropic / Bedrock Converse / Responses multi-step
-  tool calls after Claude thinks again. daari's Messages bridge replays
-  thinking blocks on the L6 hop; local tiers do not emit Anthropic
-  thinking signatures. Honest watch if a buyer hits this on L6.
+  tool calls after Claude thinks again. daari's Messages bridge keeps
+  interleaved `thinking → text → thinking` order and signed blocks on
+  the L6 hop (#2749); local tiers still do not emit Anthropic thinking
+  signatures.
 - **`/ui` 404 on pip installs** (broken since 1.114.0; PyPI wheels
   shipped without Admin UI files). Admin UI is a hosted control-plane
   surface; daari has no LiteLLM-style dashboard.

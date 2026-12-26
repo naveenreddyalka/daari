@@ -44,6 +44,9 @@ def _messages_for_cache(request: InternalRequest) -> list[dict[str, Any]]:
         # Empty thinking_blocks omitted so pre-#431 keys stay reachable.
         if not message.thinking_blocks:
             exclude.add("thinking_blocks")
+        # Empty interleaved replay omitted so prefix-thinking keys stay reachable.
+        if not message.anthropic_replay_blocks:
+            exclude.add("anthropic_replay_blocks")
         # Absent passthrough items omitted so pre-#2455 keys stay reachable.
         if not message.responses_passthrough_item:
             exclude.add("responses_passthrough_item")

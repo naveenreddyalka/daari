@@ -71,6 +71,9 @@ class Message(BaseModel):
     # Signed thinking / redacted_thinking blocks for Anthropic L6 replay (#431).
     # Empty by default so cache keys stay stable when absent.
     thinking_blocks: list[dict[str, Any]] = Field(default_factory=list)
+    # Ordered thinking+text blocks when a later thinking follows text (#2749).
+    # Empty on simple prefix-thinking turns so those cache keys stay stable.
+    anthropic_replay_blocks: list[dict[str, Any]] = Field(default_factory=list)
     # Anthropic prompt-cache marker (system / tool blocks). Preserved on L6
     # Messages egress so ttl 5m vs 1h reaches the provider (#434).
     cache_control: dict[str, Any] | None = None
@@ -346,3 +349,5 @@ class InternalResponse(BaseModel):
     output_items: list[dict[str, Any]] | None = None
     # OpenRouter/OpenAI chat message annotations (citations) for batch results (#2542).
     annotations: list[Any] | None = None
+    # Provider Messages content (signed thinking + text) in written order (#2749).
+    anthropic_content: list[dict[str, Any]] | None = None

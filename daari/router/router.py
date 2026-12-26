@@ -4457,6 +4457,7 @@ class Router:
             *,
             finish_reason: str | None = None,
             reasoning_encrypted: str | None = None,
+            anthropic_content: list[Any] | None = None,
         ) -> list[str]:
             """A complete Anthropic message, packing OpenAI encrypted reasoning first."""
             from daari.router.anthropic_messages import finish_reason_to_anthropic_stop
@@ -4491,6 +4492,207 @@ class Router:
                     },
                 ),
             ]
+            if isinstance(anthropic_content, list) and anthropic_content:
+                block_index = 0
+                for block in anthropic_content:
+                    if not isinstance(block, dict):
+                        continue
+                    block_type = block.get("type")
+                    if block_type == "thinking":
+                        events.append(
+                            sse(
+                                "content_block_start",
+                                {
+                                    "type": "content_block_start",
+                                    "index": block_index,
+                                    "content_block": {
+                                        "type": "thinking",
+                                        "thinking": "",
+                                        "signature": "",
+                                    },
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        thinking_text = block.get("thinking")
+                        if isinstance(thinking_text, str) and thinking_text:
+                            events.append(
+                                sse(
+                                    "content_block_delta",
+                                    {
+                                        "type": "content_block_delta",
+                                        "index": block_index,
+                                        "delta": {
+                                            "type": "thinking_delta",
+                                            "thinking": thinking_text,
+                                        },
+                                        "daari_meta": event_meta,
+                                    },
+                                )
+                            )
+                        signature = block.get("signature")
+                        if isinstance(signature, str) and signature:
+                            events.append(
+                                sse(
+                                    "content_block_delta",
+                                    {
+                                        "type": "content_block_delta",
+                                        "index": block_index,
+                                        "delta": {
+                                            "type": "signature_delta",
+                                            "signature": signature,
+                                        },
+                                        "daari_meta": event_meta,
+                                    },
+                                )
+                            )
+                        events.append(
+                            sse(
+                                "content_block_stop",
+                                {
+                                    "type": "content_block_stop",
+                                    "index": block_index,
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        block_index += 1
+                    elif block_type == "redacted_thinking":
+                        events.append(
+                            sse(
+                                "content_block_start",
+                                {
+                                    "type": "content_block_start",
+                                    "index": block_index,
+                                    "content_block": dict(block),
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        events.append(
+                            sse(
+                                "content_block_stop",
+                                {
+                                    "type": "content_block_stop",
+                                    "index": block_index,
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        block_index += 1
+                    elif block_type == "text":
+                        events.append(
+                            sse(
+                                "content_block_start",
+                                {
+                                    "type": "content_block_start",
+                                    "index": block_index,
+                                    "content_block": {"type": "text", "text": ""},
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        events.append(
+                            sse(
+                                "content_block_delta",
+                                {
+                                    "type": "content_block_delta",
+                                    "index": block_index,
+                                    "delta": {
+                                        "type": "text_delta",
+                                        "text": block.get("text") or "",
+                                    },
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        events.append(
+                            sse(
+                                "content_block_stop",
+                                {
+                                    "type": "content_block_stop",
+                                    "index": block_index,
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        block_index += 1
+                    elif block_type == "tool_use":
+                        events.append(
+                            sse(
+                                "content_block_start",
+                                {
+                                    "type": "content_block_start",
+                                    "index": block_index,
+                                    "content_block": {
+                                        "type": "tool_use",
+                                        "id": block.get("id") or "toolu_unknown",
+                                        "name": block.get("name") or "",
+                                        "input": {},
+                                    },
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        arguments = block.get("input")
+                        partial = (
+                            arguments
+                            if isinstance(arguments, str)
+                            else json.dumps(arguments if isinstance(arguments, dict) else {})
+                        )
+                        events.append(
+                            sse(
+                                "content_block_delta",
+                                {
+                                    "type": "content_block_delta",
+                                    "index": block_index,
+                                    "delta": {
+                                        "type": "input_json_delta",
+                                        "partial_json": partial,
+                                    },
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        events.append(
+                            sse(
+                                "content_block_stop",
+                                {
+                                    "type": "content_block_stop",
+                                    "index": block_index,
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        block_index += 1
+                events.extend(
+                    [
+                        sse(
+                            "message_delta",
+                            {
+                                "type": "message_delta",
+                                "delta": {
+                                    "stop_reason": finish_reason_to_anthropic_stop(
+                                        finish_reason
+                                    ),
+                                    "stop_sequence": None,
+                                },
+                                "usage": self._anthropic_stream_usage(
+                                    tier_label,
+                                    prompt_tokens=input_tokens,
+                                    output_tokens=max(0, len(text) // 4),
+                                    session_id=getattr(request.meta, "session_id", None),
+                                ),
+                                "daari_meta": event_meta,
+                            },
+                        ),
+                        sse(
+                            "message_stop",
+                            {"type": "message_stop", "daari_meta": event_meta},
+                        ),
+                    ]
+                )
+                return events
             text_index = 0
             if isinstance(reasoning_encrypted, str) and reasoning_encrypted.strip():
                 events.extend(
@@ -4727,6 +4929,7 @@ class Router:
                             reasoning_encrypted=getattr(
                                 fallback, "reasoning_encrypted", None
                             ),
+                            anthropic_content=getattr(fallback, "anthropic_content", None),
                         ):
                             yield event
                         return
@@ -5347,6 +5550,7 @@ class Router:
                     served.daari_meta.tier or tier,
                     finish_reason=served.finish_reason,
                     reasoning_encrypted=getattr(served, "reasoning_encrypted", None),
+                    anthropic_content=getattr(served, "anthropic_content", None),
                 ):
                     yield event
                 latency_ms = int((time.perf_counter() - stream_started) * 1000)

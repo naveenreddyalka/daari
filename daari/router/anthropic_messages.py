@@ -625,6 +625,11 @@ def apply_fable_mythos_52_thinking_strip(
         if message.role != "assistant" or not message.thinking_blocks:
             continue
         message.thinking_blocks = []
+        message.anthropic_replay_blocks = [
+            block
+            for block in message.anthropic_replay_blocks
+            if isinstance(block, dict) and block.get("type") == "text"
+        ]
         stripped = True
     if not stripped:
         return False
@@ -983,10 +988,27 @@ def _thinking_prefix(message: Message) -> list[dict[str, Any]]:
     ]
 
 
+def _ordered_replay_blocks(message: Message) -> list[dict[str, Any]] | None:
+    """Interleaved thinking+text in written order, or None for prefix replay."""
+    if message.role != "assistant" or not message.anthropic_replay_blocks:
+        return None
+    from daari.router.openai_encrypted_reasoning import is_openai_encrypted_reasoning_block
+
+    return [
+        dict(block)
+        for block in message.anthropic_replay_blocks
+        if isinstance(block, dict) and not is_openai_encrypted_reasoning_block(block)
+    ]
+
+
 def _assistant_tool_content(message: Message) -> list[dict[str, Any]]:
-    blocks: list[dict[str, Any]] = list(_thinking_prefix(message))
-    if message.content:
-        blocks.append({"type": "text", "text": message.content})
+    ordered = _ordered_replay_blocks(message)
+    if ordered is not None:
+        blocks: list[dict[str, Any]] = list(ordered)
+    else:
+        blocks = list(_thinking_prefix(message))
+        if message.content:
+            blocks.append({"type": "text", "text": message.content})
     for call in message.tool_calls or []:
         if not isinstance(call, dict):
             continue
@@ -1009,11 +1031,12 @@ def _assistant_tool_content(message: Message) -> list[dict[str, Any]]:
 
 
 def _parts(message: Message) -> str | list[dict[str, Any]]:
-    thinking = _thinking_prefix(message)
+    ordered = _ordered_replay_blocks(message)
+    thinking = ordered if ordered is not None else _thinking_prefix(message)
     if not message.images and not thinking:
         return message.content or ""
     parts: list[dict[str, Any]] = list(thinking)
-    if message.content:
+    if ordered is None and message.content:
         parts.append({"type": "text", "text": message.content})
     for image in message.images:
         data = image.as_base64()
