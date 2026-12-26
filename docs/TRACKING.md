@@ -11492,6 +11492,15 @@ the client; paused turns are not written to L0/L1. Covered by
 `tests/unit/test_anthropic_resumption.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Gateway-flow fence for the 11-24/11-25 overnight effective_to pricing, reasoning order, local thinking, and stream-fallback panel wave ([#2466](https://github.com/naveenreddyalka/daari/issues/2466))
+
+<!-- tracking:#2466 -->
+**Status:** Done (2026-12-26). Hermetic fence for expired catalog
+`effective_to` billing at the baseline rate, Responses interleaved reasoning
+output order across a mocked L6 hop, local-tier thinking on chat / Responses /
+Messages, and the Grafana `stream_fallback_continue` panel. Covered by
+`tests/integration/test_wave_1124_1125_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
