@@ -11450,6 +11450,16 @@ authorized mocked hop; Opus 4.5 `/v1/models` deprecation; zdr_retention
 reject counters; and the EFS doctor tip. Covered by
 `tests/integration/test_wave_1123_1124_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-23/11-24 evening deadline-modality and tool-fee-metrics wave ([#2449](https://github.com/naveenreddyalka/daari/issues/2449))
+
+<!-- tracking:#2449 -->
+**Status:** Done (2026-12-26). Hermetic fence for spent
+`X-Daari-Deadline-Ms` 504s on `/v1/ocr` and `/v1/images/generations` with
+no upstream call, live-budget hops that still succeed, billed `web_search`
+tool-fee Prometheus/stats counters, and `$0` `web_fetch` emitting nothing.
+`GET /v1/daari/stats` now includes `server_tool_cost_usd`. Covered by
+`tests/integration/test_wave_1123_1124_evening_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
