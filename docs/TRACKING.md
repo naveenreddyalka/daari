@@ -11432,6 +11432,14 @@ signed thinking. Local tiers still strip thinking. Covered by
 `tests/unit/test_anthropic_gateway.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Gateway-flow fence for the 11-22/11-23 overnight OCR pages-billing and OpenRouter reasoning-object wave ([#2435](https://github.com/naveenreddyalka/daari/issues/2435))
+
+<!-- tracking:#2435 -->
+**Status:** Done (2026-12-26). Hermetic fence for frontier OCR pages ×
+catalog page-rate ledger spend and OpenRouter `reasoning` object effort,
+exclude, and `dropped_params` honesty on `/v1/chat/completions`. Covered by
+`tests/integration/test_wave_1122_1123_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
