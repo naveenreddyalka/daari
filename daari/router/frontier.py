@@ -811,7 +811,11 @@ class FrontierExecutor:
                                         )
                                     # Typed terminal event so the router can
                                     # mirror the real stop reason (#2331).
-                                    yield {"finish_reason": stop.strip()}
+                                    terminal: dict[str, Any] = {"finish_reason": stop.strip()}
+                                    details = (parsed.get("delta") or {}).get("stop_details")
+                                    if isinstance(details, dict):
+                                        terminal["stop_details"] = dict(details)
+                                    yield terminal
                             elif event_type == "message_stop":
                                 saw_terminal = True
                         tool_event = anthropic_tool_event_from_sse_data(data)
@@ -1010,6 +1014,8 @@ class FrontierExecutor:
         chat_annotations = None
         finish_reason = "stop"
         anthropic_content = None
+        stop_details = None
+        incomplete_content = None
         if anthropic:
             content = text_from_anthropic_content(data.get("content"))
             anthropic_content = signed_anthropic_content_blocks(data.get("content"))
@@ -1019,6 +1025,14 @@ class FrontierExecutor:
             finish_reason = anthropic_stop_to_finish_reason(data.get("stop_reason"))
             if tool_calls and finish_reason == "stop":
                 finish_reason = "tool_calls"
+            raw_details = data.get("stop_details")
+            if isinstance(raw_details, dict):
+                stop_details = dict(raw_details)
+            raw_incomplete = data.get("incomplete_content")
+            if isinstance(raw_incomplete, list):
+                incomplete_content = [
+                    dict(item) for item in raw_incomplete if isinstance(item, dict)
+                ]
         elif uses_responses:
             output = data.get("output")
             content = text_from_responses_output(output)
@@ -1124,4 +1138,6 @@ class FrontierExecutor:
             output_items=output_items,
             annotations=chat_annotations if chat_annotations else None,
             anthropic_content=anthropic_content,
+            stop_details=stop_details,
+            incomplete_content=incomplete_content,
         )

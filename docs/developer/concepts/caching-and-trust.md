@@ -26,7 +26,7 @@ is a separate proposal.
 
 Every L0 / L1 / agent-prefix / org-cache put — non-stream, chat stream, and
 `/v1/messages` stream — runs the same gate on the turn's `finish_reason`. A turn
-that ended with `length` (`max_tokens`), `pause_turn`, `refusal`, or
+that ended with `length` (`max_tokens`), `pause_turn`, `server_timeout`, `refusal`, or
 `content_filter` is served to the client with that honest finish reason but is
 never cached, so an identical or merely similar follow-up re-executes instead of
 replaying a truncated answer. `tool_calls` turns keep their existing rule (exact

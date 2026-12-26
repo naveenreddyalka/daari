@@ -259,7 +259,14 @@ def _cacheable_turn(response: InternalResponse) -> bool:
     """
     from daari.router.stream_terminal import is_cacheable_finish_reason
 
-    return is_cacheable_finish_reason(response.finish_reason)
+    if not is_cacheable_finish_reason(response.finish_reason):
+        return False
+    details = getattr(response, "stop_details", None)
+    if isinstance(details, dict):
+        resumption = details.get("resumption")
+        if isinstance(resumption, dict) and resumption.get("type") == "available":
+            return False
+    return True
 
 
 def _skip_prompt_cache_put(request: InternalRequest) -> bool:
@@ -4458,6 +4465,7 @@ class Router:
             finish_reason: str | None = None,
             reasoning_encrypted: str | None = None,
             anthropic_content: list[Any] | None = None,
+            stop_details: dict[str, Any] | None = None,
         ) -> list[str]:
             """A complete Anthropic message, packing OpenAI encrypted reasoning first."""
             from daari.router.anthropic_messages import finish_reason_to_anthropic_stop
@@ -4676,6 +4684,11 @@ class Router:
                                         finish_reason
                                     ),
                                     "stop_sequence": None,
+                                    **(
+                                        {"stop_details": stop_details}
+                                        if isinstance(stop_details, dict)
+                                        else {}
+                                    ),
                                 },
                                 "usage": self._anthropic_stream_usage(
                                     tier_label,
@@ -4754,6 +4767,11 @@ class Router:
                             "delta": {
                                 "stop_reason": finish_reason_to_anthropic_stop(finish_reason),
                                 "stop_sequence": None,
+                                **(
+                                    {"stop_details": stop_details}
+                                    if isinstance(stop_details, dict)
+                                    else {}
+                                ),
                             },
                             "usage": self._anthropic_stream_usage(
                                 tier_label,
@@ -4926,10 +4944,12 @@ class Router:
                         for event in terminal_events(
                             fallback.content,
                             "L6",
+                            finish_reason=fallback.finish_reason,
                             reasoning_encrypted=getattr(
                                 fallback, "reasoning_encrypted", None
                             ),
                             anthropic_content=getattr(fallback, "anthropic_content", None),
+                            stop_details=getattr(fallback, "stop_details", None),
                         ):
                             yield event
                         return
@@ -5438,6 +5458,11 @@ class Router:
                                         served.finish_reason or "tool_calls"
                                     ),
                                     "stop_sequence": None,
+                                    **(
+                                        {"stop_details": served.stop_details}
+                                        if isinstance(getattr(served, "stop_details", None), dict)
+                                        else {}
+                                    ),
                                 },
                                 "usage": self._anthropic_stream_usage(
                                     served.daari_meta.tier or tier,
@@ -5506,6 +5531,11 @@ class Router:
                                     served.finish_reason
                                 ),
                                 "stop_sequence": None,
+                                **(
+                                    {"stop_details": served.stop_details}
+                                    if isinstance(getattr(served, "stop_details", None), dict)
+                                    else {}
+                                ),
                             },
                             "usage": self._anthropic_stream_usage(
                                 served.daari_meta.tier or tier,
@@ -5551,6 +5581,7 @@ class Router:
                     finish_reason=served.finish_reason,
                     reasoning_encrypted=getattr(served, "reasoning_encrypted", None),
                     anthropic_content=getattr(served, "anthropic_content", None),
+                    stop_details=getattr(served, "stop_details", None),
                 ):
                     yield event
                 latency_ms = int((time.perf_counter() - stream_started) * 1000)
@@ -5612,6 +5643,11 @@ class Router:
                         "delta": {
                             "stop_reason": stream_stop,
                             "stop_sequence": None,
+                            **(
+                                {"stop_details": served.stop_details}
+                                if isinstance(getattr(served, "stop_details", None), dict)
+                                else {}
+                            ),
                         },
                         # Cumulative per the Anthropic contract: the single delta
                         # carries the final total.
