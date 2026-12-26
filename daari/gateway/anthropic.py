@@ -25,6 +25,7 @@ from daari.gateway.cost_tier import apply_cost_tier
 from daari.gateway.content import (
     content_to_text,
     count_media_blocks,
+    extract_anthropic_replay_blocks,
     extract_images,
     extract_thinking_blocks,
 )
@@ -213,6 +214,7 @@ def anthropic_message_to_internal(
     text_parts: list[str] = []
     images = extract_images(message.content)
     thinking_blocks = extract_thinking_blocks(message.content)
+    replay_blocks = extract_anthropic_replay_blocks(message.content)
     tool_calls: list[dict[str, Any]] = []
     tool_results: list[Message] = []
     for block in message.content:
@@ -265,6 +267,7 @@ def anthropic_message_to_internal(
                 tool_calls=tool_calls,
                 images=images,
                 thinking_blocks=thinking_blocks,
+                anthropic_replay_blocks=replay_blocks,
             )
         )
     elif joined or images or thinking_blocks:
@@ -274,6 +277,7 @@ def anthropic_message_to_internal(
                 content=joined,
                 images=images,
                 thinking_blocks=thinking_blocks,
+                anthropic_replay_blocks=replay_blocks,
             )
         )
     expanded.extend(tool_results)
@@ -1081,11 +1085,20 @@ class AnthropicGatewayAdapter(GatewayAdapter):
 
             # Pack OpenAI encrypted reasoning as redacted_thinking for replay (#2214);
             # local-tier thinking becomes a plain thinking block (#2299).
-            content_blocks = anthropic_content_with_encrypted_reasoning(
-                result.content or "",
-                reasoning_encrypted=getattr(result, "reasoning_encrypted", None),
-                reasoning_content=getattr(result, "reasoning_content", None),
-            )
+            # Anthropic L6 keeps the provider's signed thinking in written order (#2749).
+            provider_blocks = getattr(result, "anthropic_content", None)
+            if (
+                served_anthropic_l6
+                and isinstance(provider_blocks, list)
+                and provider_blocks
+            ):
+                content_blocks = [dict(block) for block in provider_blocks if isinstance(block, dict)]
+            else:
+                content_blocks = anthropic_content_with_encrypted_reasoning(
+                    result.content or "",
+                    reasoning_encrypted=getattr(result, "reasoning_encrypted", None),
+                    reasoning_content=getattr(result, "reasoning_content", None),
+                )
             from daari.router.anthropic_messages import finish_reason_to_anthropic_stop
 
             payload = AnthropicMessageResponse(

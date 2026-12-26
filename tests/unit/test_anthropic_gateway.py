@@ -7,7 +7,7 @@ from httpx import ASGITransport, AsyncClient
 
 from daari.gateway.anthropic import AnthropicMessageIn, anthropic_message_to_internal, wants_anthropic_models
 from daari.gateway.content import content_to_text, extract_thinking_blocks, sanitize_messages_for_ollama
-from daari.gateway.internal import InternalRequest, Message
+from daari.gateway.internal import InternalRequest, InternalResponse, Message
 from daari.router.anthropic_messages import to_anthropic_payload
 from daari.router.capabilities import anthropic_model_cards, anthropic_models_payload
 from daari.router.router import AppContext
@@ -526,3 +526,255 @@ def test_sanitize_strips_thinking_for_ollama() -> None:
     sanitized = sanitize_messages_for_ollama(messages)
     assert sanitized[0].thinking_blocks == []
     assert sanitized[0].content == "answer"
+
+
+_INTERLEAVED_ASSISTANT = [
+    {"type": "thinking", "thinking": "plan a", "signature": "sig_a"},
+    {"type": "text", "text": "calling"},
+    {"type": "thinking", "thinking": "plan b", "signature": "sig_b"},
+    {"type": "text", "text": "done"},
+    {
+        "type": "tool_use",
+        "id": "toolu_1",
+        "name": "search",
+        "input": {"q": "x"},
+    },
+]
+
+
+def test_interleaved_thinking_ingress_keeps_block_order_and_signatures() -> None:
+    """Claude 5.6 thinking→text→thinking→text must rebuild, not flatten (#2749)."""
+    expanded = anthropic_message_to_internal(
+        AnthropicMessageIn(role="assistant", content=list(_INTERLEAVED_ASSISTANT))
+    )
+    assert len(expanded) == 1
+    message = expanded[0]
+    assert [block["signature"] for block in message.thinking_blocks] == ["sig_a", "sig_b"]
+    replay = message.anthropic_replay_blocks
+    assert [block["type"] for block in replay] == ["thinking", "text", "thinking", "text"]
+    assert replay[0]["signature"] == "sig_a"
+    assert replay[1]["text"] == "calling"
+    assert replay[2]["signature"] == "sig_b"
+    assert replay[3]["text"] == "done"
+
+
+def test_l6_replay_emits_interleaved_thinking_in_written_order() -> None:
+    expanded = anthropic_message_to_internal(
+        AnthropicMessageIn(role="assistant", content=list(_INTERLEAVED_ASSISTANT))
+    )
+    request = InternalRequest(
+        messages=[Message(role="user", content="search"), expanded[0]],
+        model="daari",
+    )
+    payload = to_anthropic_payload(request, model="claude-sonnet-5-6")
+    content = payload["messages"][1]["content"]
+    assert [block["type"] for block in content] == [
+        "thinking",
+        "text",
+        "thinking",
+        "text",
+        "tool_use",
+    ]
+    assert content[0]["signature"] == "sig_a"
+    assert content[1] == {"type": "text", "text": "calling"}
+    assert content[2]["signature"] == "sig_b"
+    assert content[3] == {"type": "text", "text": "done"}
+    assert all(block.get("text") != "calling\ndone" for block in content)
+
+
+def test_simple_thinking_prefix_still_replays_ahead_of_joined_text() -> None:
+    request = InternalRequest(
+        messages=[
+            Message(role="user", content="q"),
+            Message(
+                role="assistant",
+                content="a",
+                thinking_blocks=[
+                    {"type": "thinking", "thinking": "reason", "signature": "sig"},
+                ],
+            ),
+        ],
+        model="daari",
+    )
+    payload = to_anthropic_payload(request, model="claude-sonnet-4-0")
+    assert payload["messages"][1]["content"][0]["type"] == "thinking"
+    assert payload["messages"][1]["content"][1] == {"type": "text", "text": "a"}
+
+
+def test_sanitize_strips_interleaved_replay_blocks_for_ollama() -> None:
+    expanded = anthropic_message_to_internal(
+        AnthropicMessageIn(role="assistant", content=list(_INTERLEAVED_ASSISTANT))
+    )
+    sanitized = sanitize_messages_for_ollama(expanded)
+    assert sanitized[0].thinking_blocks == []
+    assert sanitized[0].anthropic_replay_blocks == []
+    assert "calling" in (sanitized[0].content or "")
+
+
+@pytest.mark.asyncio
+async def test_l6_messages_nonstream_emits_signed_thinking_in_order(settings) -> None:
+    """Non-stream L6 /v1/messages keeps provider thinking signatures (#2749)."""
+    from daari.router.router import AppContext
+    from daari.server.app import create_app
+
+    app = create_app(settings)
+    app.state.ctx = AppContext.from_settings(settings)
+
+    async def fake_route(_request: InternalRequest) -> InternalResponse:
+        from daari.gateway.internal import DaariMeta, InternalResponse
+
+        return InternalResponse(
+            content="callingdone",
+            model="claude-sonnet-5-6",
+            daari_meta=DaariMeta(
+                tier="L6", executor="frontier", provider_id="anthropic", latency_ms=1
+            ),
+            anthropic_content=[
+                {"type": "thinking", "thinking": "plan a", "signature": "sig_a"},
+                {"type": "text", "text": "calling"},
+                {"type": "thinking", "thinking": "plan b", "signature": "sig_b"},
+                {"type": "text", "text": "done"},
+            ],
+        )
+
+    app.state.ctx.router.route = fake_route
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(
+            "/v1/messages",
+            json={
+                "model": "claude-sonnet-5-6",
+                "max_tokens": 32,
+                "messages": [{"role": "user", "content": "go"}],
+            },
+            headers={"anthropic-version": "2023-06-01", "x-api-key": "test"},
+        )
+    assert resp.status_code == 200, resp.text
+    content = resp.json()["content"]
+    assert [block["type"] for block in content] == ["thinking", "text", "thinking", "text"]
+    assert content[0]["signature"] == "sig_a"
+    assert content[2]["signature"] == "sig_b"
+
+
+@pytest.mark.asyncio
+async def test_l6_messages_stream_relays_thinking_and_signature_deltas(
+    settings, monkeypatch
+) -> None:
+    """Streamed L6 /v1/messages must forward thinking_delta and signature_delta."""
+    import json as json_mod
+
+    import httpx
+
+    from daari.router.frontier import FrontierExecutor
+    from daari.router.router import AppContext
+    from daari.server.app import create_app
+
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.frontier.provider = "anthropic"
+    settings.frontier.model = "claude-sonnet-5-6"
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.server.sse_keepalive_seconds = 0
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    sse_body = (
+        'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1",'
+        '"usage":{"input_tokens":5,"output_tokens":0}}}\n\n'
+        'event: content_block_start\ndata: {"type":"content_block_start","index":0,'
+        '"content_block":{"type":"thinking","thinking":"","signature":""}}\n\n'
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,'
+        '"delta":{"type":"thinking_delta","thinking":"plan a"}}\n\n'
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,'
+        '"delta":{"type":"signature_delta","signature":"sig_a"}}\n\n'
+        'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n'
+        'event: content_block_start\ndata: {"type":"content_block_start","index":1,'
+        '"content_block":{"type":"text","text":""}}\n\n'
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,'
+        '"delta":{"type":"text_delta","text":"calling"}}\n\n'
+        'event: content_block_stop\ndata: {"type":"content_block_stop","index":1}\n\n'
+        'event: content_block_start\ndata: {"type":"content_block_start","index":2,'
+        '"content_block":{"type":"thinking","thinking":"","signature":""}}\n\n'
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":2,'
+        '"delta":{"type":"thinking_delta","thinking":"plan b"}}\n\n'
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":2,'
+        '"delta":{"type":"signature_delta","signature":"sig_b"}}\n\n'
+        'event: content_block_stop\ndata: {"type":"content_block_stop","index":2}\n\n'
+        'event: content_block_start\ndata: {"type":"content_block_start","index":3,'
+        '"content_block":{"type":"text","text":""}}\n\n'
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":3,'
+        '"delta":{"type":"text_delta","text":"done"}}\n\n'
+        'event: content_block_stop\ndata: {"type":"content_block_stop","index":3}\n\n'
+        'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn",'
+        '"stop_sequence":null},"usage":{"output_tokens":7}}\n\n'
+        'event: message_stop\ndata: {"type":"message_stop"}\n\n'
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json_mod.loads(request.content)
+        if payload.get("stream"):
+            return httpx.Response(
+                200, content=sse_body.encode(), headers={"content-type": "text/event-stream"}
+            )
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-5-6",
+                "content": [
+                    {"type": "thinking", "thinking": "plan a", "signature": "sig_a"},
+                    {"type": "text", "text": "calling"},
+                    {"type": "thinking", "thinking": "plan b", "signature": "sig_b"},
+                    {"type": "text", "text": "done"},
+                ],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 5, "output_tokens": 7},
+            },
+        )
+
+    app = create_app(settings)
+    app.state.ctx = AppContext.from_settings(settings)
+    app.state.ctx.router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-sonnet-5-6",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    app.state.ctx.router.frontier_enabled = True
+
+    async def short_local(request: InternalRequest, **kwargs):
+        from daari.gateway.internal import DaariMeta, InternalResponse
+
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=1),
+        )
+
+    async def short_stream(request: InternalRequest, **kwargs):
+        yield {"message": {"content": "no"}}
+        yield {"done": True, "done_reason": "stop"}
+
+    for tier in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        exe = getattr(app.state.ctx.router, tier)
+        monkeypatch.setattr(exe, "execute", short_local)
+        monkeypatch.setattr(exe, "stream", short_stream)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(
+            "/v1/messages",
+            json={
+                "model": "daari",
+                "max_tokens": 64,
+                "stream": True,
+                "messages": [{"role": "user", "content": "escalate stream please"}],
+            },
+        )
+    assert resp.status_code == 200, resp.text
+    assert "thinking_delta" in resp.text
+    assert "signature_delta" in resp.text
+    assert "sig_a" in resp.text
+    assert "sig_b" in resp.text
+    assert '"type": "thinking"' in resp.text or '"type":"thinking"' in resp.text

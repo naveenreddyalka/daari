@@ -62,6 +62,12 @@ def strip_openai_encrypted_reasoning(messages: list[Message]) -> None:
             if isinstance(block, dict) and not is_openai_encrypted_reasoning_block(block)
         ]
         message.thinking_blocks = kept
+        if message.anthropic_replay_blocks:
+            message.anthropic_replay_blocks = [
+                block
+                for block in message.anthropic_replay_blocks
+                if isinstance(block, dict) and not is_openai_encrypted_reasoning_block(block)
+            ]
 
 
 def request_has_openai_encrypted_reasoning(request: InternalRequest) -> bool:

@@ -11422,6 +11422,16 @@ Ollama **0.40.26** GA, and vLLM **0.36.0** GA (0.35.0 prior floor). llama.cpp
 stays **v1.2.0**. Covered by `tests/unit/test_compare_floors_2745.py` and
 `tests/unit/test_compare_litellm_11500.py`.
 
+### Preserve Claude 5.6 interleaved thinking-block order on L6 replay ([#2749](https://github.com/naveenreddyalka/daari/issues/2749))
+
+<!-- tracking:#2749 -->
+**Status:** Done (2026-12-26). Messages ingress records thinking/text order
+when a later thinking block follows text; L6 replay emits that order with
+byte-identical signatures; non-stream and streamed `/v1/messages` echo
+signed thinking. Local tiers still strip thinking. Covered by
+`tests/unit/test_anthropic_gateway.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

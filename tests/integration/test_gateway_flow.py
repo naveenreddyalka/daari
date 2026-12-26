@@ -6812,4 +6812,124 @@ async def test_preauth_unknown_key_skips_usage_ledger(settings, tmp_path):
     assert ledger.report(days=1)["totals"]["requests"] == 0
 
 
+@pytest.mark.asyncio
+async def test_messages_l6_replays_interleaved_thinking_order(settings, monkeypatch):
+    """Interleaved Claude 5.6 history must reach Anthropic L6 in written order (#2749)."""
+    import httpx
+
+    from daari.router.frontier import FrontierExecutor
+
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.frontier.provider = "anthropic"
+    settings.frontier.model = "claude-sonnet-5-6"
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-5-6",
+                "content": [{"type": "text", "text": "ok"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 5, "output_tokens": 1},
+            },
+        )
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.ctx.router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-sonnet-5-6",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    application.state.ctx.router.frontier_enabled = True
+
+    async def short_local(request: InternalRequest, **kwargs) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=1),
+        )
+
+    for tier in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        monkeypatch.setattr(getattr(application.state.ctx.router, tier), "execute", short_local)
+
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/messages",
+            json={
+                "model": "claude-sonnet-5-6",
+                "max_tokens": 64,
+                "messages": [
+                    {"role": "user", "content": "search"},
+                    {
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "thinking",
+                                "thinking": "plan a",
+                                "signature": "sig_a",
+                            },
+                            {"type": "text", "text": "calling"},
+                            {
+                                "type": "thinking",
+                                "thinking": "plan b",
+                                "signature": "sig_b",
+                            },
+                            {"type": "text", "text": "done"},
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1",
+                                "name": "search",
+                                "input": {"q": "x"},
+                            },
+                        ],
+                    },
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "toolu_1",
+                                "content": "found",
+                            }
+                        ],
+                    },
+                ],
+            },
+            headers={"anthropic-version": "2023-06-01", "x-api-key": "test"},
+        )
+    assert response.status_code == 200, response.text
+    assert captured, "expected an Anthropic L6 hop"
+    assistant = next(
+        message
+        for message in captured[0]["messages"]
+        if message.get("role") == "assistant"
+    )
+    content = assistant["content"]
+    assert [block["type"] for block in content] == [
+        "thinking",
+        "text",
+        "thinking",
+        "text",
+        "tool_use",
+    ]
+    assert content[0]["signature"] == "sig_a"
+    assert content[1]["text"] == "calling"
+    assert content[2]["signature"] == "sig_b"
+    assert content[3]["text"] == "done"
+
+
 
