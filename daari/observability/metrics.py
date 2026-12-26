@@ -36,6 +36,7 @@ _FINISH_REASON_LABELS = frozenset(
         "refusal",
         "content_filter",
         "schema_enforcement_failed",
+        "server_timeout",
         "other",
     }
 )

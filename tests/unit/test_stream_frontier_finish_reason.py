@@ -62,6 +62,7 @@ async def _collect(agen) -> str:
         ("tool_use", True, "tool_calls"),
         ("tool_calls", False, "tool_calls"),
         ("pause_turn", False, "pause_turn"),
+        ("server_timeout", False, "server_timeout"),
         ("refusal", False, "refusal"),
         ("content_filter", False, "content_filter"),
         ("  Content_Filter ", False, "content_filter"),

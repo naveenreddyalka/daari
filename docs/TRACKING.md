@@ -11481,6 +11481,17 @@ and `gpt-6-luna-healthcare`. Cards advertise persistent reasoning plus
 image/audio/video doors; Ultrafast is refused; `input_audio` hops off
 text-only local tiers. Covered by `tests/unit/test_gpt_6_3_pricing.py`.
 
+### Anthropic Resumable Messages beta — token, server_timeout, and stop_details honesty ([#2759](https://github.com/naveenreddyalka/daari/issues/2759))
+
+<!-- tracking:#2759 -->
+**Status:** Done (2026-12-26). `/v1/messages` keeps `resumption` and
+`server_timeout_minutes` and forwards them on the Anthropic L6 hop with the
+inbound `anthropic-beta` header. `server_timeout` round-trips instead of
+collapsing to `end_turn`; L6 `stop_details` / `incomplete_content` echo to
+the client; paused turns are not written to L0/L1. Covered by
+`tests/unit/test_anthropic_resumption.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

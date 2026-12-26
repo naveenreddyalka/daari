@@ -27,12 +27,33 @@ INCOMPLETE = [
     "refusal",
     "content_filter",
     "schema_enforcement_failed",
+    "server_timeout",
 ]
 
 
 @pytest.mark.parametrize("reason", INCOMPLETE + ["LENGTH", " refusal "])
 def test_incomplete_finish_reasons_are_not_cacheable(reason: str) -> None:
     assert is_cacheable_finish_reason(reason) is False
+
+
+def test_available_resumption_turn_is_not_cacheable() -> None:
+    from daari.router.router import _cacheable_turn
+
+    paused = InternalResponse(
+        content="partial",
+        model="claude-sonnet-4-0",
+        finish_reason="stop",
+        daari_meta=DaariMeta(tier="L6", executor="frontier", provider_id="anthropic"),
+        stop_details={"resumption": {"type": "available", "token": "tok"}},
+    )
+    complete = InternalResponse(
+        content="done",
+        model="claude-sonnet-4-0",
+        finish_reason="stop",
+        daari_meta=DaariMeta(tier="L3", executor="ollama"),
+    )
+    assert _cacheable_turn(paused) is False
+    assert _cacheable_turn(complete) is True
 
 
 @pytest.mark.parametrize("reason", ["stop", "end_turn", "stop_sequence", "tool_calls", None, ""])
@@ -127,7 +148,7 @@ def _anthropic_stop_reasons(body: str) -> list[str]:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "reason", ["length", "pause_turn", "refusal", "schema_enforcement_failed"]
+    "reason", ["length", "pause_turn", "refusal", "schema_enforcement_failed", "server_timeout"]
 )
 async def test_nonstream_incomplete_turn_is_served_but_never_cached(tmp_path, reason):
     executor = _Executor(done_reason=reason)

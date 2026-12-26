@@ -346,6 +346,9 @@ class AnthropicRequest(BaseModel):
     previous_response_id: str | None = None
     # Codex compaction_trigger on Messages bridge (#2514).
     compaction_trigger: Any | None = None
+    # Anthropic Resumable Messages beta (#2759).
+    resumption: dict[str, Any] | None = None
+    server_timeout_minutes: int | None = None
 
     @field_validator("thread", mode="before")
     @classmethod
@@ -382,6 +385,8 @@ class AnthropicMessageResponse(BaseModel):
     content: list[Any]
     stop_reason: str = "end_turn"
     stop_sequence: str | None = None
+    stop_details: dict[str, Any] | None = None
+    incomplete_content: list[Any] | None = None
     usage: dict[str, Any] = Field(default_factory=lambda: {"input_tokens": 0, "output_tokens": 0})
     daari_meta: dict[str, Any] = Field(default_factory=dict)
 
@@ -548,6 +553,8 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 or None,
                 anthropic_thread=thread,
                 billing_policy=body.billing_policy,
+                anthropic_resumption=body.resumption,
+                anthropic_server_timeout_minutes=body.server_timeout_minutes,
                 request_id=request_id,
                 tags=parse_request_tags(
                     header=x_daari_tags,
@@ -1101,11 +1108,17 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 )
             from daari.router.anthropic_messages import finish_reason_to_anthropic_stop
 
+            stop_details = getattr(result, "stop_details", None)
+            incomplete_content = getattr(result, "incomplete_content", None)
             payload = AnthropicMessageResponse(
                 id=message_id,
                 model=result.model,
                 content=content_blocks,  # type: ignore[arg-type]
                 stop_reason=finish_reason_to_anthropic_stop(result.finish_reason),
+                stop_details=stop_details if isinstance(stop_details, dict) else None,
+                incomplete_content=(
+                    incomplete_content if isinstance(incomplete_content, list) else None
+                ),
                 usage=usage,
                 daari_meta=result.daari_meta.model_dump(exclude_none=True),
             ).model_dump(exclude_none=True)

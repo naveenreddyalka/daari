@@ -161,6 +161,9 @@ class RequestMeta(BaseModel):
     # Linked billing policy forwarded on Anthropic L6 only (#2403).
     # Shape: {"type": "billing_policy", "bill_to": "self"|"user_profile"}.
     billing_policy: dict | None = None
+    # Anthropic Resumable Messages beta body (#2759). L6-only; not model input.
+    anthropic_resumption: dict | None = None
+    anthropic_server_timeout_minutes: int | None = None
     # Sanitized X-Request-ID (or generated) for spend/log correlation (#965).
     request_id: str | None = None
     # Decision-classifier hint (#1292). Not part of the L0/L1 cache key.
@@ -351,3 +354,6 @@ class InternalResponse(BaseModel):
     annotations: list[Any] | None = None
     # Provider Messages content (signed thinking + text) in written order (#2749).
     anthropic_content: list[dict[str, Any]] | None = None
+    # Anthropic Resumable Messages pause fields from L6 (#2759). None on local tiers.
+    stop_details: dict[str, Any] | None = None
+    incomplete_content: list[dict[str, Any]] | None = None

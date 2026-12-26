@@ -20,6 +20,7 @@ _SUCCESS_FINISH_REASONS = frozenset(
         "pause_turn",
         "refusal",
         "schema_enforcement_failed",
+        "server_timeout",
     }
 )
 _ABORT_FINISH_REASONS = frozenset({"abort"})
@@ -33,6 +34,7 @@ _INCOMPLETE_FINISH_REASONS = frozenset(
         "refusal",
         "content_filter",
         "schema_enforcement_failed",
+        "server_timeout",
         "incomplete",
         "abort",
     }
@@ -84,7 +86,7 @@ def normalize_stream_finish_reason(raw: str | None) -> str | None:
         return "length"
     if token in {"tool_calls", "tool_use"}:
         return "tool_calls"
-    if token in {"pause_turn", "refusal", "schema_enforcement_failed"}:
+    if token in {"pause_turn", "refusal", "schema_enforcement_failed", "server_timeout"}:
         return token
     if token in {"stop", "end_turn", "stop_sequence"}:
         return "stop"

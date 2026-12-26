@@ -193,13 +193,14 @@ def clear_anthropic_thread_creates() -> None:
 def anthropic_stop_to_finish_reason(stop_reason: str | None) -> str:
     """Map Anthropic ``stop_reason`` onto OpenAI-shaped ``finish_reason`` (#2232).
 
-    ``pause_turn``, ``refusal``, and ``schema_enforcement_failed`` are
-    preserved so agent loops can tell those stops from a finished ``end_turn``.
+    ``pause_turn``, ``refusal``, ``schema_enforcement_failed``, and
+    ``server_timeout`` are preserved so agent loops can tell those stops
+    from a finished ``end_turn``.
     """
     raw = (stop_reason or "").strip()
     if not raw:
         return "stop"
-    if raw in {"pause_turn", "refusal", "schema_enforcement_failed"}:
+    if raw in {"pause_turn", "refusal", "schema_enforcement_failed", "server_timeout"}:
         return raw
     return {
         "end_turn": "stop",
@@ -214,7 +215,7 @@ def finish_reason_to_anthropic_stop(finish_reason: str | None) -> str:
     raw = (finish_reason or "").strip()
     if not raw:
         return "end_turn"
-    if raw in {"pause_turn", "refusal", "schema_enforcement_failed"}:
+    if raw in {"pause_turn", "refusal", "schema_enforcement_failed", "server_timeout"}:
         return raw
     return {
         "stop": "end_turn",
@@ -945,6 +946,12 @@ def to_anthropic_payload(
             "type": "billing_policy",
             "bill_to": policy["bill_to"],
         }
+    resumption = getattr(request.meta, "anthropic_resumption", None)
+    if isinstance(resumption, dict) and resumption:
+        payload["resumption"] = dict(resumption)
+    timeout_minutes = getattr(request.meta, "anthropic_server_timeout_minutes", None)
+    if isinstance(timeout_minutes, int) and timeout_minutes > 0:
+        payload["server_timeout_minutes"] = timeout_minutes
     # Top-level Anthropic auto caching (#2221): client-supplied wins over dial.
     # Each outcome has its own Prom/stats counter so operators can tell the dial
     # firing apart from callers already sending cache_control (#2322).
