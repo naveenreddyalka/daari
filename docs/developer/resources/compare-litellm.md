@@ -421,6 +421,10 @@ builds are superseded. The live LTS patch on the prior line is
   Claudes. Related on-box path: opt-in `models.degrade_deprecated_speed`
   strips deprecated `speed` with soft_warning `deprecated_speed_degraded`
   instead of hard-failing after the removal date.
+- **GPT-6.3 Astra catalog** — daari pins `gpt-6.3-astra` Standard rates
+  ($8/$40, cached $0.40; 30m/12h writes $10/$20; ≥272K $16/$60) plus
+  healthcare configs `gpt-6.3-astra-healthcare`, `gpt-6.1-terra-healthcare`,
+  and `gpt-6-luna-healthcare`. Ultrafast is unpublished; Fast stays 2×.
 - **GPT-6.2 catalog + sampler hygiene** — LiteLLM needed a four-line
   prompt-caching backport the night GPT-6.2 shipped. daari pins
   `gpt-6.2-astra` / `gpt-6.2-sol` Standard rates (Astra $8/$40, Sol $2/$10;

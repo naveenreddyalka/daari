@@ -11471,6 +11471,16 @@ without USD windows, healthcare catalog cards on `/v1/models`, and GPT-6.2
 `configuration_update` Responses forwarding. Covered by
 `tests/integration/test_wave_1124_night_gateway.py`.
 
+### GPT-6.3 Astra catalog rates, capability doors, and healthcare configs ([#2755](https://github.com/naveenreddyalka/daari/issues/2755))
+
+<!-- tracking:#2755 -->
+**Status:** Done (2026-12-26). `_DEFAULT_MODEL_PRICES` pins `gpt-6.3-astra`
+Standard $8/$40 (cached $0.40, 30m/12h writes $10/$20, ≥272K $16/$60) and
+healthcare configs `gpt-6.3-astra-healthcare`, `gpt-6.1-terra-healthcare`,
+and `gpt-6-luna-healthcare`. Cards advertise persistent reasoning plus
+image/audio/video doors; Ultrafast is refused; `input_audio` hops off
+text-only local tiers. Covered by `tests/unit/test_gpt_6_3_pricing.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

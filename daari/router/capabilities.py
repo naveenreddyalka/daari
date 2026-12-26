@@ -46,6 +46,7 @@ _FRONTIER_CAPABILITIES: dict[str, frozenset[str]] = {
         "gpt-6.1-terra",
         "gpt-6.2-astra",
         "gpt-6.2-sol",
+        "gpt-6.3-astra",
         # Rolling ChatGPT Instant alias (rates in pricing; snapshot moves).
         "chat-latest",
         "gpt-5.6",
@@ -72,6 +73,7 @@ for _audio_model in (
     "gpt-6.1-terra",
     "gpt-6.2-astra",
     "gpt-6.2-sol",
+    "gpt-6.3-astra",
     "chat-latest",
     "gpt-5.6",
     "gpt-5.6-sol",
@@ -123,6 +125,9 @@ _HEALTHCARE_CATALOG_MODELS: tuple[str, ...] = (
     "gpt-6.2-sol-healthcare",
     "gpt-6-astra-healthcare",
     "gpt-6.1-sol-healthcare",
+    "gpt-6.3-astra-healthcare",
+    "gpt-6.1-terra-healthcare",
+    "gpt-6-luna-healthcare",
 )
 _HEALTHCARE_CAPABILITIES: frozenset[str] = frozenset(
     {"tools", "json", "vision", "audio", "long_context"}
@@ -288,6 +293,14 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
             card["modalities"] = {"input": ["audio"], "output": ["audio"]}
             # Catalog honesty only — do not claim a working Live WS route.
             card["live_route"] = False
+        from daari.pricing import matching_model_key
+
+        if matching_model_key(model_id, ("gpt-6.3-astra",)) is not None:
+            card["reasoning"] = {"persistent": True}
+            card["modalities"] = {
+                "input": ["text", "image", "audio", "video"],
+                "output": ["text"],
+            }
         if model_id in _TTS_CATALOG_MODELS or "speech" in set(caps):
             card["modalities"] = {"input": ["text"], "output": ["audio"]}
             card["streaming"] = True
