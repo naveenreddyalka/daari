@@ -11440,6 +11440,16 @@ catalog page-rate ledger spend and OpenRouter `reasoning` object effort,
 exclude, and `dropped_params` honesty on `/v1/chat/completions`. Covered by
 `tests/integration/test_wave_1122_1123_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-23/11-24 overnight Fable param_compat, ZDR retention, and Opus/EFS follow-through wave ([#2443](https://github.com/naveenreddyalka/daari/issues/2443))
+
+<!-- tracking:#2443 -->
+**Status:** Done (2026-12-26). Hermetic fence for Fable/Mythos L6 sampler
+strip, disabled-thinking remap, and forced `tool_choice` degrade;
+`provider.zdr` + retention-required 400 unless `models.retention_authorized`;
+authorized mocked hop; Opus 4.5 `/v1/models` deprecation; zdr_retention
+reject counters; and the EFS doctor tip. Covered by
+`tests/integration/test_wave_1123_1124_overnight_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
