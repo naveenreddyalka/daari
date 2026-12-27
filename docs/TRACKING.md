@@ -11511,6 +11511,15 @@ smoke, GPT-6.2 Ultrafast allowlist 3× pricing, Seed-TTS catalog discovery,
 and batch ChatAnnotation round-trip. Covered by
 `tests/integration/test_wave_1126_1128_gateway.py`.
 
+### Gateway-flow fence for the 11-28 to 11-29 BYOK triad, Safety Retention siblings, tool_search_call, and cancelled-Responses billing wave ([#2556](https://github.com/naveenreddyalka/daari/issues/2556))
+
+<!-- tracking:#2556 -->
+**Status:** Done (2026-12-27). Hermetic fence for BYOK `is_required`
+model-scoped shared-capacity skip, ZDR Safety Retention google/other deny,
+`tool_search_call` emission on `/v1/responses`, and cancelled native
+Responses streams billing provider-reported usage. Covered by
+`tests/integration/test_wave_1128_1129_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
