@@ -11530,6 +11530,18 @@ LiteLLM LTS **1.108.21** compare floor, and Gemini 4 Carbon/Argon list rates
 on the frozen 2026-12-01 cliff plus a live L6 Carbon cost pin. Covered by
 `tests/integration/test_wave_1129_1201_gateway.py`.
 
+### Tests: keep the egress and offline guards off live DNS in the mocked suite ([#2729](https://github.com/naveenreddyalka/daari/issues/2729))
+
+<!-- tracking:#2729 -->
+**Status:** Done (2026-12-27). An autouse `hermetic_egress_dns` fixture in
+`tests/conftest.py` swaps the default resolvers in `daari/security/egress_url.py`
+and `daari/security/offline_mode.py`: real hostnames get a fixed public address
+instead of live `getaddrinfo`, reserved TLDs and single-label names stay
+unresolvable, and tests that patch `socket.getaddrinfo` still drive the
+blocked-address checks. The default suite now passes on resolvers that map
+provider hosts into 198.18.0.0/15. Covered by
+`tests/unit/test_hermetic_egress_dns.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
