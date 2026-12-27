@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import ipaddress
+import socket
+
 import pytest
 
 from daari.cache.semantic import SemanticCache
@@ -30,6 +33,52 @@ def isolate_daari_home(tmp_path_factory, monkeypatch):
     home = tmp_path_factory.mktemp("daari-home")
     monkeypatch.setenv("HOME", str(home))
     return home
+
+
+_REAL_GETADDRINFO = socket.getaddrinfo
+_HERMETIC_PUBLIC_IP = "1.1.1.1"
+_UNRESOLVABLE_SUFFIXES = (
+    ".test",
+    ".invalid",
+    ".example",
+    ".local",
+    ".localhost",
+    ".internal",
+    ".lan",
+    ".home.arpa",
+)
+
+
+@pytest.fixture(autouse=True)
+def hermetic_egress_dns(monkeypatch):
+    """Keep the egress and offline guards off live DNS for real hostnames (#2729).
+
+    Resolvers behind DNS-intercepting proxies answer ``api.openai.com`` with
+    198.18.0.0/15 addresses, which the guards correctly treat as private — so
+    the mocked suite must not ask them. Tests that patch ``socket.getaddrinfo``
+    to exercise blocked addresses still win; IP literals and ``localhost``
+    still resolve; reserved TLDs and single-label names stay unresolvable.
+    """
+    from daari.security import egress_url, offline_mode
+
+    def hermetic(real_resolve):
+        def resolve(host: str):
+            lowered = host.lower().rstrip(".")
+            if socket.getaddrinfo is not _REAL_GETADDRINFO or lowered == "localhost":
+                return real_resolve(host)
+            try:
+                ipaddress.ip_address(lowered)
+                return real_resolve(host)
+            except ValueError:
+                pass
+            if "." not in lowered or lowered.endswith(_UNRESOLVABLE_SUFFIXES):
+                raise socket.gaierror(socket.EAI_NONAME, f"hermetic DNS: {host} not found")
+            return [_HERMETIC_PUBLIC_IP]
+
+        return resolve
+
+    for module in (egress_url, offline_mode):
+        monkeypatch.setattr(module, "_default_resolve", hermetic(module._default_resolve))
 
 
 @pytest.fixture
