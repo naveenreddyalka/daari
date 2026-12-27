@@ -11501,6 +11501,16 @@ output order across a mocked L6 hop, local-tier thinking on chat / Responses /
 Messages, and the Grafana `stream_fallback_continue` panel. Covered by
 `tests/integration/test_wave_1124_1125_overnight_gateway.py`.
 
+### Gateway-flow fence for the 11-26 to 11-28 tenancy, MCP Events, Ultrafast, and OpenRouter annotation wave ([#2544](https://github.com/naveenreddyalka/daari/issues/2544))
+
+<!-- tracking:#2544 -->
+**Status:** Done (2026-12-27). Hermetic fence for exclusive / byok-only
+BYOK misses that must not return shared-pool 200, trusted-custom-host
+refusal on a private frontier URL, MCP Events `events/list` + `events/poll`
+smoke, GPT-6.2 Ultrafast allowlist 3× pricing, Seed-TTS catalog discovery,
+and batch ChatAnnotation round-trip. Covered by
+`tests/integration/test_wave_1126_1128_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
