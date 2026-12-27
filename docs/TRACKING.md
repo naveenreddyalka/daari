@@ -11520,6 +11520,16 @@ model-scoped shared-capacity skip, ZDR Safety Retention google/other deny,
 Responses streams billing provider-reported usage. Covered by
 `tests/integration/test_wave_1128_1129_gateway.py`.
 
+### Gateway-flow fence for the 11-29 to 12-01 pre-auth spend, batch-image, LTS 1.108.21, and Carbon cliff wave ([#2567](https://github.com/naveenreddyalka/daari/issues/2567))
+
+<!-- tracking:#2567 -->
+**Status:** Done (2026-12-27). Hermetic fence for pre-authentication refusals
+leaving usage/spend row counts unchanged, image-generation batches
+round-tripping `BatchImageGenerationResponse` fields through `/results`, the
+LiteLLM LTS **1.108.21** compare floor, and Gemini 4 Carbon/Argon list rates
+on the frozen 2026-12-01 cliff plus a live L6 Carbon cost pin. Covered by
+`tests/integration/test_wave_1129_1201_gateway.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
