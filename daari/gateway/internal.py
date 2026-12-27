@@ -81,6 +81,9 @@ class Message(BaseModel):
     # forwarded as-is on the L6 Responses path (#2455). None when absent so
     # cache keys stay stable.
     responses_passthrough_item: dict[str, Any] | None = None
+    # Raw Anthropic tool_result carrying async ``status`` (running / complete),
+    # replayed verbatim on L6 Messages egress (#2767). None on status-less results.
+    anthropic_tool_result: dict[str, Any] | None = None
 
 
 class RequestMeta(BaseModel):
@@ -164,6 +167,8 @@ class RequestMeta(BaseModel):
     # Anthropic Resumable Messages beta body (#2759). L6-only; not model input.
     anthropic_resumption: dict | None = None
     anthropic_server_timeout_minutes: int | None = None
+    # Anthropic async ``wait`` server tools, appended verbatim on L6 only (#2767).
+    anthropic_async_wait_tools: list[dict[str, Any]] | None = None
     # Sanitized X-Request-ID (or generated) for spend/log correlation (#965).
     request_id: str | None = None
     # Decision-classifier hint (#1292). Not part of the L0/L1 cache key.

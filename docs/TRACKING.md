@@ -11542,6 +11542,22 @@ blocked-address checks. The default suite now passes on resolvers that map
 provider hosts into 198.18.0.0/15. Covered by
 `tests/unit/test_hermetic_egress_dns.py`.
 
+### Anthropic Messages async tools: tool_result status, wait tool, async_tools discovery ([#2767](https://github.com/naveenreddyalka/daari/issues/2767))
+
+<!-- tracking:#2767 -->
+**Status:** Done (2026-12-27). `POST /v1/messages` keeps any `tool_result`
+block carrying `status` (`running` / `complete`) on
+`Message.anthropic_tool_result` and replays it verbatim on L6 Anthropic egress
+(stream and non-stream share `to_anthropic_payload`). A turn with any
+`status: running` result sets `cache_control_no_store`, so it is neither read
+from nor written to L0/L1. `wait_<date>` server tools stay out of the local
+function-tool list and ride `RequestMeta.anthropic_async_wait_tools` onto the
+L6 payload unmodified; without an Anthropic L6 frontier the request fails 400
+rather than dropping the tool. Anthropic model cards add
+`capabilities.async_tools` (supported on catalog Claude 5.x only). Covered by
+`tests/unit/test_anthropic_async_tools.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

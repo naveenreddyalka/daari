@@ -5790,7 +5790,7 @@ def _frontier_sse_fixture(settings, monkeypatch, *, stop_reason: str, tool_use: 
     settings.cache.l0.enabled = False
     settings.cache.l1.enabled = False
     settings.server.sse_keepalive_seconds = 0
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
 
     if tool_use:
         blocks = (
@@ -6825,7 +6825,7 @@ async def test_messages_l6_replays_interleaved_thinking_order(settings, monkeypa
     settings.frontier.model = "claude-sonnet-5-6"
     settings.cache.l0.enabled = False
     settings.cache.l1.enabled = False
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
 
     captured: list[dict] = []
 
@@ -6947,7 +6947,7 @@ async def test_messages_l6_resumable_pause_keeps_server_timeout_and_token(
     settings.frontier.model = "claude-sonnet-4-0"
     settings.cache.l0.enabled = False
     settings.cache.l1.enabled = False
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
 
     token = "Er0BCkYIBxgC-pause-token"
     captured: list[dict] = []
@@ -7021,3 +7021,160 @@ async def test_messages_l6_resumable_pause_keeps_server_timeout_and_token(
 
 
 
+
+
+def _async_tools_app(settings, monkeypatch, *, anthropic_frontier: bool = True):
+    settings.frontier.enabled = anthropic_frontier
+    settings.frontier.provider = "anthropic"
+    settings.frontier.base_url = "https://api.anthropic.com"
+    settings.frontier.confidence_threshold = 0.99
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+
+    async def short_local(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(
+                tier="L3", executor="ollama", provider_id="ollama", latency_ms=1
+            ),
+        )
+
+    seen: list[tuple[InternalRequest, dict]] = []
+
+    async def fake_l6(
+        request: InternalRequest, *, escalated_from: str, local_confidence: float
+    ) -> InternalResponse:
+        from daari.router.frontier import FrontierExecutor
+
+        stub = FrontierExecutor(
+            api_key="sk-ant-test",
+            base_url="https://api.anthropic.com",
+            default_model="claude-sonnet-5-6",
+            provider="anthropic",
+        )
+        seen.append((request, stub._anthropic_payload(request, stream=False)))
+        return InternalResponse(
+            content="Still waiting on the job; here is what I know so far in detail.",
+            model="claude-sonnet-5-6",
+            daari_meta=DaariMeta(
+                tier="L6",
+                executor="frontier",
+                provider_id="anthropic",
+                latency_ms=20,
+                escalated_from=escalated_from,
+                confidence=local_confidence,
+            ),
+        )
+
+    for tier in ("ollama_l3", "ollama_l4", "ollama_l5"):
+        monkeypatch.setattr(getattr(application.state.ctx.router, tier), "execute", short_local)
+    monkeypatch.setattr(application.state.ctx.router.frontier, "execute", fake_l6)
+    return application, seen
+
+
+_ASYNC_RUNNING_RESULT = {
+    "type": "tool_result",
+    "tool_use_id": "toolu_job",
+    "status": "running",
+    "content": [{"type": "text", "text": "job 42 started"}],
+}
+_ASYNC_WAIT_TOOL = {"type": "wait_20261209", "name": "wait"}
+
+
+def _async_tools_body(result: dict, *, tools: list[dict] | None = None) -> dict:
+    return {
+        "model": "claude-sonnet-5-6",
+        "max_tokens": 64,
+        "tools": tools
+        or [{"name": "job", "description": "run a job", "input_schema": {"type": "object"}}],
+        "messages": [
+            {"role": "user", "content": "start the job"},
+            {
+                "role": "assistant",
+                "content": [{"type": "tool_use", "id": "toolu_job", "name": "job", "input": {}}],
+            },
+            {"role": "user", "content": [result]},
+        ],
+    }
+
+
+@pytest.mark.asyncio
+async def test_anthropic_async_running_tool_result_passthrough_and_no_cache(
+    settings, monkeypatch
+):
+    """#2767: running tool_result reaches L6 byte-identically and never caches."""
+    application, seen = _async_tools_app(settings, monkeypatch)
+    body = _async_tools_body(_ASYNC_RUNNING_RESULT)
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        first = await client.post("/v1/messages", json=body, headers={"x-api-key": "k"})
+        second = await client.post("/v1/messages", json=body, headers={"x-api-key": "k"})
+
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert second.json()["daari_meta"]["cache_hit"] is False
+    assert len(seen) == 2
+    request, payload = seen[0]
+    assert request.meta.skip_cache_read and request.meta.skip_cache_put
+    egress_result = payload["messages"][-1]["content"][0]
+    assert json.dumps(egress_result) == json.dumps(_ASYNC_RUNNING_RESULT)
+
+
+@pytest.mark.asyncio
+async def test_anthropic_async_wait_tool_reaches_l6_unmodified(settings, monkeypatch):
+    """#2767: the wait server tool passes through to L6 verbatim."""
+    application, seen = _async_tools_app(settings, monkeypatch)
+    tools = [
+        {"name": "job", "description": "run a job", "input_schema": {"type": "object"}},
+        dict(_ASYNC_WAIT_TOOL),
+    ]
+    body = _async_tools_body(_ASYNC_RUNNING_RESULT, tools=tools)
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post("/v1/messages", json=body, headers={"x-api-key": "k"})
+
+    assert response.status_code == 200, response.text
+    request, payload = seen[0]
+    assert _ASYNC_WAIT_TOOL in payload["tools"]
+    assert all(
+        (tool.get("function") or {}).get("name") != "wait" for tool in request.tools or []
+    )
+
+
+@pytest.mark.asyncio
+async def test_anthropic_async_wait_tool_fails_honestly_without_l6(settings, monkeypatch):
+    """#2767: local-only tiers cannot honor wait and must not silently drop it."""
+    application, seen = _async_tools_app(settings, monkeypatch, anthropic_frontier=False)
+    tools = [dict(_ASYNC_WAIT_TOOL)]
+    body = _async_tools_body(_ASYNC_RUNNING_RESULT, tools=tools)
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post("/v1/messages", json=body, headers={"x-api-key": "k"})
+
+    assert response.status_code == 400, response.text
+    assert "wait" in response.text
+    assert seen == []
+
+
+@pytest.mark.asyncio
+async def test_anthropic_model_cards_advertise_async_tools(app):
+    """#2767: Anthropic-shape cards carry capabilities.async_tools; locals do not."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        listing = await client.get("/v1/models", headers={"anthropic-version": "2023-06-01"})
+        claude = await client.get(
+            "/v1/models/claude-sonnet-5-6", headers={"anthropic-version": "2023-06-01"}
+        )
+        local = await client.get(
+            "/v1/models/llama3.2:3b", headers={"anthropic-version": "2023-06-01"}
+        )
+
+    assert listing.status_code == 200, listing.text
+    for card in listing.json()["data"]:
+        assert "async_tools" in card["capabilities"]
+    assert claude.json()["capabilities"]["async_tools"] == {"supported": True}
+    assert local.json()["capabilities"]["async_tools"] == {"supported": False}
