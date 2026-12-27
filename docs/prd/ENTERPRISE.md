@@ -26,6 +26,11 @@ promotions: async tools (541 → #2767), MCP tool images (550 →
 #2768), Verified ZDR sieve (547 → #2769), Ollama-GA decision
 models incl. a live clef-2 misroute (546 → #2770), batch-rate
 billing (545 narrowed → #2771). Eligible after filing **8**.
+**PM run:** eligible **8** (8–19 band) → **one** filing: TEE
+door (535 → #2773) promoted on a verified defect —
+`parse_provider({"tee": true})` returns `None` and the OR
+forward strips `tee`, so encrypted-inference requests fall back
+silently to ordinary L6 slots (zdr/region refuse instead).
 Keep the CI-pinned Sol promo cue (`test_sol_promo_end_date`:
 gpt-5.6 → baseline **2026-11-30**).
 
@@ -85,7 +90,7 @@ lineage). Prior parity: `allowed_ips` (#2144) = 1.115; zero
 | 533 | Compare floors → stable **1.115.0 GA** (12-22: Gateway Chat, MCP artifacts, per-key Allowed IPs — daari parity #2144 — identity-aware proxy JWT) + LTS **1.108.34** (exact-email SSO linking, `/v1/messages` guardrail fix); hold 1.116.0-rc.1; note MCP/OAuth SSRF wave + `scheduled_pricing` + `stream_ttft_timeout` parity. **LTS floor stale again 12-23: 1.108.35** fixes .34's Claude Code guardrail 400 + pass-through spend-log drop — bundle with next refresh | 3 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | **Shipped** (12-23); 1.115.1 / 1.108.35 **Shipped** (554, 12-25) |
 | 539 | Docs/setup: Ollama floor → **0.40.25 GA** (0.40.23–24: decision models, MolmoWeb2 browser agents, OpenAI-compat tool-calling fixes; 0.40.25: mlx draft-block verification, Mistral 5 NemoChonk import) | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | **Shipped** (12-23); 0.40.26 **Shipped** (554, 12-25) |
 | 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | **Shipped** (12-16, with 529) |
-| 535 | TEE routing door: honor `provider.tee` AND the new `:tee` model-slug suffix (encrypted inference, OR blog 12-21) on marketplace / OpenRouter legs | 4 | 2 | OpenRouter `:tee` launch 12-21 | Local tiers are the original "provider can't read your prompts" story; pass the `:tee` door through honestly when a leg does go to OR | Watch (cap) |
+| 535 | TEE routing door: honor `provider.tee` AND the new `:tee` model-slug suffix (encrypted inference, OR blog 12-21) on marketplace / OpenRouter legs; **defect**: `ProviderPreferences` has no `tee` field, so the constraint is silently dropped (no refusal, no `dropped_params`) | 4 | 2 | OpenRouter `:tee` launch 12-21 | Local tiers are the original "provider can't read your prompts" story; pass `tee` through on OR legs, refuse on non-TEE direct slots like `ZdrUnavailable` | Filed [#2773](https://github.com/naveenreddyalka/daari/issues/2773) |
 | 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) + `decisions` input modality on discovery (SDK 1.3.320) | 3 | 2 | OpenRouter 12-01 discovery / SDK 1.3.320 | Local catalog honesty for ASR/rerank clients | Watch (cap) |
 | 537 | Portkey 2.36/2.37 egress parity: blocked non-HTTP ports + exact `host:port` allowlist entries + MCP OAuth-URL https floor + 2.37 MCP-OAuth sign-in hardening + Prometheus bearer token; Decisions Gemini | 3 | 2 | Portkey 2.37.0 | daari already blocks IP-literal egress; allowlist is hostname-only today | Watch (cap) |
 | 538 | OR SCIM-group guardrail assignments + capacity policies | 2 | 3 | OpenRouter Guardrails 12-03 | Demand-triggered cloud IdP / capacity plane | Watch (cap) |
@@ -117,8 +122,8 @@ lineage). Prior parity: `allowed_ips` (#2144) = 1.115; zero
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (backlog 3 — five filings: 541/545/546/547/550):
-remaining watch **534–540, 543, 549** above (552 **Shipped**
+Watch rows (backlog 3 — five filings: 541/545/546/547/550;
+pm +535): remaining watch **536–538, 543, 549** above (552 **Shipped**
 12-26; 542/555 **Shipped** 12-26; 548 **Shipped** 12-18;
 553 **Shipped** 12-24; 551 **Shipped** 12-25; 554 floors
 **Shipped** 12-25; 533 + the 539/540/544 doc floors **Shipped**
@@ -189,7 +194,8 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
    google/other (524) **Shipped**; data-policy floor (Shipped);
    zero_retention (Shipped); EFS / image ZDR; Verified ZDR sieve +
    current-key `data_policy` **Filed** (547 → #2769, 12-27); TEE
-   door `provider.tee` + `:tee` slug (535); Opus 5.6 30-day / ZDR
+   door `provider.tee` + `:tee` slug **Filed** (535 → #2773, 12-27
+   pm — silent-drop defect); Opus 5.6 30-day / ZDR
    floor (551, **Shipped** 12-25).
 4. **Frontier / batch wire-shape + local decisions** — speech
    `languages` (553), Claude 5.6 wave (551), interleaved thinking
@@ -208,6 +214,14 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 ---
 
 ## Changelog
+
+- **2026-12-27 pm (TEE silent-drop defect filed)** — Eligible
+  **8** (8–19 band) → **one** filing: 535 → #2773 after
+  verifying `provider.tee` is dropped on parse and on the OR
+  forward. Outward: fourth flat window (only llama.cpp b13734/
+  b13735 b-tags; Anthropic 12-22, OpenAI 12-21, OR blog 12-21,
+  LiteLLM 1.115.1 / 1.116.0-rc.1, Ollama 0.40.26, vLLM 0.36.0,
+  OR SDK 1.3.356 all hold).
 
 - **2026-12-27 (backlog drained to 3 → five watch promotions)** —
   Inward: 552 Resumable Messages **Shipped** (#2761); live-DNS
