@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from typing import Any
@@ -701,6 +702,37 @@ def _merge_anthropic_beta(existing: str | None, feature: str) -> str:
     return ",".join(parts)
 
 
+def is_async_wait_tool(tool: Any) -> bool:
+    """True for the Anthropic async-tools ``wait`` server tool (``wait_<date>``) (#2767)."""
+    if not isinstance(tool, dict):
+        return False
+    raw = tool.get("type")
+    return isinstance(raw, str) and re.fullmatch(r"wait_\d{8}", raw.strip()) is not None
+
+
+def split_async_wait_tools(
+    tools: list[Any] | None,
+) -> tuple[list[Any], list[dict[str, Any]]]:
+    """Return ``(other_tools, wait_tools)``; wait tools are deep-copied verbatim."""
+    rest: list[Any] = []
+    waits: list[dict[str, Any]] = []
+    for tool in tools or []:
+        if is_async_wait_tool(tool):
+            waits.append(copy.deepcopy(tool))
+        else:
+            rest.append(tool)
+    return rest, waits
+
+
+def has_running_tool_results(messages: list[Any]) -> bool:
+    """True when any tool result is still ``status: running`` (async tools, #2767)."""
+    for message in messages:
+        block = getattr(message, "anthropic_tool_result", None)
+        if isinstance(block, dict) and block.get("status") == "running":
+            return True
+    return False
+
+
 def openai_tools_to_anthropic(tools: list[Any] | None) -> list[dict[str, Any]]:
     converted: list[dict[str, Any]] = []
     for tool in tools or []:
@@ -869,6 +901,9 @@ def to_anthropic_payload(
                 system_blocks.append(block)
             continue
         if message.role == "tool":
+            if message.anthropic_tool_result is not None:
+                pending_results.append(copy.deepcopy(message.anthropic_tool_result))
+                continue
             pending_results.append(
                 {
                     "type": "tool_result",
@@ -912,6 +947,9 @@ def to_anthropic_payload(
         anthropic_tools = openai_tools_to_anthropic(tools_for_upstream)
         if anthropic_tools:
             payload["tools"] = anthropic_tools
+    wait_tools = getattr(request.meta, "anthropic_async_wait_tools", None)
+    if wait_tools:
+        payload.setdefault("tools", []).extend(copy.deepcopy(wait_tools))
     if request.sampling.top_p is not None:
         payload["top_p"] = request.sampling.top_p
     if request.sampling.top_k is not None:

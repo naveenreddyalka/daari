@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import time
 import uuid
@@ -250,6 +251,9 @@ def anthropic_message_to_internal(
                     content=result_text,
                     tool_call_id=raw_tool_use_id,
                     images=extract_images(raw),
+                    anthropic_tool_result=(
+                        copy.deepcopy(block) if "status" in block else None
+                    ),
                 )
             )
         else:
@@ -501,8 +505,13 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             tools_mode = (x_daari_tools or "").strip().lower()
             internal_tools = None
             mcp_server_ids: frozenset[str] = frozenset()
+            from daari.router.anthropic_messages import split_async_wait_tools
+
+            async_wait_tools: list[dict[str, Any]] = []
             if body.tools and tools_mode != "strip":
-                native = native_anthropic_tools(body.tools)
+                native, async_wait_tools = split_async_wait_tools(
+                    native_anthropic_tools(body.tools)
+                )
                 internal_tools = anthropic_tools_to_openai(native) or None
             # MCP expand needs meta / request_id; done after meta is built below.
 
@@ -568,6 +577,37 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             apply_cache_control_headers(
                 meta, cache_control=cache_control, x_daari_no_cache=x_daari_no_cache
             )
+            from daari.router.anthropic_messages import has_running_tool_results
+
+            # A still-running async tool result is not a completed turn (#2767).
+            if has_running_tool_results(internal_messages):
+                meta.cache_control_no_store = True
+                log_gateway_event(
+                    "anthropic_async_tool_running",
+                    {"request_id": request_id, "cache": "bypass"},
+                )
+            if async_wait_tools:
+                wait_localish = meta.no_frontier or not bool(
+                    getattr(ctx.settings.frontier, "enabled", False)
+                )
+                wait_kind = "openai"
+                if not wait_localish:
+                    from daari.router.anthropic_messages import infer_frontier_kind
+
+                    wait_kind = infer_frontier_kind(
+                        getattr(ctx.settings.frontier, "provider", "") or "",
+                        getattr(ctx.settings.frontier, "base_url", "") or "",
+                    )
+                if wait_localish or wait_kind != "anthropic":
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            "the async-tools wait server tool requires Anthropic L6; "
+                            "local/non-Anthropic tiers cannot pause for pending "
+                            "tool results"
+                        ),
+                    )
+                meta.anthropic_async_wait_tools = async_wait_tools
             # Customer-paid + billable code_execution is refused on-box (#2409).
             from daari.router.anthropic_messages import reject_customer_paid_code_execution
 

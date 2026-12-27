@@ -740,6 +740,8 @@ def anthropic_capabilities(model_id: str, settings: Any = None) -> dict[str, Any
     caps: dict[str, Any] = {
         "thinking": {"types": thinking_types},
         "server_tools": anthropic_server_tools(model_id),
+        # Async tools (tool_result status: running + wait) on Messages (#2767).
+        "async_tools": {"supported": _anthropic_claude_5x(model_id)},
     }
     # Haiku 5.5: adaptive thinking on by default at medium effort (#1520).
     from daari.pricing import matching_model_key
