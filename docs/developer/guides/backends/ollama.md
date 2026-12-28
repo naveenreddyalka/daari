@@ -142,8 +142,12 @@ Built-in local catalog: `clef`, `clef-flash`, `nimble`, `tev1`, `drex-1.5`,
 (`d1`, `d1:2b`, `d1-omni`), and the Ollama 0.40.15 **AutoTrust** family
 (`autotrust-jev`, `autotrust-jev:9b`, `autotrust-jev:35b`,
 `autotrust-jev:27b-vl`; Apple-silicon-only in 0.40.15 — revisit on
-Linux/Windows GA; 35b and 27b-vl accept images) (vendor/`:tag` variants
-accepted). Extend via
+Linux/Windows GA; 35b and 27b-vl accept images), and the Ollama 0.40.23 GA
+decision models (`nemotron-3.5-decision` — text-only, image inputs 400;
+`clef-2` / `clef-2:35b` — multimodal, Apple-silicon-only in 0.40.23;
+`d3.1-nano` / `d3.1-nano:2b` — text + images). `clef-2` routes to `clef-2`,
+never the older `clef`. Image-capable ids carry the `vision` capability on
+`GET /v1/models` (vendor/`:tag` variants accepted). Extend via
 `decisions.local_models` without a daari release. When `systemone.enabled`
 (default true), those ids also appear on OpenAI `GET /v1/models`, Anthropic-shaped
 `GET /v1/models` (Accept / `anthropic-version` / `x-api-key` clients get

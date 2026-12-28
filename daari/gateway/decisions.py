@@ -61,6 +61,28 @@ BUILTIN_LOCAL_MODELS = frozenset(
         "autotrust-jev:9b",
         "autotrust-jev:35b",
         "autotrust-jev:27b-vl",
+        # Ollama 0.40.23 GA decision models (#2770). clef-2 is Apple-silicon-only
+        # in that release.
+        "nemotron-3.5-decision",
+        "clef-2",
+        "clef-2:35b",
+        "d3.1-nano",
+        "d3.1-nano:2b",
+    }
+)
+# Local decision models that cannot read image inputs; images 400 instead of
+# being forwarded and silently ignored (#2770).
+TEXT_ONLY_LOCAL_MODELS = frozenset({"nemotron-3.5-decision"})
+# Local decision models that accept image inputs, advertised as `vision` (#2770).
+VISION_LOCAL_MODELS = frozenset(
+    {
+        "d1-omni",
+        "autotrust-jev:35b",
+        "autotrust-jev:27b-vl",
+        "clef-2",
+        "clef-2:35b",
+        "d3.1-nano",
+        "d3.1-nano:2b",
     }
 )
 # Back-compat alias for importers/tests that still reference the old name.
@@ -1111,6 +1133,13 @@ async def _handle_local(
         )
 
     state, images = _resolve_local_state_and_images(body)
+    if images and normalize_decisions_model(model, settings=settings) in TEXT_ONLY_LOCAL_MODELS:
+        return _error(
+            400,
+            "invalid_request_error",
+            f"Decisions model {model!r} is text-only and does not accept image inputs; "
+            "use clef-2 or d3.1-nano for image decisions.",
+        )
     payload: dict[str, Any] = {
         "model": model,
         "state": state,

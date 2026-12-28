@@ -11592,6 +11592,19 @@ keys and teams carry no per-key ZDR config yet. Traces record `zdr_enforced`
 `GET /v1/daari/traces?zdr_enforced=true|false` filters on it. Covered by
 `tests/unit/test_verified_zdr.py` and `tests/integration/test_gateway_flow.py`.
 
+### Ollama 0.40.23 GA decision models ([#2770](https://github.com/naveenreddyalka/daari/issues/2770))
+
+<!-- tracking:#2770 -->
+**Status:** Done (2026-12-28). `nemotron-3.5-decision`, `clef-2` (`clef-2:35b`),
+and `d3.1-nano` (`d3.1-nano:2b`) join the built-in local decisions catalog, so
+`POST /v1/decisions` and `POST /v1/extractions` route them to local Ollama
+systemone. `normalize_decisions_model("clef-2")` now returns `clef-2` instead of
+collapsing onto `clef` via the `clef-` prefix rule. `clef-2` and `d3.1-nano`
+forward image inputs; `nemotron-3.5-decision` is text-only and refuses image
+inputs with a 400 rather than ignoring them. Image-capable local decision ids
+(`clef-2`, `d3.1-nano`, `d1-omni`, AutoTrust 35b / 27b-vl) carry the `vision`
+capability on `GET /v1/models`. Covered by `tests/unit/test_decisions.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

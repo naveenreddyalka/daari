@@ -1319,3 +1319,133 @@ def test_decisions_ga_docs_note_parity():
     assert "400" in http_api
     assert "$0.01" in budgets or "0.01" in budgets
     assert "POST /v1/decisions" in budgets
+
+
+_IMAGE_INPUT = [
+    {
+        "role": "user",
+        "content": [
+            {"type": "input_text", "text": "Rate this screenshot."},
+            {"type": "input_image", "image_url": "data:image/png;base64,aGVsbG8="},
+        ],
+    }
+]
+
+
+@pytest.mark.parametrize(
+    ("model_id", "canonical"),
+    [
+        ("nemotron-3.5-decision", "nemotron-3.5-decision"),
+        ("clef-2", "clef-2"),
+        ("clef-2:35b", "clef-2:35b"),
+        ("d3.1-nano", "d3.1-nano"),
+        ("d3.1-nano:2b", "d3.1-nano:2b"),
+    ],
+)
+def test_ollama_04023_decision_models_normalize(model_id, canonical):
+    """Ollama 0.40.23 GA decision ids are local and never collapse to a shorter family (#2770)."""
+    from daari.gateway.decisions import is_local_decisions_model, normalize_decisions_model
+
+    assert is_local_decisions_model(model_id)
+    assert normalize_decisions_model(model_id) == canonical
+
+
+def test_clef_2_never_collapses_to_clef():
+    """Regression: the `clef-` prefix rule used to map clef-2 onto clef (#2770)."""
+    from daari.gateway.decisions import normalize_decisions_model
+
+    assert normalize_decisions_model("clef-2") == "clef-2"
+    assert normalize_decisions_model("clef") == "clef"
+    assert normalize_decisions_model("clef-flash") == "clef-flash"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model_id", ["clef-2", "clef-2:35b", "d3.1-nano", "d3.1-nano:2b"])
+async def test_ollama_04023_vision_decision_models_forward_images(
+    settings, monkeypatch, model_id
+):
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.read()))
+        return httpx.Response(200, json=_SYSTEMONE_OK)
+
+    _patch_local(monkeypatch, handler)
+    settings.ollama.base_url = "http://ollama.local:11434"
+    app = _app(settings)
+    body = {**_BODY, "model": model_id, "input": _IMAGE_INPUT}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/v1/decisions", json=body)
+
+    assert response.status_code == 200, response.text
+    assert seen[0]["model"] == model_id
+    assert seen[0]["images"] == ["aGVsbG8="]
+
+
+@pytest.mark.asyncio
+async def test_nemotron_decision_routes_local_text(settings, monkeypatch):
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.read()))
+        return httpx.Response(200, json=_SYSTEMONE_OK)
+
+    _patch_local(monkeypatch, handler)
+    settings.ollama.base_url = "http://ollama.local:11434"
+    app = _app(settings)
+    body = {**_BODY, "model": "nemotron-3.5-decision"}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/v1/decisions", json=body)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["daari_meta"]["executor"] == "ollama"
+    assert seen[0]["model"] == "nemotron-3.5-decision"
+
+
+@pytest.mark.asyncio
+async def test_nemotron_decision_refuses_images(settings, monkeypatch):
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.read()))
+        return httpx.Response(200, json=_SYSTEMONE_OK)
+
+    _patch_local(monkeypatch, handler)
+    settings.ollama.base_url = "http://ollama.local:11434"
+    app = _app(settings)
+    body = {**_BODY, "model": "nemotron-3.5-decision", "input": _IMAGE_INPUT}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/v1/decisions", json=body)
+
+    assert response.status_code == 400, response.text
+    assert "image" in response.json()["error"]["message"].lower()
+    assert seen == []
+
+
+def test_ollama_04023_decision_models_listed_with_modality(settings):
+    from daari.router.capabilities import openai_model_cards
+
+    cards = {card["id"]: card for card in openai_model_cards(settings)}
+    for model_id in ("clef-2", "d3.1-nano"):
+        assert "decision" in cards[model_id]["capabilities"]
+        assert "vision" in cards[model_id]["capabilities"]
+    assert "decision" in cards["nemotron-3.5-decision"]["capabilities"]
+    assert "vision" not in cards["nemotron-3.5-decision"]["capabilities"]
+
+
+@pytest.mark.parametrize(
+    ("model_id", "canonical"),
+    [
+        ("nemotron-3.5-decision", "nemotron-3.5-decision"),
+        ("clef-2", "clef-2"),
+        ("clef-2:35b", "clef-2:35b"),
+        ("d3.1-nano:2b", "d3.1-nano:2b"),
+    ],
+)
+def test_ollama_04023_decision_models_normalize_for_extractions(model_id, canonical):
+    from daari.gateway.extractions import normalize_extractions_model
+
+    assert normalize_extractions_model(model_id) == canonical
