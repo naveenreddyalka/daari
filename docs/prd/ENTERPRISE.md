@@ -11,59 +11,56 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-27)
+## Where daari stands (verified in-tree, 2026-12-28)
 
-**Loop velocity.** Eligible `auto-dev` backlog **3** before this
-run — first **<8 window** since the cap landed (→ **3–5
-filings**). The loop drained everything: Resumable Messages
-**Shipped** (552, #2761), GPT-6.3 Astra **Shipped** same day it
-was filed (542, #2758), live-DNS hermeticity regression
-**fixed** (#2729 closed by #2766 — the mocked suite no longer
-does live DNS through the egress guard), and fences #2762–#2765
-closed the 11-24 → 12-01 waves (#2466/#2544/#2556/#2567). Only
-regressions #2519/#2652/#2654 remain. Filed **five** watch
-promotions: async tools (541 → #2767), MCP tool images (550 →
-#2768), Verified ZDR sieve (547 → #2769), Ollama-GA decision
-models incl. a live clef-2 misroute (546 → #2770), batch-rate
-billing (545 narrowed → #2771). Eligible after filing **8**.
-**PM run:** eligible **8** (8–19 band) → **one** filing: TEE
-door (535 → #2773) promoted on a verified defect —
-`parse_provider({"tee": true})` returns `None` and the OR
-forward strips `tee`, so encrypted-inference requests fall back
-silently to ordinary L6 slots (zdr/region refuse instead).
+**Loop velocity.** Four of the 12-27 five filings **Shipped
+overnight**: async tools (541 → #2775), MCP tool images (550 →
+#2776), Verified ZDR sieve (547 → #2777), Ollama-GA decision
+models incl. the live clef-2 misroute (546 → #2778). Eligible
+`auto-dev` backlog **5** before this run (#2773 TEE, #2771
+batch billing, regressions #2519/#2652/#2654) — **<8 window →
+3–5 filings**. Filed **five**: OR Decisions v1 keyed map +
+`multi_choice`/`extract_*` unify (543 → #2779), ASR/rerank
+model-discovery doors (536 → #2780), port-aware egress
+allowlist + MCP OAuth https floor (537 → #2781), shadow routing
+onto local tiers (549 → #2782), MCP egress PII scrub — Kong
+2.4.0 sanitizer parity (new row **556** → #2783). Eligible
+after filing **10**.
 Keep the CI-pinned Sol promo cue (`test_sol_promo_end_date`:
 gpt-5.6 → baseline **2026-11-30**).
 
-**Outward.** Third consecutive flat window — no new GA anywhere:
-LiteLLM **1.115.1** stable / **1.108.35** LTS /
-1.116.0-rc.1 hold; Ollama **0.40.26** (native agent runtime
-still absent — watch the next release); vLLM **0.36.0**;
-llama.cpp **b13733** (b-tags only, GA stays **v1.2.0**); Kong
-2.4.2; Portkey 2.37.0; OptiLLM 0.4.2; semantic-router 1.5.0;
+**Outward.** Fifth consecutive flat window — no new GA at any
+gateway/provider bar: LiteLLM **1.115.1** stable / **1.108.35**
+LTS / 1.116.0-rc.1 hold; Ollama **0.40.26** (native agent
+runtime still absent — watch the next release); vLLM
+**0.36.0**; llama.cpp **b13759** (b-tags only, GA stays
+**v1.2.0**); Kong 2.4.2; Portkey 2.37.0; OptiLLM 0.4.2;
 Anthropic 12-22 (re-read in full, no appends); OpenAI 12-21
 (gpt-6.2-cyber); OR changelog 12-03 / blog 12-21; MCP blog
-12-17; GPTCache/RouteLLM dormant. OR python-sdk holds at
-**1.3.356** (`allowed_passthrough_parameters[]`, → 547/#2769).
-Setup note: `docs/setup/ollama.md` still says vLLM ≥ 0.35.0
-while compare floors pin 0.36.0 — docs drift, fold into the
-next floor refresh.
+12-17; GPTCache/RouteLLM dormant; OR python-sdk **1.3.356**.
+Only mover: **semantic-router 1.5.1 + 1.6.0 (12-28)** — hybrid
+dense-score normalization + BM25 re-encode fixes, library
+plane; daari's L1 uses true cosine with a zero-norm guard
+(`cache/semantic.py`), never file. Setup note: `docs/setup/
+ollama.md` still says vLLM ≥ 0.35.0 while compare floors pin
+0.36.0 — docs drift, fold into the next floor refresh.
 
-**Inward (verified for the five filings).** Zero `async_tools` /
-`tool_result.status:"running"` handling on the Messages path
-(541); `mcp_egress.py` ~L93–109 joins `type=="text"` only —
-MCP tool images placeholdered (550); plain `zdr` + Safety
-Retention dials exist (`provider_prefs.py` L17–24) but zero
-`verified_zdr`/`zdr_enforced`/key `data_policy` (547);
-`BUILTIN_LOCAL_MODELS` stops at 0.40.15 families and
-`normalize_decisions_model("clef-2")` **collapses to `clef`** —
-live misroute (546); no batch pricing factor anywhere —
-service-tier (flex 0.5×/fast 2×/ultrafast 6×) and
-background-window (0.70/0.60) factors exist, batch items bill
-1.0× so ledger/budgets overstate batch spend 2× (545). Stale
-half pruned from 545: models-list policy filtering already in
-tree (`GET /v1/models` filters by key/team patterns, #708
-lineage). Prior parity: `allowed_ips` (#2144) = 1.115; zero
-`:tee` (535); shadow evals config-only (549).
+**Inward (verified for the five filings).** `DecisionsRequest.
+questions` is a list and `_openai_questions_to_systemone`
+(decisions.py ~L593) maps only predicate/choice/score, unknown
+types silently become boolean; zero `multi_choice`/`extract_*`
+in daari/ (543). Zero `transcriptions/models` / `rerank/models`
+discovery doors while both execution endpoints exist
+(openai.py ~L1816/~L1920) (536). `is_trusted_custom_host`
+matches hostname only and returns before any port/scheme
+floor — allowlisted hosts pass on any port, no non-default-port
+refusal, plain `http` allowed on MCP OAuth URLs (egress_url.py)
+(537). Shadow story is still the #318 config knobs
+(`shadow_compare_tier`/`shadow_sample_rate`, settings.py
+~L1522) — no per-source-model rules, no session bucketing
+(549). `scrub_pii` runs on L6 chat/embeddings/rerank but MCP
+egress forwards tool arguments unscrubbed — zero scrub/pii in
+`providers/mcp_egress.py` (556).
 
 ---
 
@@ -76,23 +73,24 @@ lineage). Prior parity: `allowed_ips` (#2144) = 1.115; zero
 | 553 | Speech discovery `languages`: per-model language lists on speech cards in `GET /v1/models` (catalog-sourced, omitted when unknown; mirror in `capabilities.speech`) — OR discovery has had `SpeechOutputModality.languages` since 11-30 | 3 | 1 | OpenRouter models discovery 11-30 | Multilingual TTS clients pick a model from the **local** catalog, no hosted OR discovery round-trip | **Shipped** (12-24) |
 | 552 | Resumable Messages beta (API 12-22): pass `resumption-2026-10-08` + `resumption` body + token round-trip; preserve `server_timeout` (today unknown → `stop`/`end_turn`); pass `stop_details` union + incomplete blocks; do not cache a paused turn as complete | 4 | 3 | Anthropic Platform 12-22 / TS SDK 1.25.0 | Long Claude turns through the local daemon keep pause honesty; local tiers must not swallow the new stop or drop the token | **Shipped** (12-26) |
 | 551 | Claude Opus/Sonnet 5.6 wave (API 12-21): catalog IDs + rates (`claude-opus-5-6` $4/$20, `claude-sonnet-5-6` $2/$10; cache-read $0.20 / $0.10) + collision-safe matching off `*-5`; Opus 30-day retention / ZDR eligibility honesty; Sonnet thinking always-on + default `medium`; pass through `schema_enforcement_failed` (today unknown → `stop`/`end_turn`) | 4 | 2 | Anthropic Platform 12-21 / Structured Outputs v2 | On-box FinOps + stop-reason honesty for the new default Claude pair without a hosted catalog round-trip; local tiers must not swallow the enforcement stop | **Shipped** (12-25) |
-| 550 | Images from MCP tools: Anthropic's MCP connector beta (`mcp-client-2026-11-21`) returns tool-produced images in `mcp_tool_result`; daari's bridge (`providers/mcp_egress.py`) joins text items only and placeholders non-text | 3 | 2 | Anthropic Messages API 12-18 | Local MCP egress can pass image blocks to vision-capable local tiers without a hosted connector | Filed [#2768](https://github.com/naveenreddyalka/daari/issues/2768) |
-| 549 | Shadow routing rules: per-source-model traffic copies pinned to a BYOK key or exact endpoint, session-bucketed `sample_percent`, CRUD + targets listing; daari's #318 shadow evals are config-knob replay-compare only | 3 | 3 | OpenRouter SDK 1.3.326 12-19 | Shadow a frontier model onto a **local tier** under real load before cutting over — no cloud workspace or shadow key needed | Watch (cap) |
+| 556 | MCP egress PII scrub: `scrub_pii` (Trust PRD T5c) covers L6 chat/embeddings/rerank, but outbound `tools/call` arguments to external MCP servers leave the box verbatim — Kong 2.4.0 ships an MCP PII sanitizer | 3 | 2 | Kong AI Gateway 2.4.0 12-17 | The scrub runs on-box before anything leaves the machine, with placeholder coherence across the request — no hosted DLP in the path | Filed [#2783](https://github.com/naveenreddyalka/daari/issues/2783) |
+| 550 | Images from MCP tools: Anthropic's MCP connector beta (`mcp-client-2026-11-21`) returns tool-produced images in `mcp_tool_result`; daari's bridge (`providers/mcp_egress.py`) joins text items only and placeholders non-text | 3 | 2 | Anthropic Messages API 12-18 | Local MCP egress can pass image blocks to vision-capable local tiers without a hosted connector | **Shipped** (12-28) |
+| 549 | Shadow routing rules: per-source-model traffic copies pinned to a BYOK key or exact endpoint, session-bucketed `sample_percent`, CRUD + targets listing; daari's #318 shadow evals are config-knob replay-compare only | 3 | 3 | OpenRouter SDK 1.3.326 12-19 | Shadow a frontier model onto a **local tier** under real load before cutting over — no cloud workspace or shadow key needed | Filed [#2782](https://github.com/naveenreddyalka/daari/issues/2782) |
 | 548 | **Lt live-fetch SSRF**: `_run_live_fetch` GETs prompt-supplied URLs (`fetch <url>` in any chat message) with `follow_redirects=True` and zero egress guards — cloud-metadata / private-network read primitive for any key holder; zero test coverage | 5 | 1 | LiteLLM 1.114.1 wave / Portkey 2.37.0 hardened this exact class this week | Guard already on-box: `daari/security/egress_url.py` (#1214) + `TRUSTED_CUSTOM_HOSTS` — one call site to wire, no hosted policy service | **Shipped** (12-18) |
-| 547 | Verified ZDR honesty (now a public OR tier, blog 12-21, with canary retention/model-swap probes + a provider security-transparency table): `verified_zdr` sieve, current-key `data_policy`, exporter `zdr_enforced` filter | 4 | 2 | OpenRouter Verified ZDR launch 12-21 / SDK 1.3.319–322 | On-box ZDR/trace honesty without a hosted OR round-trip; daari has ZDR + Safety Retention + traces, no verified sieve or key data_policy | Filed [#2769](https://github.com/naveenreddyalka/daari/issues/2769) |
-| 546 | Local decisions catalog: route `POST /v1/decisions` to Ollama-GA decision models (`nemotron-3.5-decision`, `clef-2`, `d3.1-nano`); today `clef-2` **misroutes to `clef`** via the prefix rule, the other two 400 | 4 | 2 | Ollama 0.40.23 GA 12-14 / Kong 2.4.0 Decisions | Calibrated judgments fully on-device; Kong/OR need a hosted or catalog round-trip | Filed [#2770](https://github.com/naveenreddyalka/daari/issues/2770) |
+| 547 | Verified ZDR honesty (now a public OR tier, blog 12-21, with canary retention/model-swap probes + a provider security-transparency table): `verified_zdr` sieve, current-key `data_policy`, exporter `zdr_enforced` filter | 4 | 2 | OpenRouter Verified ZDR launch 12-21 / SDK 1.3.319–322 | On-box ZDR/trace honesty without a hosted OR round-trip; daari has ZDR + Safety Retention + traces, no verified sieve or key data_policy | **Shipped** (12-28) |
+| 546 | Local decisions catalog: route `POST /v1/decisions` to Ollama-GA decision models (`nemotron-3.5-decision`, `clef-2`, `d3.1-nano`); today `clef-2` **misroutes to `clef`** via the prefix rule, the other two 400 | 4 | 2 | Ollama 0.40.23 GA 12-14 / Kong 2.4.0 Decisions | Calibrated judgments fully on-device; Kong/OR need a hosted or catalog round-trip | **Shipped** (12-28) |
 | 545 | Batch-rate billing honesty (narrowed from the Kong 2.4.x cluster — models-list filtering verified already in tree): batch-executed frontier items bill 1.0× today, provider invoices are 0.5×; add a Kong-`batch_factor`-style discount wired into ledger/budgets/Prometheus. Remaining Kong watch: `output_file_id` repeat-read metering, `ai-budget-status`, MCP PII sanitizer | 3 | 2 | Kong AI Gateway 2.4.0 12-17 | On-box ledger matches the provider invoice; budgets stop burning 2× on overnight batch jobs — no Konnect round-trip | Filed [#2771](https://github.com/naveenreddyalka/daari/issues/2771) |
 | 544 | llama.cpp floor → v1.2.0 GA: compare/setup docs off v1.0.0; `llama-server` Anthropic named tools + prompt-cache normalization; `/v1/responses` `incomplete` limit stops + `function_call_arguments.done`; `/v1/systemone` Nemotron 3.5 Decision 8B as a systemone base_url | 3 | 1 | llama.cpp v1.2.0 12-16 | Local engine floor honesty; decisions facade gets a second native engine, no hosted round-trip | Docs **Shipped** (12-23); engine doors Watch |
-| 543 | OR Decisions v1: keyed `questions` map + mixed `extract_*` + `multi_choice` questions/answers (SDK 1.3.321) on `POST /v1/decisions` (keep `/v1/extractions` as the alpha twin) | 4 | 3 | OpenRouter Decisions API v1 12-15 / SDK 1.3.321 | Local System One can judge+extract without a hosted OR round-trip | Watch (cap) |
+| 543 | OR Decisions v1: keyed `questions` map + mixed `extract_*` + `multi_choice` questions/answers (SDK 1.3.321) on `POST /v1/decisions` (keep `/v1/extractions` as the alpha twin) | 4 | 3 | OpenRouter Decisions API v1 12-15 / SDK 1.3.321 | Local System One can judge+extract without a hosted OR round-trip | Filed [#2779](https://github.com/naveenreddyalka/daari/issues/2779) |
 | 542 | GPT-6.3 Astra: catalog rates ($8/$40, cached $0.40, cache writes $10/$20; >272K whole-request $16/$60, cached $0.80; fast 2×, no Ultrafast; batch half-rate) + capability doors (Responses audio input — `input_audio` item shapes, `video_read`, persistent reasoning, `reasoning.persistent` on `/v1/models`) + healthcare configs (6.3-astra / 6.1-terra / 6-luna) + wrong-door honesty | 4 | 2 | OpenAI 12-11 / OR SDK 1.3.327 | Spend caps and routing honesty for the new frontier default; local tiers must not swallow audio/video doors | **Shipped** (12-26) |
-| 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip, never cached as complete), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | Filed [#2767](https://github.com/naveenreddyalka/daari/issues/2767) |
+| 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip, never cached as complete), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | **Shipped** (12-27) |
 | 540 | Docs/compare: vLLM floor → 0.35.0 GA (Py3.14 images, `/health_generate`, decisions/scoring routes, Responses tool search) | 2 | 1 | vLLM releases | Local runtime honesty for setup/compare docs | **Shipped** (12-23); 0.36.0 **Shipped** (554, 12-25) |
 | 533 | Compare floors → stable **1.115.0 GA** (12-22: Gateway Chat, MCP artifacts, per-key Allowed IPs — daari parity #2144 — identity-aware proxy JWT) + LTS **1.108.34** (exact-email SSO linking, `/v1/messages` guardrail fix); hold 1.116.0-rc.1; note MCP/OAuth SSRF wave + `scheduled_pricing` + `stream_ttft_timeout` parity. **LTS floor stale again 12-23: 1.108.35** fixes .34's Claude Code guardrail 400 + pass-through spend-log drop — bundle with next refresh | 3 | 1 | LiteLLM release notes | Honest LTS/GA pins for skip-LiteLLM buyers | **Shipped** (12-23); 1.115.1 / 1.108.35 **Shipped** (554, 12-25) |
 | 539 | Docs/setup: Ollama floor → **0.40.25 GA** (0.40.23–24: decision models, MolmoWeb2 browser agents, OpenAI-compat tool-calling fixes; 0.40.25: mlx draft-block verification, Mistral 5 NemoChonk import) | 2 | 1 | Ollama releases | Local runtime honesty for doctor/compare | **Shipped** (12-23); 0.40.26 **Shipped** (554, 12-25) |
 | 534 | Preserve `BatchImageGenerationResponse.id` on batch create + `/results` | 3 | 1 | OpenRouter Batches 12-01 | Overnight image jobs without hosted batch plane | **Shipped** (12-16, with 529) |
 | 535 | TEE routing door: honor `provider.tee` AND the new `:tee` model-slug suffix (encrypted inference, OR blog 12-21) on marketplace / OpenRouter legs; **defect**: `ProviderPreferences` has no `tee` field, so the constraint is silently dropped (no refusal, no `dropped_params`) | 4 | 2 | OpenRouter `:tee` launch 12-21 | Local tiers are the original "provider can't read your prompts" story; pass `tee` through on OR legs, refuse on non-TEE direct slots like `ZdrUnavailable` | Filed [#2773](https://github.com/naveenreddyalka/daari/issues/2773) |
-| 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) + `decisions` input modality on discovery (SDK 1.3.320) | 3 | 2 | OpenRouter 12-01 discovery / SDK 1.3.320 | Local catalog honesty for ASR/rerank clients | Watch (cap) |
-| 537 | Portkey 2.36/2.37 egress parity: blocked non-HTTP ports + exact `host:port` allowlist entries + MCP OAuth-URL https floor + 2.37 MCP-OAuth sign-in hardening + Prometheus bearer token; Decisions Gemini | 3 | 2 | Portkey 2.37.0 | daari already blocks IP-literal egress; allowlist is hostname-only today | Watch (cap) |
+| 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) + `decisions` input modality on discovery (SDK 1.3.320) | 3 | 2 | OpenRouter 12-01 discovery / SDK 1.3.320 | Local catalog honesty for ASR/rerank clients | Filed [#2780](https://github.com/naveenreddyalka/daari/issues/2780) |
+| 537 | Portkey 2.36/2.37 egress parity: blocked non-HTTP ports + exact `host:port` allowlist entries + MCP OAuth-URL https floor + 2.37 MCP-OAuth sign-in hardening + Prometheus bearer token; Decisions Gemini | 3 | 2 | Portkey 2.37.0 | daari already blocks IP-literal egress; allowlist is hostname-only today | Filed [#2781](https://github.com/naveenreddyalka/daari/issues/2781) |
 | 538 | OR SCIM-group guardrail assignments + capacity policies | 2 | 3 | OpenRouter Guardrails 12-03 | Demand-triggered cloud IdP / capacity plane | Watch (cap) |
 | 528 | Skip usage/spend rows for pre-authentication refusals | 4 | 2 | LiteLLM 1.111.1 / 1.108.21 | On-box ledger matches invoice without \$0 auth noise | **Shipped** (12-16) |
 | 529 | Preserve `BatchImageGeneration*` on batch create + `/results` | 3 | 2 | OpenRouter Batches 11-30 | Overnight image jobs without hosted batch plane | **Shipped** (12-16) |
@@ -122,12 +120,14 @@ lineage). Prior parity: `allowed_ips` (#2144) = 1.115; zero
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (backlog 3 — five filings: 541/545/546/547/550;
-pm +535): remaining watch **536–538, 543, 549** above (552 **Shipped**
-12-26; 542/555 **Shipped** 12-26; 548 **Shipped** 12-18;
-553 **Shipped** 12-24; 551 **Shipped** 12-25; 554 floors
+Watch rows (backlog 5 — five filings: 536/537/543/549/556):
+remaining watch **538** above (541 **Shipped** 12-27;
+546/547/550 **Shipped** 12-28; 552/542/555 **Shipped** 12-26;
+548 **Shipped** 12-18; 553 **Shipped** 12-24; 551/554
 **Shipped** 12-25; 533 + the 539/540/544 doc floors **Shipped**
-12-23); Kong **2.2.4** LTS-line
+12-23); Kong remainder after 556: `output_file_id` repeat-read
+metering + `ai-budget-status` (daari has `x-daari-budget-*`
+headers, no query endpoint); Kong **2.2.4** LTS-line
 MCP/A2A + stream-terminator fixes + **2.4.2** rate-limit counter
 compat (545); **Ollama native agent runtime** (`ollama agent`,
 rc1 PR 20443) — NOT in the 0.40.26 GA notes, watch the next
@@ -157,18 +157,19 @@ thinking-titles beta + Google Cloud Opus `speed:"fast"` stay
 watch after 551; Astra/Sol for Law + Rosalind (row 8); Kong
 Cedar / Token Vault / A2A / SCIM / Web IQ — demand-triggered.
 
-Verified this run (12-27): `resumption` + `stop_details` +
-`incomplete_content` landed (#2761) → 552 **Shipped**; live-DNS
-quartet fixed (#2766 closed #2729). For the five filings: zero
-`async_tools`/status handling; `mcp_egress.py` text-only join;
-zero `verified_zdr`/`data_policy`/`zdr_enforced`;
-`normalize_decisions_model("clef-2")` → `clef` misroute +
-`nemotron-3.5-decision`/`d3.1-nano` unknown; zero batch pricing
-factor while service-tier/background factors exist. Stale prune:
-545's models-list filtering already shipped (#708 lineage).
-Landscape flat (LiteLLM 1.115.1 / 1.116.0-rc.1 hold, Ollama
-0.40.26, vLLM 0.36.0, llama.cpp b13733 b-tags, Anthropic 12-22,
-OpenAI 12-21, Kong 2.4.2, Portkey 2.37.0, OR SDK 1.3.356).
+Verified this run (12-28): 541/550/547/546 all landed
+(#2775–#2778) → **Shipped**. For the five filings: decisions
+`questions` list-only, unknown types default to boolean, zero
+`multi_choice`/`extract_*` (543); zero ASR/rerank discovery
+doors (536); hostname-only allowlist with early return — any
+port/scheme passes on allowlisted hosts, no non-default-port
+refusal, no OAuth https floor (537); shadow = #318 config knobs
+only (549); zero scrub/pii in `providers/mcp_egress.py` while
+guardrail argument checks (#317) exist there (556). Landscape
+flat (LiteLLM 1.115.1 / 1.116.0-rc.1 hold, Ollama 0.40.26, vLLM
+0.36.0, llama.cpp b13759 b-tags, Anthropic 12-22, OpenAI 12-21,
+Kong 2.4.2, Portkey 2.37.0, OR SDK 1.3.356; semantic-router
+1.5.1/1.6.0 library-plane only).
 Shipped bands compact-to-fit + MCP grant + BYOK triad + speech
 batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 `tool_search_call` + cancelled-Responses + pre-auth spend (528).
@@ -190,52 +191,57 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
    LTS-line MCP/stream fixes; Ollama native agent runtime (539,
    slipped from the 0.40.26 GA — watch the next release);
    1.116.0-rc.1 hold.
-3. **Retention honesty** — Safety Retention openai (518) +
-   google/other (524) **Shipped**; data-policy floor (Shipped);
-   zero_retention (Shipped); EFS / image ZDR; Verified ZDR sieve +
-   current-key `data_policy` **Filed** (547 → #2769, 12-27); TEE
-   door `provider.tee` + `:tee` slug **Filed** (535 → #2773, 12-27
-   pm — silent-drop defect); Opus 5.6 30-day / ZDR
-   floor (551, **Shipped** 12-25).
+3. **Retention + egress honesty** — Safety Retention openai
+   (518) + google/other (524), data-policy floor, zero_retention,
+   Opus 5.6 30-day / ZDR floor (551) all **Shipped**; Verified
+   ZDR sieve **Shipped** (547, 12-28); TEE door **Filed** (535 →
+   #2773, silent-drop defect); port-aware egress allowlist + MCP
+   OAuth https floor **Filed** (537 → #2781); MCP egress PII
+   scrub **Filed** (556 → #2783).
 4. **Frontier / batch wire-shape + local decisions** — speech
    `languages` (553), Claude 5.6 wave (551), interleaved thinking
    (555), GPT-6.3 doors (542), Resumable Messages (552), batch
-   image schemas (529/534) all **Shipped**; Messages async tools
-   **Filed** (541 → #2767); MCP tool-result images **Filed**
-   (550 → #2768); Ollama-GA decision models + clef-2 misroute
-   **Filed** (546 → #2770); OR Decisions v1 unify (543); shadow
-   routing onto local tiers (549); STT/rerank discovery (536);
-   Portkey MCP auth-URL (537); gpt-6.2-cyber demand.
+   image schemas (529/534), Messages async tools (541, 12-27),
+   MCP tool-result images (550, 12-28), Ollama-GA decision models
+   (546, 12-28) all **Shipped**; OR Decisions v1 unify **Filed**
+   (543 → #2779); STT/rerank discovery **Filed** (536 → #2780);
+   shadow routing onto local tiers **Filed** (549 → #2782);
+   batch-rate billing open (545 → #2771); gpt-6.2-cyber demand.
 5. **Hermetic fences + demand row 8** — all prior-wave fences
    **drained** (12-26 → 12-27: #2457/#2466/#2544/#2556/#2567);
-   live-DNS hermeticity fixed (#2766). OR SCIM/capacity (538) and
+   live-DNS hermeticity fixed (#2766). OR SCIM/capacity (538),
+   Kong `output_file_id` metering + `ai-budget-status`, and
    DCR / A2A / Realtime / FIPS / BAA only on buyer pull.
 
 ---
 
 ## Changelog
 
-- **2026-12-27 pm (TEE silent-drop defect filed)** — Eligible
-  **8** (8–19 band) → **one** filing: 535 → #2773 after
-  verifying `provider.tee` is dropped on parse and on the OR
-  forward. Outward: fourth flat window (only llama.cpp b13734/
-  b13735 b-tags; Anthropic 12-22, OpenAI 12-21, OR blog 12-21,
-  LiteLLM 1.115.1 / 1.116.0-rc.1, Ollama 0.40.26, vLLM 0.36.0,
-  OR SDK 1.3.356 all hold).
+- **2026-12-28 (overnight drain → five more watch promotions)** —
+  Inward: four of the 12-27 five **Shipped overnight** — async
+  tools (541 → #2775), MCP tool images (550 → #2776), Verified
+  ZDR sieve (547 → #2777), Ollama-GA decision models (546 →
+  #2778). Eligible **5** (<8 window) → filed **five**: OR
+  Decisions v1 keyed map + `multi_choice`/`extract_*` (543 →
+  #2779), ASR/rerank discovery doors (536 → #2780), port-aware
+  egress allowlist + OAuth https floor (537 → #2781), shadow
+  routing onto local tiers (549 → #2782), MCP egress PII scrub
+  (new 556 → #2783, Kong 2.4.0 sanitizer parity). Outward: fifth
+  flat window; only mover semantic-router 1.5.1/1.6.0 (12-28,
+  library plane — daari L1 cosine verified, never file).
 
-- **2026-12-27 (backlog drained to 3 → five watch promotions)** —
-  Inward: 552 Resumable Messages **Shipped** (#2761); live-DNS
-  hermeticity regression fixed (#2766 closed #2729); fences
-  #2762–#2765 drained the last prior waves. Eligible **3** —
-  first <8 window → filed **five**: async tools (541 → #2767),
-  MCP tool images (550 → #2768), Verified ZDR sieve (547 →
-  #2769), Ollama-GA decision models + live `clef-2` → `clef`
-  misroute (546 → #2770), batch-rate billing 2× overstatement
-  (545 narrowed → #2771; models-list half pruned as already
-  shipped). Outward: third consecutive flat window — everything
-  holds (LiteLLM 1.115.1 / 1.108.35 / 1.116.0-rc.1, Ollama
-  0.40.26, vLLM 0.36.0, Kong 2.4.2, Portkey 2.37.0, OR SDK
-  1.3.356, Anthropic 12-22, OpenAI 12-21).
+- **2026-12-27 am + pm (backlog drained to 3 → five watch
+  promotions; TEE defect)** — Inward: 552 Resumable Messages
+  **Shipped** (#2761); live-DNS hermeticity fixed (#2766 closed
+  #2729); fences #2762–#2765 drained the last prior waves.
+  Eligible **3** — first <8 window → filed **five**: async tools
+  (541 → #2767), MCP tool images (550 → #2768), Verified ZDR
+  sieve (547 → #2769), Ollama-GA decision models + live `clef-2`
+  → `clef` misroute (546 → #2770), batch-rate billing 2×
+  overstatement (545 narrowed → #2771). **PM:** one filing — TEE
+  door 535 → #2773 on a verified silent-drop defect
+  (`parse_provider({"tee": true})` → `None`, OR forward strips
+  `tee`). Outward both runs: flat everywhere.
 
 - **2026-12-26 am + pm (interleaved thinking + GPT-6.3 Astra
   Shipped; Resumable Messages filed)** — Inward: 555 **Shipped**
