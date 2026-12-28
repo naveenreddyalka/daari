@@ -373,10 +373,11 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
     # Local decisions judges when systemone path is live (#1619).
     systemone = getattr(settings, "systemone", None)
     if bool(getattr(systemone, "enabled", True)):
-        from daari.gateway.decisions import local_decisions_models
+        from daari.gateway.decisions import VISION_LOCAL_MODELS, local_decisions_models
 
         for model_id in sorted(local_decisions_models(settings)):
-            add(model_id, "ollama", ("decision",))
+            caps = ("decision", "vision") if model_id in VISION_LOCAL_MODELS else ("decision",)
+            add(model_id, "ollama", caps)
 
     # OpenAI Live duration catalog — discovery honesty only (#2394).
     for model_id in _LIVE_CATALOG_MODELS:
