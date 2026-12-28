@@ -1,14 +1,14 @@
 # GTM weekly report
 
-Generated: `2026-12-21T21:56:39Z`
+Generated: `2026-12-28T23:39:42Z`
 
 Refresh: `python scripts/gtm_scoreboard.py --report`
 
 ## Verdict
 
-41 unique viewers and 52 views over 14 days. 3984 clones (76.6x more clones than views) — treat clones as automation, not humans.
+50 unique viewers and 66 views over 14 days. 3368 clones (51.0x more clones than views) — treat clones as automation, not humans.
 
-Stars 3. Forks 0. PyPI 22 last week / 135 last 30 days.
+Stars 3. Forks 0. PyPI 13 last week / 143 last 30 days.
 
 ## Shipped
 
