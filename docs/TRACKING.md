@@ -11558,6 +11558,23 @@ rather than dropping the tool. Anthropic model cards add
 `tests/unit/test_anthropic_async_tools.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### MCP tool-result images reach vision-capable tiers ([#2768](https://github.com/naveenreddyalka/daari/issues/2768))
+
+<!-- tracking:#2768 -->
+**Status:** Done (2026-12-28). `McpEgressProvider.call_tool(..., vision=True)`
+keeps `type: "image"` result items (MCP `data`/`mimeType` or Anthropic
+`source` base64/url shapes) on `InternalResponse.tool_images`; server-side
+MCP rounds (`/v1/responses`, `/v1/messages`) set `vision` from the
+capability catalog for the model that issued the tool call and attach the
+images to the `tool` message. Non-vision tiers keep the `[image:<mime>]`
+placeholder and log `mcp_egress_images_dropped` (`count`, `mime_types`,
+`reason: non_vision_tier`). An image whose payload exceeds
+`integrations.mcp_egress.max_result_chars` is dropped whole (never truncated
+mid-base64) with `reason: oversized`. Images are taken from the
+guardrail-checked result, so a blocked result carries none. Covered by
+`tests/unit/test_mcp_egress_images.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

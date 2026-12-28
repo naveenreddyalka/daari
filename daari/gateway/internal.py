@@ -362,3 +362,5 @@ class InternalResponse(BaseModel):
     # Anthropic Resumable Messages pause fields from L6 (#2759). None on local tiers.
     stop_details: dict[str, Any] | None = None
     incomplete_content: list[dict[str, Any]] | None = None
+    # MCP egress tools/call image items kept for a vision-capable tier (#2768).
+    tool_images: list[ContentImage] | None = None

@@ -185,6 +185,20 @@ def _parse_arguments(raw: Any) -> dict[str, Any]:
     return {}
 
 
+def _tier_supports_vision(ctx: Any, result: InternalResponse) -> bool:
+    """True when the model that issued the tool calls declares ``vision`` (#2768)."""
+    from daari.router.capabilities import catalog_from_settings
+
+    settings = getattr(ctx, "settings", None)
+    model = result.daari_meta.model or result.model
+    if settings is None or not model:
+        return False
+    try:
+        return "vision" in catalog_from_settings(settings).for_model(str(model))
+    except Exception:  # noqa: BLE001 — capability lookup must never break a round
+        return False
+
+
 async def run_server_side_mcp_rounds(
     ctx: Any,
     request: InternalRequest,
@@ -221,9 +235,11 @@ async def run_server_side_mcp_rounds(
                 tool_calls=tool_calls,
             )
         )
+        vision = _tier_supports_vision(ctx, current)
         for call, server_id, tool_name, raw_args in mcp_calls:
             call_id = str(call.get("id") or f"call_{server_id}_{tool_name}")
             provider = _provider_for(ctx, server_id)
+            tool_images: list[Any] = []
             if provider is None:
                 tool_content = f"mcp server '{server_id}' is not available"
             else:
@@ -231,10 +247,17 @@ async def run_server_side_mcp_rounds(
                     request,
                     tool=tool_name,
                     arguments=_parse_arguments(raw_args),
+                    vision=vision,
                 )
                 tool_content = egress_result.content or ""
+                tool_images = list(egress_result.tool_images or [])
             messages.append(
-                Message(role="tool", content=tool_content, tool_call_id=call_id)
+                Message(
+                    role="tool",
+                    content=tool_content,
+                    tool_call_id=call_id,
+                    images=tool_images,
+                )
             )
 
         log_gateway_event(
