@@ -29,6 +29,7 @@ from daari.gateway.provider_prefs import (
     require_zdr_retention_ok,
     require_zdr_slot,
     safety_retention_dial_for,
+    slot_is_verified_zdr,
 )
 from daari.observability.trace import add_step
 from daari.router.breaker_redis import share_key_for
@@ -415,6 +416,17 @@ def _prefs_with_floors(request: InternalRequest, slots: list[ProviderSlot]) -> A
     return prefs
 
 
+def _sieve_zdr_slots(prefs: Any, slots: list[ProviderSlot]) -> list[ProviderSlot]:
+    """Keep zdr (and, under verified_zdr, Verified-ZDR-tier) slots (#2769)."""
+    if prefs is None or not prefs.zdr:
+        return slots
+    verified = bool(getattr(prefs, "verified_zdr", False))
+    add_step("zdr_enforced", verified=verified)
+    if verified:
+        return [slot for slot in slots if slot_is_verified_zdr(slot)]
+    return [slot for slot in slots if slot.zdr]
+
+
 def _key_for_slot(slot: ProviderSlot, request: InternalRequest) -> str | None:
     """Resolve per-attempt key; team/key BYOK overrides slot rotation (#2216)."""
     bound = getattr(request.meta, "frontier_api_key", None)
@@ -461,6 +473,7 @@ class ProviderSlot:
     keys: list[str]
     weight: float = 1.0
     zdr: bool = False
+    verified_zdr: bool = False
     safety_retention: bool = False
     provisional: bool = False
     region: str = ""
@@ -598,8 +611,7 @@ class FrontierPool:
         gated_prefs = _prefs_with_floors(request, self.slots)
         require_zdr_slot(gated_prefs, self.slots)
         slots = list(self.slots)
-        if gated_prefs is not None and gated_prefs.zdr:
-            slots = [slot for slot in slots if slot.zdr]
+        slots = _sieve_zdr_slots(gated_prefs, slots)
         gate_request = (
             request.model_copy(update={"provider": gated_prefs})
             if gated_prefs is not request.provider
@@ -886,8 +898,7 @@ class FrontierPool:
         gated_prefs = _prefs_with_floors(request, self.slots)
         require_zdr_slot(gated_prefs, self.slots)
         slots = list(self.slots)
-        if gated_prefs is not None and gated_prefs.zdr:
-            slots = [slot for slot in slots if slot.zdr]
+        slots = _sieve_zdr_slots(gated_prefs, slots)
         gate_request = (
             request.model_copy(update={"provider": gated_prefs})
             if gated_prefs is not request.provider
@@ -1182,6 +1193,7 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
                 keys=keys,
                 weight=max(0.0, float(entry.weight)),
                 zdr=bool(getattr(entry, "zdr", False)),
+                verified_zdr=bool(getattr(entry, "verified_zdr", False)),
                 safety_retention=bool(getattr(entry, "safety_retention", False)),
                 provisional=bool(getattr(entry, "provisional", False)),
                 region=str(getattr(entry, "region", "") or ""),

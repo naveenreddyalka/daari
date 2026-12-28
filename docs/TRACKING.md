@@ -11575,6 +11575,23 @@ guardrail-checked result, so a blocked result carries none. Covered by
 `tests/unit/test_mcp_egress_images.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Verified ZDR sieve ([#2769](https://github.com/naveenreddyalka/daari/issues/2769))
+
+<!-- tracking:#2769 -->
+**Status:** Done (2026-12-28). `provider.verified_zdr: true` (request body, or
+`frontier.providers[].provider_floor.verified_zdr`) implies `zdr` and limits
+L6 legs to slots declaring `verified_zdr: true` (plus `zdr: true`). When no such
+slot remains the request fails 400 with the `ZdrUnavailable` pattern; local
+tiers always satisfy it. `verified_zdr: true` with an explicit `zdr: false` is
+a 400. The flag is a daari-side sieve and is not forwarded to OpenRouter (which
+receives `zdr: true`). `POST /introspect` now reports `data_policy` (`zdr`,
+`verified_zdr`, `local_only`, Safety Retention dials) — the policy every L6
+leg enforces for the key, derived from slot floors and frontier dials, since
+keys and teams carry no per-key ZDR config yet. Traces record `zdr_enforced`
+(request ZDR or a `zdr_enforced` frontier step), and
+`GET /v1/daari/traces?zdr_enforced=true|false` filters on it. Covered by
+`tests/unit/test_verified_zdr.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

@@ -737,6 +737,8 @@ class ProviderFloorConfig(BaseModel):
     """
 
     zdr: bool | None = None
+    # Verified-ZDR tier only (#2769); implies zdr.
+    verified_zdr: bool | None = None
     data_collection: Literal["deny"] | None = None
     only: list[str] | None = None
     ignore: list[str] | None = None
@@ -749,6 +751,7 @@ class ProviderFloorConfig(BaseModel):
         return any(
             (
                 self.zdr is True,
+                self.verified_zdr is True,
                 self.data_collection is not None,
                 bool(self.only),
                 bool(self.ignore),
@@ -774,6 +777,8 @@ class FrontierProviderConfig(BaseModel):
     cooldown_seconds: float = 30.0
     # Zero-data-retention. Required when the client sends `provider.zdr`.
     zdr: bool = False
+    # Endpoint is on OpenRouter's Verified ZDR tier. Required for `provider.verified_zdr` (#2769).
+    verified_zdr: bool = False
     # True when this ZDR-capable OpenAI / OpenRouter slot uses OpenAI Safety
     # Retention (abuse-prevention retention, no training) rather than full ZDR (#2540).
     safety_retention: bool = False

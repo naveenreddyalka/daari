@@ -852,6 +852,12 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                     raise HTTPException(status_code=400, detail=str(exc)) from exc
                 request.state.deferred_tool_catalog = deferred_catalog
                 internal_tools = responses_tools_to_openai(resolved) or None
+            from daari.gateway.provider_prefs import VerifiedZdrConflict
+
+            try:
+                provider_prefs = parse_provider(body.provider)
+            except VerifiedZdrConflict as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
             internal = InternalRequest(
                 messages=internal_messages,
                 tools=internal_tools,
@@ -860,7 +866,7 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 stream=False,
                 meta=meta,
                 sampling=SamplingParams.from_anthropic_body(body.model_dump()),
-                provider=parse_provider(body.provider),
+                provider=provider_prefs,
             )
             apply_service_tier_allowlist_degrade(body, request, internal)
             if (

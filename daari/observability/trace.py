@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS traces (
     tier TEXT,
     category TEXT,
     steps TEXT NOT NULL,
-    team_id TEXT NOT NULL DEFAULT ''
+    team_id TEXT NOT NULL DEFAULT '',
+    zdr_enforced INTEGER NOT NULL DEFAULT 0
 )
 """
 
@@ -101,6 +102,10 @@ class TraceStore:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_traces_team ON traces (team_id)"
         )
+        if "zdr_enforced" not in cols:
+            conn.execute(
+                "ALTER TABLE traces ADD COLUMN zdr_enforced INTEGER NOT NULL DEFAULT 0"
+            )
 
     def save(
         self,
@@ -109,16 +114,20 @@ class TraceStore:
         tier: str | None = None,
         category: str | None = None,
         team_id: str | None = None,
+        zdr_enforced: bool = False,
     ) -> None:
         if not self.enabled:
             return
+        enforced = bool(zdr_enforced) or any(
+            step.get("step") == "zdr_enforced" for step in trace.steps
+        )
         try:
             with self._lock, self._connect() as conn:
                 self._ensure_team_column(conn)
                 conn.execute(
                     "INSERT OR REPLACE INTO traces"
-                    " (trace_id, ts, tier, category, steps, team_id)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    " (trace_id, ts, tier, category, steps, team_id, zdr_enforced)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         trace.trace_id,
                         datetime.now(timezone.utc).isoformat(),
@@ -126,6 +135,7 @@ class TraceStore:
                         category,
                         json.dumps(trace.steps),
                         (team_id or "").strip(),
+                        1 if enforced else 0,
                     ),
                 )
                 conn.execute(
@@ -143,7 +153,7 @@ class TraceStore:
             with self._lock, self._connect() as conn:
                 self._ensure_team_column(conn)
                 row = conn.execute(
-                    "SELECT trace_id, ts, tier, category, steps, team_id"
+                    "SELECT trace_id, ts, tier, category, steps, team_id, zdr_enforced"
                     " FROM traces WHERE trace_id = ?",
                     (trace_id,),
                 ).fetchone()
@@ -158,27 +168,36 @@ class TraceStore:
             "category": row[3],
             "steps": json.loads(row[4]),
             "team_id": row[5] or "",
+            "zdr_enforced": bool(row[6]),
         }
 
-    def list(self, limit: int = 20, *, team_id: str | None = None) -> list[dict[str, Any]]:
+    def list(
+        self,
+        limit: int = 20,
+        *,
+        team_id: str | None = None,
+        zdr_enforced: bool | None = None,
+    ) -> list[dict[str, Any]]:
         if not self.enabled:
             return []
+        clauses: list[str] = []
+        params: list[Any] = []
+        wanted = (team_id or "").strip()
+        if wanted:
+            clauses.append("team_id = ?")
+            params.append(wanted)
+        if zdr_enforced is not None:
+            clauses.append("zdr_enforced = ?")
+            params.append(1 if zdr_enforced else 0)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         try:
             with self._lock, self._connect() as conn:
                 self._ensure_team_column(conn)
-                wanted = (team_id or "").strip()
-                if wanted:
-                    rows = conn.execute(
-                        "SELECT trace_id, ts, tier, category, team_id FROM traces"
-                        " WHERE team_id = ? ORDER BY seq DESC LIMIT ?",
-                        (wanted, max(1, limit)),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        "SELECT trace_id, ts, tier, category, team_id FROM traces"
-                        " ORDER BY seq DESC LIMIT ?",
-                        (max(1, limit),),
-                    ).fetchall()
+                rows = conn.execute(
+                    "SELECT trace_id, ts, tier, category, team_id, zdr_enforced FROM traces"
+                    f"{where} ORDER BY seq DESC LIMIT ?",
+                    (*params, max(1, limit)),
+                ).fetchall()
         except Exception:
             return []
         return [
@@ -188,6 +207,7 @@ class TraceStore:
                 "tier": row[2],
                 "category": row[3],
                 "team_id": row[4] or "",
+                "zdr_enforced": bool(row[5]),
             }
             for row in rows
         ]
