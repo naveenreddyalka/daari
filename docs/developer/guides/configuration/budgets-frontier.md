@@ -535,6 +535,20 @@ written on the spend row and is groupable via `daari report --group-by
 completion_window`. Unknown windows log `completion_window_ignored` and bill
 1.0×. Non-background requests ignore `completion_window` for billing.
 
+### Batch discount
+
+Frontier (L6) chat items executed through `/v1/batches` on OpenAI, Anthropic,
+or OpenRouter bill at **0.5×** the per-model catalog rate. Batch is an
+exclusive pricing mode: `service_tier`, Anthropic fast speed, and background
+`completion_window` multipliers are not stacked on it, while the regional
+processing uplift still applies. A provider-reported `usage.cost` on a batch
+item is scaled by the same factor. Other providers and local tiers (L0–L5)
+are unchanged.
+
+The discounted amount feeds budget headers, budget webhooks, and the
+Prometheus cost counters. Spend rows record the multiplier in `batch_factor`
+(`0` when no batch discount applied) and are groupable by that column.
+
 Virtual keys and teams may also set `allowed_service_tiers` (intersected,
 most restrictive) so expensive tiers cannot be requested without governance;
 see [virtual keys](../features/virtual-keys.md#service-tier-allowlists).

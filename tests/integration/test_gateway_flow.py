@@ -7395,6 +7395,61 @@ async def test_traces_list_filters_zdr_enforced(app):
     }
 
 
+@pytest.mark.asyncio
+async def test_batch_item_bills_frontier_at_batch_discount(settings, tmp_path, monkeypatch):
+    """#2771: a /v1/batches frontier item lands on the ledger at 0.5× list."""
+    from daari.pricing import cost_usd
+    from daari.router.frontier_pool import FrontierPool
+    from tests.integration import test_wave_1119_afternoon_gateway as wave
+
+    wave._enable_l6(settings, wave.GPT62)
+    wave._enable_spend(settings, tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    application = wave._app(settings)
+    wave._wire_openai(application, monkeypatch, {}, model=wave.GPT62, tokens=wave.TOKENS)
+    router = application.state.ctx.router
+    pool = FrontierPool.from_single(router.frontier)
+    pool.slots[0].id = "primary"
+    router.frontier.provider = "primary"
+    router.frontier = pool
+
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        created = await client.post(
+            "/v1/batches",
+            json={
+                "endpoint": "/v1/chat/completions",
+                "requests": [
+                    {"model": wave.GPT62, "messages": [{"role": "user", "content": "batch me"}]}
+                ],
+            },
+            headers=META_HEADERS,
+        )
+        assert created.status_code == 200, created.text
+        batch_id = created.json()["id"]
+        for _ in range(100):
+            final = (await client.get(f"/v1/batches/{batch_id}", headers=META_HEADERS)).json()
+            if final["status"] in {"completed", "failed", "cancelled"}:
+                break
+            await asyncio.sleep(0.02)
+        assert final["status"] == "completed", final
+        stats = (await client.get("/v1/daari/stats", headers=META_HEADERS)).json()
+
+    (row,) = [r for r in wave._spend_rows(application) if r["tier"] == "L6"]
+    standard = cost_usd(
+        wave.GPT62,
+        int(row["input_tokens"]),
+        int(row["output_tokens"]),
+        settings.pricing,
+        fallback_per_1k=float(settings.usage.frontier_price_per_1k_tokens or 0.002),
+    )
+    assert row["provider"] == "primary"
+    assert row["batch_factor"] == pytest.approx(0.5)
+    assert row["cost_usd"] == pytest.approx(standard * 0.5, abs=1e-7)
+    assert stats["batch_discount_applied"] == {"openai": 1}
+
+
 def _tee_app(settings, monkeypatch, *, openrouter: bool, low_confidence: bool = True):
     import httpx
 

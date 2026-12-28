@@ -44,6 +44,8 @@ from daari.observability.tokens import ollama_token_usage, response_token_usage
 from daari.observability.usage import UsageLedger
 from daari.policy.engine import PolicyEngine
 from daari.pricing import (
+    batch_factor,
+    batch_pricing_provider,
     cost_breakdown,
     cost_usd,
     is_ollama_cloud_model,
@@ -1744,6 +1746,19 @@ class Router:
             if getattr(response.daari_meta, "service_tier_from_upstream", False)
             else None
         )
+        batch_provider = self._batch_provider_for(request, response)
+        if bound is not None:
+            bound.batch_provider = batch_provider
+        if batch_provider is not None and response.daari_meta.cost_usd is not None:
+            # Batch items run synchronously upstream, so a reported cost is
+            # still the on-demand price.
+            meta = response.daari_meta
+            scale = batch_factor(batch_provider)
+            meta.cost_usd = float(meta.cost_usd) * scale
+            if meta.cost_input_usd is not None:
+                meta.cost_input_usd = float(meta.cost_input_usd) * scale
+            if meta.cost_output_usd is not None:
+                meta.cost_output_usd = float(meta.cost_output_usd) * scale
         # When the provider omitted usage.cost, bill from pricing + request TTL (#1843).
         if (
             response.daari_meta.cost_usd is None
@@ -1759,6 +1774,7 @@ class Router:
                 region_pin=getattr(request.meta, "region_pin", None),
                 usage_speed=getattr(response.daari_meta, "usage_speed", None),
                 completion_window=getattr(request.meta, "completion_window", None),
+                batch_provider=batch_provider,
             )
             agent_usage = getattr(response.daari_meta, "agent_usage", None)
             if isinstance(agent_usage, list) and agent_usage:
@@ -1804,6 +1820,7 @@ class Router:
                 region_pin=getattr(request.meta, "region_pin", None),
                 usage_speed=getattr(response.daari_meta, "usage_speed", None),
                 completion_window=getattr(request.meta, "completion_window", None),
+                batch_provider=batch_provider,
             )
             spent = float(response.daari_meta.cost_usd)
             if parts.total > 0:
@@ -1824,6 +1841,14 @@ class Router:
             in_usd, out_usd = 0.0, 0.0
         self.metrics.record_cost(input_usd=in_usd, output_usd=out_usd)
         self._record_regional_uplift(request, response)
+        batch_kwargs: dict[str, float] = {}
+        if batch_provider is not None:
+            factor = batch_factor(batch_provider)
+            billed = float(response.daari_meta.cost_usd or 0.0)
+            self.metrics.record_batch_discount(
+                provider=batch_provider, discount_usd=billed / factor - billed
+            )
+            batch_kwargs["batch_factor"] = factor
         # Linked billing: stamp bill_to; zero usage tokens so org budgets ignore
         # customer-paid legs while the spend ledger keeps catalog cost (#2403).
         from daari.router.anthropic_messages import bill_to_for_policy
@@ -1856,6 +1881,7 @@ class Router:
             cached_tokens=response.daari_meta.cached_tokens,
             cache_write_tokens=response.daari_meta.cache_write_tokens,
             reported_cost=0.0 if customer_paid else response.daari_meta.cost_usd,
+            **batch_kwargs,
         )
         perf = getattr(self, "performance_ledger", None)
         if perf is not None:
@@ -1870,6 +1896,30 @@ class Router:
                 maybe_fire(perf, metrics=self.metrics)
             except Exception:
                 pass
+
+    def _batch_provider_for(
+        self, request: InternalRequest, response: InternalResponse
+    ) -> str | None:
+        """Provider whose batch discount prices this serve, or None (#2771)."""
+        meta = response.daari_meta
+        if not getattr(request.meta, "batch_pricing", False):
+            return None
+        if (meta.tier or "").upper() != "L6":
+            return None
+        provider = meta.provider_id
+        frontier = getattr(self, "frontier", None)
+        slot_id = getattr(meta, "frontier_slot_id", None) or provider
+        executor = None
+        slots = getattr(frontier, "slots", None)
+        if isinstance(slots, (list, tuple)):
+            for slot in slots:
+                if getattr(slot, "id", None) == slot_id:
+                    executor = getattr(slot, "executor", None)
+                    break
+        elif frontier is not None and getattr(frontier, "provider", None) == provider:
+            executor = frontier
+        base_url = getattr(executor, "base_url", None)
+        return batch_pricing_provider(provider, base_url if isinstance(base_url, str) else None)
 
     def _record_regional_uplift(
         self, request: InternalRequest, response: InternalResponse

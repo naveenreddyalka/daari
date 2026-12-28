@@ -203,6 +203,8 @@ class RequestMeta(BaseModel):
     responses_instructions: str | None = None
     # Background Responses ``completion_window`` (``2h`` / ``8h``) for ledger (#2377).
     completion_window: str | None = None
+    # Set only by the batches facade so L6 serves bill at the batch rate (#2771).
+    batch_pricing: bool = False
     # The client slug ended in ``:tee``; kept after routing rewrites the model (#2773).
     tee_slug: bool = False
     # Responses cancel/disconnect: settle only when the provider already reported

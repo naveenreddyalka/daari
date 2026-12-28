@@ -495,6 +495,7 @@ async def _execute_batch_chat_body(
         key_id=gov.key_id if gov else None,
         team_id=gov.team_id if gov else None,
         cache_scope=(gov.cache_scope if gov and gov.cache_scope else "global"),
+        batch_pricing=True,
     )
     apply_cost_tier(body, meta)
     # Lifecycle denial before admission so a retired id does not take a slot (#1701).
@@ -2486,6 +2487,8 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     "cost_output_usd": 0.0,
                     "regional_processing_applied": {},
                     "regional_processing_uplift_usd": {},
+                    "batch_discount_applied": {},
+                    "batch_discount_usd": {},
                     "frontier_binding": {},
                     "http_5xx_failover": {},
                     "finish_reason": {},
@@ -2576,6 +2579,16 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     for region, amount in dict(
                         full.get("regional_processing_uplift_usd") or {}
                     ).items()
+                },
+                "batch_discount_applied": {
+                    str(provider): int(count)
+                    for provider, count in dict(
+                        full.get("batch_discount_applied") or {}
+                    ).items()
+                },
+                "batch_discount_usd": {
+                    str(provider): float(amount)
+                    for provider, amount in dict(full.get("batch_discount_usd") or {}).items()
                 },
                 "frontier_binding": dict(full.get("frontier_binding") or {}),
                 "http_5xx_failover": {

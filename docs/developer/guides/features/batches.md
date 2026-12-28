@@ -31,7 +31,14 @@ batch drain items stay **platform-paid**: an item (or creating-request snapshot)
 with `bill_to=user_profile` fails closed as `invalid_request_error` (sibling
 items still run). Use `bill_to=self` or omit `billing_policy` on batch work.
 
+## Batch discount
+
+Chat items served by an OpenAI, Anthropic, or OpenRouter frontier provider
+are metered at 0.5× list. See
+[batch discount](../configuration/budgets-frontier.md#batch-discount).
+
 ## Chat annotations (citations)
+
 
 OpenRouter's batch schemas (`ChatAnnotation`, `ChatFileAnnotation`,
 `ChatUrlCitationAnnotation`, `ChatWebSearchCitationAnnotation`) attach citation

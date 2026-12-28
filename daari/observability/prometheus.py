@@ -353,6 +353,26 @@ def render_prometheus(
             f"{float(amount or 0.0)}"
         )
 
+    lines.append(
+        "# HELP daari_batch_discount_applied_total Frontier batch items billed "
+        "at the provider batch discount, by provider."
+    )
+    lines.append("# TYPE daari_batch_discount_applied_total counter")
+    for provider, count in sorted((snap.get("batch_discount_applied") or {}).items()):
+        lines.append(
+            f"daari_batch_discount_applied_total{_labels(provider=str(provider))} {int(count)}"
+        )
+    lines.append(
+        "# HELP daari_batch_discount_usd_total Cumulative USD waived by the provider "
+        "batch discount (billed / factor - billed), by provider."
+    )
+    lines.append("# TYPE daari_batch_discount_usd_total counter")
+    for provider, amount in sorted((snap.get("batch_discount_usd") or {}).items()):
+        lines.append(
+            f"daari_batch_discount_usd_total{_labels(provider=str(provider))} "
+            f"{float(amount or 0.0)}"
+        )
+
     lines.append("# HELP daari_upstream_retries_total Transient upstream failures retried.")
     lines.append("# TYPE daari_upstream_retries_total counter")
     lines.append(f"daari_upstream_retries_total {snap.get('upstream_retries', 0)}")

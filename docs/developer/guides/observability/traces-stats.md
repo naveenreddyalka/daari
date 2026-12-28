@@ -79,6 +79,8 @@ maps empty (`{}`); team-scoped stats zero them like the other fleet-wide
 counters. Prometheus counterparts are
 `daari_regional_processing_applied_total{region}` /
 `daari_regional_processing_uplift_usd_total{region}`.
+`batch_discount_applied` and `batch_discount_usd` are provider → count / USD
+maps for frontier batch items billed at the provider batch discount.
 `frontier_binding` maps `"<source>:<outcome>"` → count for team/key BYOK
 frontier bindings consumed at L6: `source` is `key` or `team` (whichever
 layer supplied that binding side; key wins), `outcome` is `signed` (an L6
