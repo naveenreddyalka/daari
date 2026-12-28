@@ -139,6 +139,18 @@ class DecisionLevel(BaseModel):
 # OpenAI Decisions GA ceiling (was 200 in public beta) (#1886).
 _MAX_DECISIONS_QUESTIONS = 400
 
+_JUDGMENT_TYPES = ("predicate", "noul", "choice", "score", "multi_choice", "box")
+
+
+def _extract_types() -> tuple[str, ...]:
+    from daari.gateway.extractions import DECISIONS_EXTRACT_TYPES
+
+    return DECISIONS_EXTRACT_TYPES
+
+
+def _decision_types() -> tuple[str, ...]:
+    return _JUDGMENT_TYPES + _extract_types()
+
 
 class DecisionQuestion(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -149,6 +161,7 @@ class DecisionQuestion(BaseModel):
     instructions: str | list[Any]
     choices: list[DecisionChoiceOption] | None = None
     levels: list[DecisionLevel] | None = None
+    criteria: dict[str, Any] | list[Any] | None = None
 
 
 class DecisionsRequest(BaseModel):
@@ -160,6 +173,49 @@ class DecisionsRequest(BaseModel):
     input_json: Any | None = None
     questions: list[DecisionQuestion] = Field(min_length=1, max_length=_MAX_DECISIONS_QUESTIONS)
     user: str | None = None
+    reference_date: str | None = None
+    questions_map: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _flatten_questions_map(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        questions = data.get("questions")
+        if not isinstance(questions, dict):
+            return {**data, "questions_map": False}
+        data = {**data, "questions_map": True}
+        flat: list[dict[str, Any]] = []
+        for key, question in questions.items():
+            name = str(key).strip()
+            if not name:
+                raise ValueError("Question names must be non-empty")
+            if not isinstance(question, dict):
+                raise ValueError(f"questions.{name} must be an object")
+            instructions = question.get("instructions")
+            flat.append({**question, "name": name, "instructions": instructions or ""})
+        data["questions"] = flat
+        state = data.get("state")
+        if state is not None and data.get("input") is None and data.get("input_json") is None:
+            if isinstance(state, str):
+                data["input"] = state
+            else:
+                data["input_json"] = state
+        return data
+
+    @model_validator(mode="after")
+    def _check_question_types(self) -> DecisionsRequest:
+        known = _decision_types()
+        for question in self.questions:
+            qtype = question.type.strip().lower()
+            if qtype not in known:
+                raise ValueError(
+                    f"Unknown question type '{question.type}'. "
+                    f"Supported types: {', '.join(known)}."
+                )
+            if qtype == "multi_choice" and not (question.choices or question.criteria):
+                raise ValueError("multi_choice questions require choices or criteria")
+        return self
 
     @model_validator(mode="after")
     def _require_input_or_input_json(self) -> DecisionsRequest:
@@ -188,7 +244,7 @@ def parse_decisions_body(raw: Any) -> DecisionsRequest | JSONResponse:
             "omit stream or set stream=false.",
         )
     questions = raw.get("questions")
-    if isinstance(questions, list) and len(questions) > _MAX_DECISIONS_QUESTIONS:
+    if isinstance(questions, list | dict) and len(questions) > _MAX_DECISIONS_QUESTIONS:
         return _error(
             400,
             "invalid_request",
@@ -587,7 +643,57 @@ def _frontier_decisions_payload(model: str, body: DecisionsRequest) -> dict[str,
         payload["input_json"] = body.input_json
     if body.user is not None:
         payload["user"] = body.user
+    if body.reference_date is not None:
+        payload["reference_date"] = body.reference_date
     return payload
+
+
+def _openrouter_decisions_payload(model: str, body: DecisionsRequest) -> dict[str, Any]:
+    """OpenRouter Decisions v1 body: keyed questions over ``state`` (#2779)."""
+    questions = _openai_questions_to_systemone(body.questions)
+    for entry in questions.values():
+        if entry["type"] == "boolean":
+            entry["type"] = "predicate"
+        elif entry["type"] == "score" and isinstance(entry.get("criteria"), dict):
+            entry["criteria"] = list(entry["criteria"].values())
+    if body.input_json is not None and body.input is None:
+        state = body.input_json
+    elif isinstance(body.input, str) and body.input_json is None:
+        state = body.input
+    else:
+        state, _images = _resolve_local_state_and_images(body)
+    payload: dict[str, Any] = {"model": model, "state": state, "questions": questions}
+    if body.user is not None:
+        payload["user"] = body.user
+    if body.reference_date is not None:
+        payload["reference_date"] = body.reference_date
+    return payload
+
+
+def _shape_answers(body: DecisionsRequest, answers: Any) -> Any:
+    aliases = {
+        (q.name or f"q{index}").strip()
+        for index, q in enumerate(body.questions)
+        if q.type.strip().lower() == "extract_string"
+    }
+
+    def unalias(name: Any, item: Any) -> Any:
+        if name in aliases and isinstance(item, dict) and item.get("type") == "extract_text":
+            return {**item, "type": "extract_string"}
+        return item
+
+    if isinstance(answers, dict):
+        return {key: unalias(key, item) for key, item in answers.items()} if aliases else answers
+    if not isinstance(answers, list):
+        return answers
+    keyed: list[tuple[str, Any]] = []
+    for index, item in enumerate(answers):
+        name = item.get("name") if isinstance(item, dict) else None
+        if not name:
+            fallback = body.questions[index].name if index < len(body.questions) else None
+            name = fallback or f"q{index}"
+        keyed.append((str(name), unalias(str(name), item)))
+    return dict(keyed) if body.questions_map else [item for _name, item in keyed]
 
 
 def _openai_questions_to_systemone(questions: list[DecisionQuestion]) -> dict[str, Any]:
@@ -597,10 +703,18 @@ def _openai_questions_to_systemone(questions: list[DecisionQuestion]) -> dict[st
         qtype = (question.type or "").strip().lower()
         instr_text, _images = _extract_instructions_text_and_images(question.instructions)
         entry: dict[str, Any] = {"instructions": instr_text}
-        if qtype == "predicate":
-            entry["type"] = "boolean"
-        elif qtype == "choice":
-            entry["type"] = "choice"
+        if question.criteria is not None:
+            entry["criteria"] = question.criteria
+        if qtype in ("predicate", "noul"):
+            entry["type"] = "boolean" if qtype == "predicate" else "noul"
+        elif question.criteria is not None and qtype in (
+            "choice",
+            "multi_choice",
+            "score",
+        ):
+            entry["type"] = qtype
+        elif qtype in ("choice", "multi_choice"):
+            entry["type"] = qtype
             criteria: dict[str, str] = {}
             for option in question.choices or []:
                 key = str(option.value)
@@ -612,8 +726,10 @@ def _openai_questions_to_systemone(questions: list[DecisionQuestion]) -> dict[st
             for level in question.levels or []:
                 criteria[level.label] = str(level.description or level.label)
             entry["criteria"] = criteria
+        elif qtype == "extract_string":
+            entry["type"] = "extract_text"
         else:
-            entry["type"] = qtype or "boolean"
+            entry["type"] = qtype
         out[name] = entry
     return out
 
@@ -634,6 +750,10 @@ def _systemone_answers_to_openai(answers: Any) -> list[dict[str, Any]]:
             item["type"] = "predicate"
             if "probability" not in item and "confidence" in item:
                 item["probability"] = item.get("confidence")
+        elif qtype == "multi_choice" and "choices" not in item:
+            value = item.get("value")
+            if isinstance(value, list):
+                item["choices"] = value
         probs = item.get("probabilities")
         if isinstance(probs, dict):
             item["probabilities"] = [
@@ -690,6 +810,80 @@ def _apply_decisions_input_policy(
     return body, None
 
 
+def _screen_new_answer_types(
+    item: dict[str, Any], engine: Any, metrics: Any
+) -> tuple[dict[str, Any], Any]:
+    from daari.gateway.guardrails import (
+        apply_endpoint_output_policy,
+        endpoint_guardrail_blocked_response,
+    )
+
+    qtype = str(item.get("type") or "").lower()
+    if qtype == "multi_choice":
+        fields = ("choices",)
+    elif qtype.startswith(("extract_", "multi_extract_")):
+        fields = ("value", "guess")
+    else:
+        return item, None
+
+    def screen(value: Any) -> Any:
+        if isinstance(value, str) and value:
+            policy = apply_endpoint_output_policy(value, engine, metrics=metrics)
+            if policy.blocked:
+                raise _Blocked(policy.block_message)
+            return policy.text
+        if isinstance(value, list):
+            return [screen(part) for part in value]
+        if isinstance(value, dict):
+            return {key: screen(part) for key, part in value.items()}
+        return value
+
+    out = dict(item)
+    try:
+        for field in fields:
+            if field in out:
+                out[field] = screen(out[field])
+    except _Blocked as exc:
+        return item, endpoint_guardrail_blocked_response(exc.args[0])
+    return out, None
+
+
+class _Blocked(Exception):
+    pass
+
+
+def _with_declared_types(data: dict[str, Any], body: DecisionsRequest) -> dict[str, Any]:
+    """Fill in missing answer types so output screening knows what to inspect."""
+    extra: dict[str, str] = {}
+    names: list[str] = []
+    for index, q in enumerate(body.questions):
+        name = (q.name or f"q{index}").strip()
+        names.append(name)
+        qtype = q.type.strip().lower()
+        if qtype == "multi_choice" or qtype.startswith(("extract_", "multi_extract_")):
+            extra[name] = qtype
+    if not extra:
+        return data
+
+    def fill(name: Any, item: Any) -> Any:
+        if name in extra and isinstance(item, dict) and not item.get("type"):
+            return {**item, "type": extra[name]}
+        return item
+
+    answers = data.get("answers")
+    if isinstance(answers, dict):
+        return {**data, "answers": {key: fill(key, item) for key, item in answers.items()}}
+    if isinstance(answers, list):
+        filled = []
+        for index, item in enumerate(answers):
+            name = item.get("name") if isinstance(item, dict) else None
+            if not name and index < len(names):
+                name = names[index]
+            filled.append(fill(name, item))
+        return {**data, "answers": filled}
+    return data
+
+
 def _apply_decisions_output_policy(
     data: dict[str, Any],
     engine: Any,
@@ -705,12 +899,25 @@ def _apply_decisions_output_policy(
 
     answers = data.get("answers")
     if isinstance(answers, dict):
-        return _apply_systemone_output_policy(data, engine, metrics=metrics)
+        data, blocked = _apply_systemone_output_policy(data, engine, metrics=metrics)
+        if blocked is not None:
+            return None, blocked
+        keyed: dict[str, Any] = {}
+        for key, item in data["answers"].items():
+            if isinstance(item, dict):
+                item, blocked = _screen_new_answer_types(item, engine, metrics)
+                if blocked is not None:
+                    return None, blocked
+            keyed[key] = item
+        return {**data, "answers": keyed}, None
     if not isinstance(answers, list):
         return data, None
     rewritten: list[Any] = []
     for item in answers:
         if isinstance(item, dict):
+            item, blocked = _screen_new_answer_types(item, engine, metrics)
+            if blocked is not None:
+                return None, blocked
             choice = str(item.get("choice") or "")
             if choice:
                 policy = apply_endpoint_output_policy(choice, engine, metrics=metrics)
@@ -894,13 +1101,18 @@ def _decisions_cache_enabled(settings: Any) -> bool:
 
 def _decisions_cache_fingerprint(model: str, body: DecisionsRequest) -> str:
     """Stable exact-match payload for L0 keys (#1508 / #1886)."""
+    fingerprint: dict[str, Any] = {
+        "model": model,
+        "input": body.input,
+        "input_json": body.input_json,
+        "questions": [q.model_dump(exclude_none=True) for q in body.questions],
+    }
+    if body.questions_map:
+        fingerprint["questions_map"] = True
+    if body.reference_date is not None:
+        fingerprint["reference_date"] = body.reference_date
     return json.dumps(
-        {
-            "model": model,
-            "input": body.input,
-            "input_json": body.input_json,
-            "questions": [q.model_dump(exclude_none=True) for q in body.questions],
-        },
+        fingerprint,
         sort_keys=True,
         separators=(",", ":"),
         default=str,
@@ -1145,6 +1357,8 @@ async def _handle_local(
         "state": state,
         "questions": _openai_questions_to_systemone(body.questions),
     }
+    if body.reference_date is not None:
+        payload["reference_date"] = body.reference_date
     if images:
         payload["images"] = images
 
@@ -1208,6 +1422,7 @@ async def _handle_local(
     if not isinstance(data, dict):
         return _error(502, "bad_gateway", "Ollama systemone returned non-object JSON.")
 
+    data = _with_declared_types(data, body)
     data, out_blocked = _apply_decisions_output_policy(data, engine, metrics=metrics)
     if out_blocked is not None:
         return out_blocked
@@ -1244,7 +1459,7 @@ async def _handle_local(
         user_id=body.user,
     )
 
-    answers = _systemone_answers_to_openai(data.get("answers"))
+    answers = _shape_answers(body, _systemone_answers_to_openai(data.get("answers")))
     out = {
         "id": data.get("id") or f"dec_local_{resolved_model}",
         "object": "decision",
@@ -1381,13 +1596,19 @@ async def _handle_frontier(
             "Content-Type": "application/json",
         }
         url = f"{target.base_url.rstrip('/')}/decisions"
+        target_payload = payload
+        if body.questions_map:
+            from daari.gateway.provider_prefs import is_openrouter_base
+
+            if is_openrouter_base(target.base_url):
+                target_payload = _openrouter_decisions_payload(model, body)
         try:
             with modality_client_span("daari.decisions", attributes=span_attrs):
                 upstream = await post_l6(
                     _shared_client(),
                     url,
                     headers=headers,
-                    payload=payload,
+                    payload=target_payload,
                     timeout=target.timeout,
                     upstream="decisions",
                     retry=target.retry if target.retry is not None else retry_settings,
@@ -1444,6 +1665,7 @@ async def _handle_frontier(
         if not isinstance(data, dict):
             return _error(502, "bad_gateway", "Decisions upstream returned non-object JSON.")
 
+        data = _with_declared_types(data, body)
         data, out_blocked = _apply_decisions_output_policy(data, engine, metrics=metrics)
         if out_blocked is not None:
             return out_blocked
@@ -1506,6 +1728,8 @@ async def _handle_frontier(
         )
 
         out = dict(data)
+        if body.questions_map and "answers" in out:
+            out["answers"] = _shape_answers(body, out["answers"])
         out["daari_meta"] = {
             "tier": "decisions",
             "executor": "frontier",

@@ -295,6 +295,15 @@ def render_api_reference() -> str:
             "frontier. Frontier billing is input-only with shared-input cache discounts "
             "($0.10/1M input, $0.01/1M cached). Honors `Idempotency-Key`.",
             "",
+            "`questions` may also be an object keyed by question name (OpenRouter "
+            "Decisions v1 shape, where `state` can stand in for `input`); answers then "
+            "come back keyed by those same names. Supported types are `predicate`, `noul`, "
+            "`choice`, `score`, `multi_choice`, `box`, and the `extract_*` / "
+            "`multi_extract_*` family (`extract_string` is accepted as `extract_text`). "
+            "Mixed judgment and extraction runs as one upstream call and bills one ledger "
+            "row. Unknown types return **400**. Map requests to an OpenRouter L6 slot use "
+            "the keyed v1 body; other L6 slots receive the equivalent list.",
+            "",
             "## Extractions",
             "",
             "`POST /v1/extractions` is the OpenRouter Extractions twin (`fields` instead of "

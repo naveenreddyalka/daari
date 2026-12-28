@@ -55,6 +55,15 @@ _FIELD_TYPES = frozenset(
     }
 )
 
+# Extraction types carried inline by a keyed POST /v1/decisions map (#2779).
+DECISIONS_EXTRACT_TYPES: tuple[str, ...] = (
+    "extract_string",
+    *(f"extract_{kind}" for kind in sorted(_FIELD_TYPES - {"list"})),
+    "multi_extract_text",
+    "multi_extract_number",
+    "multi_extract_date",
+)
+
 _FRONTIER_EXTRACTION_MODELS = frozenset(
     {
         "cloudflare/clairic",
