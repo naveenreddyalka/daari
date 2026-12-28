@@ -11618,6 +11618,16 @@ adds `daari_batch_discount_applied_total` / `daari_batch_discount_usd_total`.
 Covered by `tests/unit/test_pricing_batch_factor.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Keyed decisions questions with multi_choice and extract_* ([#2779](https://github.com/naveenreddyalka/daari/issues/2779))
+
+<!-- tracking:#2779 -->
+**Status:** Done (2026-12-28). `POST /v1/decisions` accepts a keyed `questions`
+object alongside the list form and returns answers keyed by the same names.
+`multi_choice` and the `extract_*` family run with judgments in one local or
+L6 call that bills one ledger row, output guardrails screen their values, and
+unknown question types return 400. Covered by
+`tests/unit/test_decisions_questions_map.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

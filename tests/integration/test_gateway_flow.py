@@ -4774,6 +4774,68 @@ async def test_decisions_l0_exact_cache_gateway(app, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_decisions_questions_map_gateway(app, monkeypatch):
+    """Keyed questions map returns keyed answers, cached apart from the list form (#2779)."""
+    import httpx
+
+    from daari.gateway import systemone
+
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.read()))
+        return httpx.Response(
+            200,
+            json={
+                "model": "nimble",
+                "answers": {
+                    "department": {"type": "choice", "choice": "billing"},
+                    "vendor": {"type": "extract_string", "value": "Acme"},
+                },
+                "usage": {"input_tokens": 40, "output_tokens": 2},
+            },
+        )
+
+    systemone._http = None
+    real = httpx.AsyncClient
+
+    class Patched(real):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get("transport") is None:
+                kwargs["transport"] = httpx.MockTransport(handler)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", Patched)
+    monkeypatch.setattr("daari.gateway.systemone.httpx.AsyncClient", Patched)
+    app.state.ctx.settings.ollama.base_url = "http://ollama.local:11434"
+
+    questions = {
+        "department": {"type": "choice", "instructions": "Which?", "criteria": {"billing": "B"}},
+        "vendor": {"type": "extract_string", "instructions": "Vendor?"},
+    }
+    keyed = {"model": "nimble", "input": "Acme charged twice", "questions": questions}
+    listed = {**keyed, "questions": [{**q, "name": n} for n, q in questions.items()]}
+    headers = {"Idempotency-Key": "decisions-map-2779"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        first = await client.post("/v1/decisions", json=keyed, headers=headers)
+        replay = await client.post("/v1/decisions", json=keyed, headers=headers)
+        conflict = await client.post("/v1/decisions", json=listed, headers=headers)
+        native = await client.post(
+            "/v1/decisions",
+            json={"model": "nimble", "state": "Acme charged twice", "questions": questions},
+        )
+        as_list = await client.post("/v1/decisions", json=listed)
+
+    assert first.status_code == 200, first.text
+    assert first.json()["answers"]["vendor"]["value"] == "Acme"
+    assert seen[0]["questions"]["department"]["criteria"] == {"billing": "B"}
+    assert replay.json()["answers"] == first.json()["answers"]
+    assert conflict.status_code == 409
+    assert native.json()["daari_meta"]["cache_hit"] is True
+    assert isinstance(as_list.json()["answers"], list)
+
+
+@pytest.mark.asyncio
 async def test_autotrust_jev_decisions_local_path(app, monkeypatch):
     """#2146: autotrust-jev:9b routes to mocked systemone, not stale-model 400."""
     import httpx
