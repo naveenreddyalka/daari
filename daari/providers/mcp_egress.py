@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from daari.gateway.internal import DaariMeta, InternalRequest, InternalResponse
+from daari.gateway.internal import ContentImage, DaariMeta, InternalRequest, InternalResponse
 from daari.gateway.mcp_guardrails import McpGuardrails, first_rule
 from daari.providers.integrations import HttpIntegrationProvider
 from daari.router.breaker_redis import share_key_for
@@ -110,6 +110,45 @@ def format_mcp_call_result(result: Any) -> str:
     if isinstance(result, str):
         return result
     return json.dumps(result, default=str)
+
+
+def _image_item_fields(item: dict[str, Any]) -> tuple[str, str | None, str | None]:
+    """``(mime, base64 data, url)`` for MCP-native or Anthropic ``source`` shapes."""
+    source = item.get("source") if isinstance(item.get("source"), dict) else None
+    if source is not None:
+        mime = str(source.get("media_type") or source.get("mimeType") or "")
+        if source.get("type") == "url":
+            return mime, None, str(source.get("url") or "") or None
+        return mime, str(source.get("data") or "") or None, None
+    mime = str(item.get("mimeType") or item.get("mime_type") or "")
+    return mime, str(item.get("data") or "") or None, str(item.get("url") or "") or None
+
+
+def extract_mcp_image_items(
+    result: Any, *, max_chars: int
+) -> tuple[list[ContentImage], list[str]]:
+    """Image items of a tools/call result as ``ContentImage`` (#2768).
+
+    Returns ``(kept, dropped_mimes)``. An item whose payload exceeds
+    ``max_chars`` is dropped whole — never truncated mid-base64.
+    """
+    kept: list[ContentImage] = []
+    dropped: list[str] = []
+    if not (isinstance(result, dict) and isinstance(result.get("content"), list)):
+        return kept, dropped
+    for item in result["content"]:
+        if not (isinstance(item, dict) and item.get("type") == "image"):
+            continue
+        mime, data, url = _image_item_fields(item)
+        mime = mime or "image/png"
+        payload = data or url
+        if not payload:
+            continue
+        if len(payload) > max_chars:
+            dropped.append(mime)
+            continue
+        kept.append(ContentImage(media_type=mime, data=data, url=None if data else url))
+    return kept, dropped
 
 
 @dataclass
@@ -744,8 +783,12 @@ class McpEgressProvider(HttpIntegrationProvider):
         *,
         tool: str,
         arguments: dict[str, Any] | None = None,
+        vision: bool = False,
     ) -> InternalResponse:
-        """Structured tools/call for Responses server-side MCP (#1232)."""
+        """Structured tools/call for Responses server-side MCP (#1232).
+
+        ``vision`` keeps result image items on ``tool_images`` (#2768).
+        """
         import json as _json
 
         args = dict(arguments or {})
@@ -762,6 +805,7 @@ class McpEgressProvider(HttpIntegrationProvider):
                 tool=tool,
                 arguments=args,
                 headers=headers,
+                vision=vision,
             )
 
     async def execute(self, request: InternalRequest) -> InternalResponse:
@@ -805,6 +849,7 @@ class McpEgressProvider(HttpIntegrationProvider):
         tool: str,
         arguments: dict[str, Any],
         headers: dict[str, str],
+        vision: bool = False,
     ) -> InternalResponse:
         # MCP 2026-07-28 routing headers: let upstream gateways apply
         # per-tool policy without parsing the JSON-RPC body (issue #277).
@@ -832,10 +877,11 @@ class McpEgressProvider(HttpIntegrationProvider):
                 self._record_egress("error")
                 return self._failure(request, RuntimeError(str(data["error"])))
             result = data.get("result", data)
-            text, warning = self._finalize_tool_result_text(tool, result)
+            text, warning, checked = self._finalize_tool_result_text(tool, result)
+            images = self._tool_result_images(tool, checked, vision=vision)
             self.breaker.record_success()
             self._record_egress("ok")
-            return self._tool_result_response(request, text, warning=warning)
+            return self._tool_result_response(request, text, warning=warning, images=images)
         except asyncio.CancelledError:
             # Client disconnect / deadline / abort — tell the MCP server to stop.
             try:
@@ -857,8 +903,14 @@ class McpEgressProvider(HttpIntegrationProvider):
             value = DEFAULT_MAX_RESULT_CHARS
         return value if value >= 1 else DEFAULT_MAX_RESULT_CHARS
 
-    def _finalize_tool_result_text(self, tool: str, result: Any) -> tuple[str, str | None]:
-        """Guardrail + extract + optional truncate for a tools/call result (#2180)."""
+    def _finalize_tool_result_text(
+        self, tool: str, result: Any
+    ) -> tuple[str, str | None, Any]:
+        """Guardrail + extract + optional truncate for a tools/call result (#2180).
+
+        Also returns the guardrail-checked result so image items are taken from
+        it: a blocked result collapses to text and carries no images (#2768).
+        """
         if isinstance(result, dict):
             result, _outcome = self.guardrails.check_tool_result(tool, result)
             text = format_mcp_call_result(result)
@@ -870,7 +922,7 @@ class McpEgressProvider(HttpIntegrationProvider):
 
         max_chars = self._max_result_chars()
         if len(text) <= max_chars:
-            return text, None
+            return text, None, result
 
         truncated = text[:max_chars]
         from daari.gateway.request_log import log_gateway_event
@@ -889,7 +941,39 @@ class McpEgressProvider(HttpIntegrationProvider):
                 self.metrics.record_mcp_egress_result_truncated(server=self.server.id)
             except Exception:  # noqa: BLE001 — metrics must never break a request
                 pass
-        return truncated, WARNING_RESULT_TRUNCATED
+        return truncated, WARNING_RESULT_TRUNCATED, result
+
+    def _tool_result_images(
+        self, tool: str, result: Any, *, vision: bool
+    ) -> list[ContentImage] | None:
+        """Image items for a vision tier; otherwise log the drop (#2768)."""
+        from daari.gateway.request_log import log_gateway_event
+
+        kept, oversized = extract_mcp_image_items(result, max_chars=self._max_result_chars())
+        if oversized:
+            log_gateway_event(
+                "mcp_egress_images_dropped",
+                {
+                    "server_id": self.server.id,
+                    "tool": tool,
+                    "count": len(oversized),
+                    "mime_types": oversized,
+                    "reason": "oversized",
+                },
+            )
+        if kept and not vision:
+            log_gateway_event(
+                "mcp_egress_images_dropped",
+                {
+                    "server_id": self.server.id,
+                    "tool": tool,
+                    "count": len(kept),
+                    "mime_types": [img.media_type for img in kept],
+                    "reason": "non_vision_tier",
+                },
+            )
+            return None
+        return kept or None
 
     def _tool_result_response(
         self,
@@ -897,6 +981,7 @@ class McpEgressProvider(HttpIntegrationProvider):
         content: str,
         *,
         warning: str | None = None,
+        images: list[ContentImage] | None = None,
     ) -> InternalResponse:
         """Ok path that does not apply the generic integration 4000-char slice."""
         return InternalResponse(
@@ -909,6 +994,7 @@ class McpEgressProvider(HttpIntegrationProvider):
                 task_type="tool",
                 warning=warning,
             ),
+            tool_images=images,
         )
 
     async def _execute_under_span(

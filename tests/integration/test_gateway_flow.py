@@ -7178,3 +7178,107 @@ async def test_anthropic_model_cards_advertise_async_tools(app):
         assert "async_tools" in card["capabilities"]
     assert claude.json()["capabilities"]["async_tools"] == {"supported": True}
     assert local.json()["capabilities"]["async_tools"] == {"supported": False}
+
+
+def _mcp_image_flow_app(settings, monkeypatch, *, vision: bool):
+    import socket
+
+    import httpx
+
+    from daari.config.settings import McpServerSettings
+    from daari.gateway.responses_mcp import function_name_for
+
+    settings.integrations.mcp_egress.server_side_responses = True
+    settings.integrations.mcp_servers = [
+        McpServerSettings(id="charts", url="http://mcp.test/rpc"),
+    ]
+    settings.models.capabilities = {"vl-model": ["tools", "vision"], "text-model": ["tools"]}
+    monkeypatch.setattr(
+        "daari.security.egress_url.socket.getaddrinfo",
+        lambda host, port, *a, **k: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port or 0))
+        ],
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode())
+        if body.get("method") == "tools/list":
+            result = {"tools": [{"name": "plot", "inputSchema": {"type": "object"}}]}
+        else:
+            result = {
+                "content": [
+                    {"type": "text", "text": "plot ready"},
+                    {"type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png"},
+                ]
+            }
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body.get("id", 1), "result": result})
+
+    class Patched(httpx.AsyncClient):
+        def __init__(self, *args, **kwargs):
+            kwargs["transport"] = httpx.MockTransport(handler)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", Patched)
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    model = "vl-model" if vision else "text-model"
+    fn = function_name_for("charts", "plot")
+    seen: list[InternalRequest] = []
+
+    async def fake_route(request: InternalRequest) -> InternalResponse:
+        seen.append(request)
+        if len(seen) == 1:
+            return InternalResponse(
+                content="",
+                model=model,
+                tool_calls=[
+                    {"id": "call_1", "type": "function", "function": {"name": fn, "arguments": "{}"}}
+                ],
+                daari_meta=DaariMeta(tier="L5", executor="ollama", model=model, latency_ms=1),
+            )
+        return InternalResponse(
+            content="described",
+            model=model,
+            daari_meta=DaariMeta(tier="L5", executor="ollama", model=model, latency_ms=1),
+        )
+
+    application.state.ctx.router.route = fake_route
+    return application, seen
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("vision", [True, False])
+async def test_mcp_tool_result_images_reach_vision_tier_only(settings, monkeypatch, vision):
+    """#2768: MCP tool-result images ride the tool message on vision tiers only."""
+    events: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        "daari.gateway.request_log.log_gateway_event",
+        lambda name, payload=None, *a, **k: events.append((name, dict(payload or {}))),
+    )
+    application, seen = _mcp_image_flow_app(settings, monkeypatch, vision=vision)
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/responses",
+            json={
+                "model": "daari",
+                "input": "plot it",
+                "tools": [{"type": "mcp", "server_label": "charts"}],
+            },
+        )
+
+    assert response.status_code == 200, response.text
+    assert len(seen) == 2
+    tool_msgs = [m for m in seen[1].messages if m.role == "tool"]
+    assert len(tool_msgs) == 1
+    assert "plot ready" in (tool_msgs[0].content or "")
+    dropped = [p for name, p in events if name == "mcp_egress_images_dropped"]
+    if vision:
+        assert [img.data for img in tool_msgs[0].images] == ["iVBORw0KGgo="]
+        assert dropped == []
+    else:
+        assert tool_msgs[0].images == []
+        assert "[image:image/png]" in (tool_msgs[0].content or "")
+        assert dropped and dropped[0]["reason"] == "non_vision_tier"
+        assert dropped[0]["mime_types"] == ["image/png"]
