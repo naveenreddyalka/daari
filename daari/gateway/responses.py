@@ -29,6 +29,7 @@ from daari.gateway.client_errors import (
     safe_detail,
 )
 from daari.gateway.base import GatewayAdapter
+from daari.gateway.provider_prefs import ProviderPreferences, TeeUnavailable
 from daari.gateway.cost_tier import apply_cost_tier
 from daari.gateway.content import extract_audio, extract_images
 from daari.gateway.internal import InternalRequest, InternalResponse, Message, RequestMeta
@@ -166,6 +167,20 @@ class ResponsesRequest(BaseModel):
     context_management: list[dict[str, Any]] | None = None
     # Codex compaction_trigger (#2514).
     compaction_trigger: Any | None = None
+
+
+def _responses_tee_prefs(body: ResponsesRequest) -> ProviderPreferences | None:
+    """Honor `provider.tee` on Responses so the constraint is never dropped (#2773)."""
+    raw = (body.model_extra or {}).get("provider")
+    if not isinstance(raw, dict) or raw.get("tee") in (None, False):
+        return None
+    from pydantic import ValidationError
+
+    try:
+        prefs = ProviderPreferences(tee=raw["tee"])
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail="provider.tee must be a boolean") from exc
+    return prefs if prefs.tee else None
 
 
 class CompactRequest(BaseModel):
@@ -1619,6 +1634,7 @@ class ResponsesGatewayAdapter(GatewayAdapter):
                 stream=body.stream and not body.background,
                 meta=meta,
                 sampling=SamplingParams.from_responses_body(body.model_dump()),
+                provider=_responses_tee_prefs(body),
             )
             from daari.gateway.model_access import apply_service_tier_allowlist_degrade
 
@@ -1797,6 +1813,10 @@ class ResponsesGatewayAdapter(GatewayAdapter):
                 if idem_slot is not None:
                     idem_slot.abandon()
                 return request_deadline_response(exc)
+            except TeeUnavailable as exc:
+                if idem_slot is not None:
+                    idem_slot.abandon()
+                raise HTTPException(status_code=400, detail=safe_detail(exc)) from exc
             except Exception as exc:
                 if idem_slot is not None:
                     idem_slot.abandon()

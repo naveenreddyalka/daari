@@ -604,6 +604,11 @@ Configure `frontier.providers` (ordered list) for OpenAI-compatible bases, Anthr
 
 Clients may send OpenRouter's `provider` object (`zdr`, `sort`, `order`, `max_price`, …). daari stores it on the request, passes it through when the L6 slot is OpenRouter, and **fails closed** (HTTP 400) if `zdr: true` and no configured slot declares `zdr: true`. Chosen provider, `usage.cost`, and cached tokens land in `daari_meta`.
 
+| `provider` field | Constraint |
+| --- | --- |
+| `zdr` | Only L6 slots declaring `zdr: true`; HTTP 400 when none does. |
+| `tee` | Encrypted inference in a Trusted Execution Environment. A model id ending in `:tee` means the same thing. Local tiers satisfy it on-box. L6 escalation keeps only OpenRouter slots (which receive `tee: true` and the `:tee` suffix) and slots declaring `tee: true`; with none, the request fails with HTTP 400. `provider_floor.tee: true` enforces it for every client. `daari_meta.tee_enforced` reports `on_box` or `frontier`. |
+
 ### OpenRouter slot (G3)
 
 Use their catalog; do not clone it. The documented slot:

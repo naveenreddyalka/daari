@@ -47,6 +47,7 @@ from daari.gateway.provider_prefs import (
     ZdrRetentionConflict,
     ZdrSafetyRetentionUnavailable,
     ZdrUnavailable,
+    TeeUnavailable,
     note_zdr_retention_conflict,
     require_zdr_retention_ok,
     require_zdr_safety_retention_ok,
@@ -1693,6 +1694,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 )
             except (
                 ZdrUnavailable,
+                TeeUnavailable,
                 ZdrRetentionConflict,
                 ZdrSafetyRetentionUnavailable,
                 ProvisionalProvidersUnavailable,
