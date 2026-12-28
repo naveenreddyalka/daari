@@ -203,6 +203,8 @@ class RequestMeta(BaseModel):
     responses_instructions: str | None = None
     # Background Responses ``completion_window`` (``2h`` / ``8h``) for ledger (#2377).
     completion_window: str | None = None
+    # Set only by the batches facade so L6 serves bill at the batch rate (#2771).
+    batch_pricing: bool = False
     # Responses cancel/disconnect: settle only when the provider already reported
     # usage — never invent spend from character estimates (#2555).
     responses_cancel_provider_usage_only: bool = False

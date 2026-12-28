@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS usage (
     output_tokens INTEGER NOT NULL DEFAULT 0,
     cached_tokens INTEGER NOT NULL DEFAULT 0,
     cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    batch_discount_input_tokens REAL NOT NULL DEFAULT 0,
+    batch_discount_output_tokens REAL NOT NULL DEFAULT 0,
     PRIMARY KEY (day, tier, model)
 );
 CREATE TABLE IF NOT EXISTS client_usage (
@@ -48,6 +50,8 @@ CREATE TABLE IF NOT EXISTS client_usage (
     output_tokens INTEGER NOT NULL DEFAULT 0,
     cached_tokens INTEGER NOT NULL DEFAULT 0,
     cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    batch_discount_input_tokens REAL NOT NULL DEFAULT 0,
+    batch_discount_output_tokens REAL NOT NULL DEFAULT 0,
     PRIMARY KEY (day, client_id, tier, model)
 );
 CREATE TABLE IF NOT EXISTS user_usage (
@@ -64,6 +68,8 @@ CREATE TABLE IF NOT EXISTS user_usage (
     output_tokens INTEGER NOT NULL DEFAULT 0,
     cached_tokens INTEGER NOT NULL DEFAULT 0,
     cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    batch_discount_input_tokens REAL NOT NULL DEFAULT 0,
+    batch_discount_output_tokens REAL NOT NULL DEFAULT 0,
     PRIMARY KEY (day, client_id, user_id, tier, model)
 );
 CREATE TABLE IF NOT EXISTS budget_window_state (
@@ -84,6 +90,21 @@ _MIGRATED_TABLES = ("usage", "client_usage")
 _SPEND_TABLES = ("usage", "client_usage", "user_usage")
 # Ollama cloud ids stay on local tiers but are not free (#1707).
 _CLOUD_MODEL_LIKE = "%:cloud"
+
+
+# Token-equivalents waived by the provider batch discount, so budget reads
+# that reprice these aggregates see the discounted amount (#2771).
+_BATCH_DISCOUNT_COLUMNS = ("batch_discount_input_tokens", "batch_discount_output_tokens")
+_BILLABLE_INPUT_SQL = "COALESCE(SUM(input_tokens - batch_discount_input_tokens), 0)"
+_BILLABLE_OUTPUT_SQL = "COALESCE(SUM(output_tokens - batch_discount_output_tokens), 0)"
+
+
+def batch_discount_share(tier: str, batch_factor: float | None) -> float:
+    """Share of an L6 serve waived by ``batch_factor``; 0 when none applies."""
+    if (tier or "").upper() != FRONTIER_TIER or not batch_factor:
+        return 0.0
+    factor = float(batch_factor)
+    return 1.0 - factor if 0.0 < factor < 1.0 else 0.0
 
 
 def _metered_spend_sql(placeholder: str = "?") -> str:
@@ -219,6 +240,8 @@ class UsageLedger:
                 output_tokens INTEGER NOT NULL DEFAULT 0,
                 cached_tokens INTEGER NOT NULL DEFAULT 0,
                 cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    batch_discount_input_tokens REAL NOT NULL DEFAULT 0,
+    batch_discount_output_tokens REAL NOT NULL DEFAULT 0,
                 PRIMARY KEY (day, client_id, user_id, tier, model)
             )
             """
@@ -237,6 +260,11 @@ class UsageLedger:
                 conn.execute(
                     f"ALTER TABLE {table} ADD COLUMN cache_write_tokens INTEGER NOT NULL DEFAULT 0"
                 )
+            for column in _BATCH_DISCOUNT_COLUMNS:
+                if column not in columns:
+                    conn.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {column} REAL NOT NULL DEFAULT 0"
+                    )
 
     def record(
         self,
@@ -256,6 +284,7 @@ class UsageLedger:
         cache_write_tokens: int | None = None,
         reported_cost: float | None = None,
         usage_estimated: bool = False,
+        batch_factor: float | None = None,
     ) -> None:
         if is_preauth_refusal():
             return
@@ -378,8 +407,46 @@ class UsageLedger:
                         cache_write,
                     ),
                 )
+                share = batch_discount_share(tier, batch_factor)
+                if share > 0.0:
+                    self._record_batch_discount(
+                        conn,
+                        day=day or _today(),
+                        tier=tier,
+                        model=model or "",
+                        client_id=client_id or "unknown",
+                        user_id=user_id or "unknown",
+                        input_tokens=tokens_in * share,
+                        output_tokens=tokens_out * share,
+                    )
         except Exception:
             pass
+
+    @staticmethod
+    def _record_batch_discount(
+        conn: sqlite3.Connection,
+        *,
+        day: str,
+        tier: str,
+        model: str,
+        client_id: str,
+        user_id: str,
+        input_tokens: float,
+        output_tokens: float,
+    ) -> None:
+        targets = (
+            ("usage", "", ()),
+            ("client_usage", " AND client_id = ?", (client_id,)),
+            ("user_usage", " AND client_id = ? AND user_id = ?", (client_id, user_id)),
+        )
+        for table, scope, params in targets:
+            conn.execute(
+                f"UPDATE {table} SET"
+                " batch_discount_input_tokens = batch_discount_input_tokens + ?,"
+                " batch_discount_output_tokens = batch_discount_output_tokens + ?"
+                f" WHERE day = ? AND tier = ? AND model = ?{scope}",
+                (input_tokens, output_tokens, day, tier, model, *params),
+            )
 
     def by_client(
         self,
@@ -520,8 +587,8 @@ class UsageLedger:
                     " WHERE user_id != 'unknown'"
                 ).fetchall()
                 priced = conn.execute(
-                    "SELECT user_id, model, day = ?, COALESCE(SUM(input_tokens), 0),"
-                    " COALESCE(SUM(output_tokens), 0) FROM user_usage"
+                    f"SELECT user_id, model, day = ?, {_BILLABLE_INPUT_SQL},"
+                    f" {_BILLABLE_OUTPUT_SQL} FROM user_usage"
                     f" WHERE user_id != 'unknown' AND {_metered_spend_sql()}"
                     " GROUP BY user_id, model, day = ?",
                     (today, FRONTIER_TIER, _CLOUD_MODEL_LIKE, today),
@@ -613,7 +680,7 @@ class UsageLedger:
         try:
             with self._lock, self._connect() as conn:
                 rows = conn.execute(
-                    "SELECT model, COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0)"
+                    f"SELECT model, {_BILLABLE_INPUT_SQL}, {_BILLABLE_OUTPUT_SQL}"
                     f" FROM {table} WHERE {where} AND {_metered_spend_sql()} GROUP BY model",
                     (*params, FRONTIER_TIER, _CLOUD_MODEL_LIKE),
                 ).fetchall()
@@ -825,7 +892,7 @@ class UsageLedger:
         try:
             with self._lock, self._connect() as conn:
                 rows = conn.execute(
-                    "SELECT model, COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0)"
+                    f"SELECT model, {_BILLABLE_INPUT_SQL}, {_BILLABLE_OUTPUT_SQL}"
                     f" FROM {table} WHERE " + where + f" AND {_metered_spend_sql()} GROUP BY model",
                     (*params, FRONTIER_TIER, _CLOUD_MODEL_LIKE),
                 ).fetchall()

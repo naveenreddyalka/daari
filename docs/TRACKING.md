@@ -11605,6 +11605,19 @@ inputs with a 400 rather than ignoring them. Image-capable local decision ids
 (`clef-2`, `d3.1-nano`, `d1-omni`, AutoTrust 35b / 27b-vl) carry the `vision`
 capability on `GET /v1/models`. Covered by `tests/unit/test_decisions.py`.
 
+### Batch-rate billing for frontier batch items ([#2771](https://github.com/naveenreddyalka/daari/issues/2771))
+
+<!-- tracking:#2771 -->
+**Status:** Done (2026-12-28). Frontier chat items drained by `/v1/batches`
+on OpenAI, Anthropic, or OpenRouter bill at the provider's 0.5× batch rate
+(`_BATCH_FACTORS` in `daari/pricing.py`). The batch factor replaces
+`service_tier`, speed, and background-window multipliers and leaves local
+tiers at $0. Spend rows carry a `batch_factor` column, the usage ledger
+records the discount so budget headers and webhooks use it, and Prometheus
+adds `daari_batch_discount_applied_total` / `daari_batch_discount_usd_total`.
+Covered by `tests/unit/test_pricing_batch_factor.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

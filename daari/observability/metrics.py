@@ -440,6 +440,8 @@ class Metrics:
     # and billed − pre-uplift USD (#2323).
     regional_processing_applied: dict[str, int] = field(default_factory=dict)
     regional_processing_uplift_usd: dict[str, float] = field(default_factory=dict)
+    batch_discount_applied: dict[str, int] = field(default_factory=dict)
+    batch_discount_usd: dict[str, float] = field(default_factory=dict)
     # source:outcome → count for team/key BYOK frontier bindings (#2316).
     # Fixed enums (key|team|- × signed|pin_unmatched|unresolvable|exclusive_miss).
     frontier_binding: dict[str, int] = field(default_factory=dict)
@@ -1025,6 +1027,16 @@ class Metrics:
                 self.regional_processing_uplift_usd.get(label, 0.0) + usd
             )
 
+    def record_batch_discount(self, *, provider: str | None, discount_usd: float) -> None:
+        """One frontier request billed at ``provider``'s batch rate (#2771)."""
+        label = str(provider or "").strip().lower()
+        if not label:
+            return
+        usd = max(0.0, float(discount_usd or 0.0))
+        with self._lock:
+            self.batch_discount_applied[label] = self.batch_discount_applied.get(label, 0) + 1
+            self.batch_discount_usd[label] = self.batch_discount_usd.get(label, 0.0) + usd
+
     def record_frontier_binding(self, *, outcome: str, source: str | None) -> None:
         """Team/key BYOK binding consumed at L6 (#2316 / #2510 / #2541).
 
@@ -1160,6 +1172,8 @@ class Metrics:
                 "regional_processing_uplift_usd": dict(
                     sorted(self.regional_processing_uplift_usd.items())
                 ),
+                "batch_discount_applied": dict(sorted(self.batch_discount_applied.items())),
+                "batch_discount_usd": dict(sorted(self.batch_discount_usd.items())),
                 "frontier_binding": dict(sorted(self.frontier_binding.items())),
                 "finish_reason": dict(sorted(self.finish_reason.items())),
                 "decision_classifier": dict(self.decision_classifier),
