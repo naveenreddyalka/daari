@@ -279,6 +279,11 @@ def _skip_prompt_cache_put(request: InternalRequest) -> bool:
     return bool(getattr(meta, "skip_cache_put", False))
 
 
+def _zdr_enforced(request: InternalRequest) -> bool:
+    prefs = getattr(request, "provider", None)
+    return bool(prefs is not None and getattr(prefs, "zdr", False))
+
+
 def _stamp_cache_bypass(request: InternalRequest, response: InternalResponse) -> InternalResponse:
     bypass = getattr(getattr(request, "meta", None), "cache_bypass", None)
     if bypass:
@@ -1395,6 +1400,7 @@ class Router:
                     tier=policy.refusal_tier,
                     category=profile.category,
                     team_id=getattr(request.meta, "team_id", None) or "",
+                    zdr_enforced=_zdr_enforced(request),
                 )
             end_trace()
             self._record_finish_reason(response.finish_reason)
@@ -1487,6 +1493,7 @@ class Router:
                 tier=response.daari_meta.tier,
                 category=profile.category,
                 team_id=getattr(request.meta, "team_id", None) or "",
+                zdr_enforced=_zdr_enforced(request),
             )
             if getattr(self, "otel_enabled", False):
                 from daari.observability.otel import export_trace
@@ -2832,6 +2839,7 @@ class Router:
                     tier=tier,
                     category=profile.category,
                     team_id=getattr(request.meta, "team_id", None) or "",
+                    zdr_enforced=_zdr_enforced(request),
                 )
             end_trace()
 

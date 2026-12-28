@@ -7282,3 +7282,114 @@ async def test_mcp_tool_result_images_reach_vision_tier_only(settings, monkeypat
         assert "[image:image/png]" in (tool_msgs[0].content or "")
         assert dropped and dropped[0]["reason"] == "non_vision_tier"
         assert dropped[0]["mime_types"] == ["image/png"]
+
+
+@pytest.mark.asyncio
+async def test_gateway_verified_zdr_with_zdr_false_is_400(app):
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "llama3.2:3b",
+                "messages": [{"role": "user", "content": "hello"}],
+                "provider": {"verified_zdr": True, "zdr": False},
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 400, response.text
+    assert "verified_zdr" in response.text
+
+
+@pytest.mark.asyncio
+async def test_gateway_verified_zdr_without_verified_slot_400(settings, monkeypatch):
+    from daari.config.settings import FrontierProviderConfig
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    settings.frontier.enabled = True
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.frontier.providers = [
+        FrontierProviderConfig(
+            id="openrouter",
+            base_url="https://openrouter.ai/api/v1",
+            model="openai/gpt-4o",
+            api_key_env="OPENROUTER_API_KEY",
+            zdr=True,
+        )
+    ]
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "openai/gpt-4o",
+                "messages": [{"role": "user", "content": "hello"}],
+                "provider": {"verified_zdr": True},
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 400, response.text
+    assert "verified_zdr" in response.text
+
+
+@pytest.mark.asyncio
+async def test_introspect_reports_key_data_policy(settings, monkeypatch):
+    from daari.auth.virtual_keys import VirtualKeyStore
+    from daari.config.settings import FrontierProviderConfig, ProviderFloorConfig
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    settings.server.api_key = "master-secret"
+    settings.server.virtual_keys.enabled = True
+    settings.frontier.enabled = True
+    settings.frontier.providers = [
+        FrontierProviderConfig(
+            id="openrouter",
+            base_url="https://openrouter.ai/api/v1",
+            model="openai/gpt-4o",
+            api_key_env="OPENROUTER_API_KEY",
+            zdr=True,
+            verified_zdr=True,
+            provider_floor=ProviderFloorConfig(verified_zdr=True),
+        )
+    ]
+    store = VirtualKeyStore(settings.virtual_keys_path)
+    created = store.create("alice", client_id="cid-a")
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.virtual_key_store = store
+    application.state.ctx.virtual_key_store = store
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/introspect",
+            json={"token": created.plaintext},
+            headers={"Authorization": f"Bearer {created.plaintext}"},
+        )
+    assert response.status_code == 200, response.text
+    policy = response.json()["data_policy"]
+    assert policy["zdr"] is True
+    assert policy["verified_zdr"] is True
+    assert policy["local_only"] is False
+
+
+@pytest.mark.asyncio
+async def test_traces_list_filters_zdr_enforced(app):
+    from daari.observability.trace import RequestTrace
+
+    store = app.state.ctx.router.trace_store
+    store.save(RequestTrace("zdr-trace"), tier="L6", zdr_enforced=True)
+    store.save(RequestTrace("plain-trace"), tier="L3")
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        only = await client.get("/v1/daari/traces", params={"zdr_enforced": "true"})
+        everything = await client.get("/v1/daari/traces")
+    assert only.status_code == 200, only.text
+    ids = [row["trace_id"] for row in only.json()["traces"]]
+    assert ids == ["zdr-trace"]
+    assert only.json()["zdr_enforced"] is True
+    assert {"zdr-trace", "plain-trace"} <= {
+        row["trace_id"] for row in everything.json()["traces"]
+    }

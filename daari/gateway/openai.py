@@ -322,8 +322,12 @@ def _prepare_internal_request(
         # The client explicitly opted out of tools for this turn.
         log_gateway_event("tools_disabled_by_tool_choice", {"count": len(tools)})
         tools = None
-    from daari.gateway.provider_prefs import parse_provider
+    from daari.gateway.provider_prefs import VerifiedZdrConflict, parse_provider
 
+    try:
+        provider = parse_provider(body.provider)
+    except VerifiedZdrConflict as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return InternalRequest(
         messages=messages,
         model=body.model or default_model,
@@ -332,7 +336,7 @@ def _prepare_internal_request(
         stream=body.stream,
         sampling=sampling,
         meta=meta,
-        provider=parse_provider(body.provider),
+        provider=provider,
     )
 
 
@@ -1316,7 +1320,12 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     )
                     return {"active": False}
 
-            return introspect_token(token, master_key=master, store=store)
+            payload = introspect_token(token, master_key=master, store=store)
+            if payload.get("active"):
+                from daari.gateway.provider_prefs import effective_data_policy
+
+                payload["data_policy"] = effective_data_policy(ctx.settings)
+            return payload
 
         @router.post("/v1/chat/completions", response_model=None)
         async def chat_completions(
@@ -2589,7 +2598,10 @@ class OpenAIGatewayAdapter(GatewayAdapter):
 
         @router.get("/v1/daari/traces")
         async def daari_traces(
-            request: Request, limit: int = 20, team_id: str | None = None
+            request: Request,
+            limit: int = 20,
+            team_id: str | None = None,
+            zdr_enforced: bool | None = None,
         ) -> dict[str, Any]:
             ctx: AppContext = request.app.state.ctx
             role = _require_role(request, ctx, "analyst")
@@ -2598,10 +2610,14 @@ class OpenAIGatewayAdapter(GatewayAdapter):
             if store is None:
                 raise HTTPException(status_code=404, detail="trace store is not configured")
             payload: dict[str, Any] = {
-                "traces": store.list(limit=max(1, min(limit, 200)), team_id=scope)
+                "traces": store.list(
+                    limit=max(1, min(limit, 200)), team_id=scope, zdr_enforced=zdr_enforced
+                )
             }
             if scope:
                 payload["team_id"] = scope
+            if zdr_enforced is not None:
+                payload["zdr_enforced"] = zdr_enforced
             return payload
 
         @router.get("/v1/daari/traces/{trace_id}")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 
 class ProviderPreferences(BaseModel):
@@ -15,6 +15,8 @@ class ProviderPreferences(BaseModel):
     ignore: list[str] | None = None
     sort: Literal["price", "throughput", "latency"] | None = None
     zdr: bool = False
+    # Restrict OpenRouter legs to Verified-ZDR-tier slots; implies zdr (#2769).
+    verified_zdr: bool = False
     data_collection: Literal["allow", "deny"] | None = None
     max_price: dict[str, Any] | None = None
     allow_fallbacks: bool | None = None
@@ -22,6 +24,19 @@ class ProviderPreferences(BaseModel):
     allow_safety_retention_openai: bool | None = None
     allow_safety_retention_google: bool | None = None
     allow_safety_retention_other: bool | None = None
+
+    @model_validator(mode="after")
+    def _verified_implies_zdr(self) -> ProviderPreferences:
+        if self.verified_zdr and not self.zdr:
+            self.zdr = True
+        return self
+
+
+class VerifiedZdrConflict(ValueError):
+    """`verified_zdr: true` sent alongside an explicit `zdr: false` (#2769)."""
+
+    def __init__(self) -> None:
+        super().__init__("provider.verified_zdr implies provider.zdr; zdr: false conflicts")
 
 
 class ProvisionalProvidersUnavailable(Exception):
@@ -37,8 +52,12 @@ class ProvisionalProvidersUnavailable(Exception):
 class ZdrUnavailable(Exception):
     """`zdr: true` was requested but no L6 slot declares zero-data-retention."""
 
-    def __init__(self) -> None:
-        super().__init__("no configured L6 provider declares zdr; refusing to drop the constraint")
+    def __init__(self, *, verified: bool = False) -> None:
+        self.verified = verified
+        label = "verified_zdr" if verified else "zdr"
+        super().__init__(
+            f"no configured L6 provider declares {label}; refusing to drop the constraint"
+        )
 
 
 class ZdrSafetyRetentionUnavailable(Exception):
@@ -85,6 +104,8 @@ class RegionUnavailable(Exception):
 def parse_provider(raw: Any) -> ProviderPreferences | None:
     if not raw or not isinstance(raw, dict):
         return None
+    if raw.get("verified_zdr") is True and raw.get("zdr") is False:
+        raise VerifiedZdrConflict()
     prefs = ProviderPreferences.model_validate(raw)
     if prefs.model_dump(exclude_defaults=True) == {}:
         return None
@@ -92,9 +113,10 @@ def parse_provider(raw: Any) -> ProviderPreferences | None:
 
 
 def as_openrouter_payload(prefs: ProviderPreferences) -> dict[str, Any]:
-    return prefs.model_dump(exclude_none=True, exclude_defaults=True) | (
-        {"zdr": True} if prefs.zdr else {}
-    )
+    # verified_zdr is a daari-side slot sieve; OpenRouter only sees zdr.
+    return prefs.model_dump(
+        exclude_none=True, exclude_defaults=True, exclude={"verified_zdr"}
+    ) | ({"zdr": True} if prefs.zdr else {})
 
 
 def apply_modality_provider(
@@ -131,7 +153,8 @@ def merge_provider_floor(
     if floor is None or not getattr(floor, "is_set", lambda: False)():
         return client
 
-    floor_zdr = bool(getattr(floor, "zdr", None) is True)
+    floor_verified = bool(getattr(floor, "verified_zdr", None) is True)
+    floor_zdr = floor_verified or bool(getattr(floor, "zdr", None) is True)
     floor_dc = getattr(floor, "data_collection", None)
     floor_only = list(getattr(floor, "only", None) or []) or None
     floor_ignore = list(getattr(floor, "ignore", None) or []) or None
@@ -158,6 +181,7 @@ def merge_provider_floor(
                 merged_ignore.append(item)
         return ProviderPreferences(
             zdr=floor_zdr,
+            verified_zdr=floor_verified,
             data_collection=floor_dc if floor_dc in ("allow", "deny") else None,
             only=floor_only,
             ignore=merged_ignore or None,
@@ -168,6 +192,7 @@ def merge_provider_floor(
         )
 
     zdr = True if floor_zdr else bool(client.zdr)
+    verified_zdr = True if floor_verified else bool(client.verified_zdr)
     if floor_dc == "deny":
         data_collection: Literal["allow", "deny"] | None = "deny"
     else:
@@ -215,6 +240,7 @@ def merge_provider_floor(
     return client.model_copy(
         update={
             "zdr": zdr,
+            "verified_zdr": verified_zdr,
             "data_collection": data_collection,
             "only": only,
             "ignore": ignore,
@@ -305,6 +331,59 @@ def require_zdr_slot(prefs: ProviderPreferences | None, slots: list[Any]) -> Non
         return
     if not any(bool(getattr(slot, "zdr", False)) for slot in slots):
         raise ZdrUnavailable()
+    if prefs.verified_zdr and not any(slot_is_verified_zdr(slot) for slot in slots):
+        raise ZdrUnavailable(verified=True)
+
+
+def slot_is_verified_zdr(slot: Any) -> bool:
+    return bool(getattr(slot, "zdr", False)) and bool(getattr(slot, "verified_zdr", False))
+
+
+def effective_data_policy(settings: Any) -> dict[str, Any]:
+    """Data policy every L6 leg enforces regardless of client prefs (#2769).
+
+    A dial counts only when every configured frontier slot's ``provider_floor``
+    enforces it; local-only deployments never leave the box, so they satisfy
+    both ``zdr`` and ``verified_zdr``.
+    """
+    dials = (
+        "allow_safety_retention_openai",
+        "allow_safety_retention_google",
+        "allow_safety_retention_other",
+    )
+    frontier = getattr(settings, "frontier", None)
+    if frontier is None or not bool(getattr(frontier, "enabled", False)):
+        return {"zdr": True, "verified_zdr": True, "local_only": True} | {
+            dial: None for dial in dials
+        }
+    slots = configured_frontier_slots(settings)
+    floors = [getattr(slot, "provider_floor", None) for slot in slots]
+
+    def enforced(attr: str, *, slot_flag: str) -> bool:
+        if not slots:
+            return False
+        for slot, floor in zip(slots, floors):
+            if not bool(getattr(slot, slot_flag, False)):
+                return False
+            if floor is None:
+                return False
+            if getattr(floor, attr, None) is not True and not (
+                attr == "zdr" and getattr(floor, "verified_zdr", None) is True
+            ):
+                return False
+        return True
+
+    zdr = enforced("zdr", slot_flag="zdr")
+    verified = zdr and enforced("verified_zdr", slot_flag="verified_zdr")
+    policy: dict[str, Any] = {"zdr": zdr, "verified_zdr": verified, "local_only": False}
+    for dial in dials:
+        pool_val = getattr(frontier, dial, None)
+        denied = pool_val is False or (
+            bool(slots)
+            and all(floor is not None and getattr(floor, dial, None) is False for floor in floors)
+        )
+        policy[dial] = False if denied else pool_val
+    return policy
 
 
 def _is_openai_model_id(model: str | None) -> bool:
