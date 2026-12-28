@@ -11605,6 +11605,18 @@ inputs with a 400 rather than ignoring them. Image-capable local decision ids
 (`clef-2`, `d3.1-nano`, `d1-omni`, AutoTrust 35b / 27b-vl) carry the `vision`
 capability on `GET /v1/models`. Covered by `tests/unit/test_decisions.py`.
 
+### Honor provider.tee and :tee slugs ([#2773](https://github.com/naveenreddyalka/daari/issues/2773))
+
+<!-- tracking:#2773 -->
+**Status:** Done (2026-12-28). `provider.tee: true` and `:tee` model slugs are
+no longer dropped. OpenRouter legs forward the constraint (keeping the `:tee`
+suffix), declared `frontier.providers[].tee` slots accept it, and escalation
+with no capable slot raises `TeeUnavailable` (HTTP 400). `provider_floor.tee`
+is tighten-only. Local serves record `tee_on_box` in the trace and
+`daari_meta.tee_enforced: on_box`. Covered by
+`tests/unit/test_provider_prefs_tee.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

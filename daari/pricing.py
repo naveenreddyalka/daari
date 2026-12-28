@@ -647,6 +647,9 @@ def _model_id_candidates(model: str) -> list[str]:
     ``openai.gpt-6.1-sol`` must still see ``gpt-6.1-sol`` — taking only the
     final ``.`` segment yields ``1-sol`` and misses dotted OpenAI ids.
     """
+    if model.lower().endswith(":tee"):
+        # OpenRouter's encrypted-inference suffix prices as the base model (#2773).
+        model = model[:-4]
     candidates = [model]
     for sep in (".", "/"):
         if sep not in model:

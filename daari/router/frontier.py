@@ -9,7 +9,9 @@ import httpx
 
 from daari.gateway.internal import DaariMeta, InternalRequest, InternalResponse
 from daari.gateway.provider_prefs import (
+    TEE_SUFFIX,
     as_openrouter_payload,
+    has_tee_suffix,
     is_openrouter_base,
     server_tool_fees,
     usage_cost_and_cache,
@@ -481,6 +483,12 @@ class FrontierExecutor:
         ):
             payload["provider"] = as_openrouter_payload(request.provider)
         self._run_param_compat(payload, has_tools=bool(request.tools))
+        if (
+            getattr(request.meta, "tee_slug", False)
+            and (self.provider == "openrouter" or is_openrouter_base(self.base_url))
+            and not has_tee_suffix(payload.get("model"))
+        ):
+            payload["model"] = f"{payload['model']}{TEE_SUFFIX}"
         return payload
 
     def _openai_responses_payload(
@@ -534,6 +542,12 @@ class FrontierExecutor:
         ):
             payload["provider"] = as_openrouter_payload(request.provider)
         self._run_param_compat(payload, has_tools=bool(request.tools))
+        if (
+            getattr(request.meta, "tee_slug", False)
+            and (self.provider == "openrouter" or is_openrouter_base(self.base_url))
+            and not has_tee_suffix(payload.get("model"))
+        ):
+            payload["model"] = f"{payload['model']}{TEE_SUFFIX}"
         return payload
 
     def _uses_openai_responses_encrypted(self, request: InternalRequest) -> bool:

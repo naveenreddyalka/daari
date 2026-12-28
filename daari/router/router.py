@@ -33,6 +33,7 @@ from daari.gateway.internal import DaariMeta, InternalRequest, InternalResponse,
 from daari.gateway.provider_prefs import (
     ProvisionalProvidersUnavailable,
     RegionUnavailable,
+    TeeUnavailable,
     ZdrRetentionConflict,
     ZdrUnavailable,
 )
@@ -282,6 +283,11 @@ def _skip_prompt_cache_put(request: InternalRequest) -> bool:
 def _zdr_enforced(request: InternalRequest) -> bool:
     prefs = getattr(request, "provider", None)
     return bool(prefs is not None and getattr(prefs, "zdr", False))
+
+
+def _tee_requested(request: InternalRequest) -> bool:
+    prefs = getattr(request, "provider", None)
+    return bool(prefs is not None and getattr(prefs, "tee", False))
 
 
 def _stamp_cache_bypass(request: InternalRequest, response: InternalResponse) -> InternalResponse:
@@ -1480,6 +1486,15 @@ class Router:
         profile_id = getattr(request.meta, "anthropic_user_profile_id", None)
         if profile_id and response.daari_meta.anthropic_user_profile_id is None:
             response.daari_meta.anthropic_user_profile_id = profile_id
+        response.daari_meta.tee_enforced = None
+        if _tee_requested(request) or (
+            (response.daari_meta.provider_prefs or {}).get("tee") is True
+            and response.daari_meta.tier == "L6"
+        ):
+            on_box = response.daari_meta.tier != "L6" or response.daari_meta.cache_hit
+            response.daari_meta.tee_enforced = "on_box" if on_box else "frontier"
+            if on_box:
+                add_step("tee_on_box", tier=response.daari_meta.tier)
         add_step(
             "served",
             tier=response.daari_meta.tier,
@@ -2834,6 +2849,8 @@ class Router:
 
         def finish_trace(tier: str | None) -> None:
             if trace is not None:
+                if tier and tier != "L6" and _tee_requested(request):
+                    add_step("tee_on_box", tier=tier)
                 self.trace_store.save(
                     trace,
                     tier=tier,
@@ -6891,6 +6908,8 @@ class Router:
             return response
         except ZdrUnavailable:
             raise
+        except TeeUnavailable:
+            raise
         except ZdrRetentionConflict:
             raise
         except ProvisionalProvidersUnavailable:
@@ -7236,6 +7255,8 @@ class Router:
             return l6_response
         except RequestDeadlineExceeded:
             raise
+        except TeeUnavailable:
+            raise
         except Exception:
             return None
 
@@ -7301,6 +7322,13 @@ class Router:
 
     async def _frontier_request(self, request: InternalRequest) -> InternalRequest:
         """Apply the outbound slim/compress/scrub pipeline before leaving the device."""
+        if _tee_requested(request) and not hasattr(self.frontier, "slots"):
+            from daari.gateway.provider_prefs import is_openrouter_base
+
+            provider = str(getattr(self.frontier, "provider", "") or "").lower()
+            base_url = str(getattr(self.frontier, "base_url", "") or "")
+            if provider != "openrouter" and not is_openrouter_base(base_url):
+                raise TeeUnavailable()
         l6_request = self._compact_to_fit_for_frontier(request)
         l6_request = self._slim_for_frontier(l6_request)
         l6_request = await self._compress_for_frontier(l6_request)

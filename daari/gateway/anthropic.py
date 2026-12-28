@@ -54,6 +54,7 @@ from daari.gateway.provider_prefs import (
     ProvisionalProvidersUnavailable,
     ZdrRetentionConflict,
     ZdrSafetyRetentionUnavailable,
+    TeeUnavailable,
     ZdrUnavailable,
 )
 from daari.gateway.sampling import SamplingParams
@@ -1018,6 +1019,7 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 )
             except (
                 ZdrUnavailable,
+                TeeUnavailable,
                 ZdrRetentionConflict,
                 ZdrSafetyRetentionUnavailable,
                 ProvisionalProvidersUnavailable,

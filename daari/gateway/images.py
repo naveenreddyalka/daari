@@ -25,7 +25,10 @@ from daari.gateway.l6_passthrough import (
 )
 from daari.gateway.provider_prefs import (
     ProviderPreferences,
+    TeeUnavailable,
     ZdrUnavailable,
+    modality_tee_model,
+    modality_tee_targets,
     apply_modality_provider,
     as_openrouter_payload,
     configured_frontier_slots,
@@ -561,6 +564,14 @@ async def handle_images_generations(request: Request, body: ImagesGenerationsReq
             )
             abandon_slot(idem_slot)
             return _error(400, "zdr_unavailable", str(exc))
+    try:
+        provider_prefs, targets = modality_tee_targets(
+            provider_prefs, body.model, targets, settings
+        )
+    except TeeUnavailable as exc:
+        log_gateway_event("images_tee_unavailable", {"provider_prefs": {"tee": True}})
+        abandon_slot(idem_slot)
+        return _error(400, "tee_unavailable", str(exc))
 
     # Prefer explicit body.model, then images_default_model — not the chat
     # frontier provider model, which is often a text id (#2249).
@@ -624,6 +635,7 @@ async def handle_images_generations(request: Request, body: ImagesGenerationsReq
 
     for target in targets:
         payload = dict(base_payload)
+        payload["model"] = modality_tee_model(model, target)
         applied_prefs, dropped = apply_modality_provider(
             provider_prefs,
             base_url=target.base_url,
@@ -892,6 +904,11 @@ async def handle_images_edits(
                 {"provider_prefs": as_openrouter_payload(provider_prefs)},
             )
             return _error(400, "zdr_unavailable", str(exc))
+    try:
+        provider_prefs, targets = modality_tee_targets(provider_prefs, model, targets, settings)
+    except TeeUnavailable as exc:
+        log_gateway_event("images_edits_tee_unavailable", {"provider_prefs": {"tee": True}})
+        return _error(400, "tee_unavailable", str(exc))
 
     resolved_model = (model or "").strip() or default_model
     denied = reject_disallowed_model(request, resolved_model, settings)
@@ -941,6 +958,7 @@ async def handle_images_edits(
 
     for target in targets:
         form = dict(base_form)
+        form["model"] = modality_tee_model(resolved_model, target)
         applied_prefs, dropped = apply_modality_provider(
             provider_prefs,
             base_url=target.base_url,

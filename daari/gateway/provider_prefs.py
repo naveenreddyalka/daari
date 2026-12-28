@@ -17,6 +17,8 @@ class ProviderPreferences(BaseModel):
     zdr: bool = False
     # Restrict OpenRouter legs to Verified-ZDR-tier slots; implies zdr (#2769).
     verified_zdr: bool = False
+    # Encrypted inference inside a Trusted Execution Environment (#2773).
+    tee: bool = False
     data_collection: Literal["allow", "deny"] | None = None
     max_price: dict[str, Any] | None = None
     allow_fallbacks: bool | None = None
@@ -57,6 +59,16 @@ class ZdrUnavailable(Exception):
         label = "verified_zdr" if verified else "zdr"
         super().__init__(
             f"no configured L6 provider declares {label}; refusing to drop the constraint"
+        )
+
+
+class TeeUnavailable(Exception):
+    """`tee: true` was requested but no L6 slot can honor it (#2773)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "no configured L6 provider is OpenRouter or declares tee; "
+            "refusing to drop the constraint"
         )
 
 
@@ -154,6 +166,7 @@ def merge_provider_floor(
         return client
 
     floor_verified = bool(getattr(floor, "verified_zdr", None) is True)
+    floor_tee = getattr(floor, "tee", None) is True
     floor_zdr = floor_verified or bool(getattr(floor, "zdr", None) is True)
     floor_dc = getattr(floor, "data_collection", None)
     floor_only = list(getattr(floor, "only", None) or []) or None
@@ -182,6 +195,7 @@ def merge_provider_floor(
         return ProviderPreferences(
             zdr=floor_zdr,
             verified_zdr=floor_verified,
+            tee=floor_tee,
             data_collection=floor_dc if floor_dc in ("allow", "deny") else None,
             only=floor_only,
             ignore=merged_ignore or None,
@@ -241,6 +255,7 @@ def merge_provider_floor(
         update={
             "zdr": zdr,
             "verified_zdr": verified_zdr,
+            "tee": floor_tee or bool(client.tee),
             "data_collection": data_collection,
             "only": only,
             "ignore": ignore,
@@ -333,6 +348,66 @@ def require_zdr_slot(prefs: ProviderPreferences | None, slots: list[Any]) -> Non
         raise ZdrUnavailable()
     if prefs.verified_zdr and not any(slot_is_verified_zdr(slot) for slot in slots):
         raise ZdrUnavailable(verified=True)
+
+
+TEE_SUFFIX = ":tee"
+
+
+def has_tee_suffix(model: str | None) -> bool:
+    return (model or "").strip().lower().endswith(TEE_SUFFIX)
+
+
+def with_tee(prefs: ProviderPreferences | None) -> ProviderPreferences:
+    if prefs is None:
+        return ProviderPreferences(tee=True)
+    if prefs.tee:
+        return prefs
+    return prefs.model_copy(update={"tee": True})
+
+
+def slot_supports_tee(slot: Any) -> bool:
+    return bool(getattr(slot, "tee", False)) or is_openrouter_slot(slot)
+
+
+def require_tee_slot(prefs: ProviderPreferences | None, slots: list[Any]) -> None:
+    if prefs is None or not prefs.tee:
+        return
+    if not any(slot_supports_tee(slot) for slot in slots):
+        raise TeeUnavailable()
+
+
+def modality_tee_targets(
+    prefs: ProviderPreferences | None, model: str | None, targets: list[Any], settings: Any
+) -> tuple[ProviderPreferences | None, list[Any]]:
+    """Keep only TEE-capable L6 targets when ``tee`` is requested or floored."""
+    slots = configured_frontier_slots(settings)
+    floored = any(
+        getattr(getattr(slot, "provider_floor", None), "tee", None) is True for slot in slots
+    )
+    if floored or has_tee_suffix(model):
+        prefs = with_tee(prefs)
+    if prefs is None or not prefs.tee:
+        return prefs, targets
+    declared = {str(slot.id) for slot in slots if getattr(slot, "tee", False)}
+    capable = [
+        target
+        for target in targets
+        if target.slot_id in declared
+        or (target.slot_id or "").lower() == "openrouter"
+        or is_openrouter_base(target.base_url)
+    ]
+    if not capable:
+        raise TeeUnavailable()
+    return prefs, capable
+
+
+def modality_tee_model(model: str, target: Any) -> str:
+    """Only OpenRouter understands the ``:tee`` suffix."""
+    if has_tee_suffix(model) and not (
+        (target.slot_id or "").lower() == "openrouter" or is_openrouter_base(target.base_url)
+    ):
+        return model.strip()[: -len(TEE_SUFFIX)]
+    return model
 
 
 def slot_is_verified_zdr(slot: Any) -> bool:

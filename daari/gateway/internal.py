@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from daari.gateway.provider_prefs import ProviderPreferences
+from daari.gateway.provider_prefs import ProviderPreferences, has_tee_suffix, with_tee
 from daari.gateway.sampling import SamplingParams
 
 
@@ -203,6 +203,8 @@ class RequestMeta(BaseModel):
     responses_instructions: str | None = None
     # Background Responses ``completion_window`` (``2h`` / ``8h``) for ledger (#2377).
     completion_window: str | None = None
+    # The client slug ended in ``:tee``; kept after routing rewrites the model (#2773).
+    tee_slug: bool = False
     # Responses cancel/disconnect: settle only when the provider already reported
     # usage — never invent spend from character estimates (#2555).
     responses_cancel_provider_usage_only: bool = False
@@ -236,6 +238,13 @@ class InternalRequest(BaseModel):
     meta: RequestMeta = Field(default_factory=RequestMeta)
     # OpenRouter-shaped routing constraints (G2 / #224). None when omitted.
     provider: ProviderPreferences | None = None
+
+    @model_validator(mode="after")
+    def _tee_slug_implies_tee(self) -> InternalRequest:
+        if has_tee_suffix(self.model):
+            self.meta.tee_slug = True
+            self.provider = with_tee(self.provider)
+        return self
 
     @property
     def has_tool_calls_in_history(self) -> bool:
@@ -310,6 +319,8 @@ class DaariMeta(BaseModel):
     # Anthropic cache_creation_input_tokens / cache writes for cost_usd (#1105).
     cache_write_tokens: int | None = None
     provider_prefs: dict | None = None
+    # Where a `provider.tee` constraint was satisfied: on_box | frontier (#2773).
+    tee_enforced: str | None = None
 
     # G3: local path is always $0; L6 rows keep upstream cost in cost_usd.
     daari_cost_usd: float | None = None
