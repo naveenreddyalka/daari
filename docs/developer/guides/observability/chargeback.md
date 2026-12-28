@@ -46,7 +46,7 @@ until filters using the session API key — no separate CLI or curl step.
 
 `--since` accepts an ISO-8601 timestamp or a relative window (`7d`, `12h`). Optional `until` (HTTP) is the exclusive upper bound with the same formats. `--key`, `--team`, `--user`, and `--tier` are exact filters (`--tier` matches the ledger column: `asr`, `translation`, `tts`, `embed`, `L3`–`L6`, …). `--model` is a SQL `LIKE` pattern (e.g. `%:cloud` for Ollama cloud egress). `--usage-speed` is exact `fast` or `standard` (Anthropic fast mode). CSV and JSONL both stream one row at a time. The HTTP export returns JSON `{rows, total, limit, offset, has_more}` by default, or CSV when `format=csv`.
 
-Each row has: timestamp, request id, key id, team id, client id, **user id** (OpenAI `user` / end-user when present), model, tier, input / output / cached tokens, `cost_usd` (what this request cost; $0 on local tiers), `cost_avoided_usd` (the frontier price those tokens would have paid), a cache-hit flag, and — on frontier rows — `credential_source`, `frontier_slot_id`, and `bill_to` (Anthropic linked billing).
+Each row has: timestamp, request id, key id, team id, client id, **user id** (OpenAI `user` / end-user when present), model, tier, input / output / cached tokens, `cost_usd` (what this request cost; $0 on local tiers), `cost_avoided_usd` (the frontier price those tokens would have paid), a cache-hit flag, and — on frontier rows — `credential_source`, `frontier_slot_id`, and `bill_to` (Anthropic linked billing), plus `batch_factor` (`0.5` when a provider batch discount priced the row, otherwise `0`).
 
 ### Which invoice did this land on? (team BYOK)
 
@@ -86,7 +86,7 @@ Chat rows without a provider fall back to `model`. Pass exactly one of
 `--by-user` or `--by-tool`.
 
 For Anthropic-parity dimension reports, use `--group-by` with one or more of
-`model,team,key,user,tier,usage_speed,service_tier,credential_source,frontier_slot_id,bill_to` and optional
+`model,team,key,user,tier,usage_speed,service_tier,credential_source,frontier_slot_id,bill_to,batch_factor` and optional
 `--bucket day|month|hour` (UTC keys; minute grain is out of scope)
 (UTC). Example matching Admin API usage-by-dimension:
 

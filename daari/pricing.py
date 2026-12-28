@@ -38,6 +38,19 @@ _BACKGROUND_COMPLETION_WINDOW_FACTORS = {
     "8h": 0.60,
 }
 
+# Provider batch discounts (OpenAI Batch API, Anthropic Message Batches,
+# OpenRouter batches), keyed by frontier provider (#2771).
+_BATCH_FACTORS = {
+    "openai": 0.5,
+    "anthropic": 0.5,
+    "openrouter": 0.5,
+}
+_BATCH_PROVIDER_HOSTS = {
+    "openai.com": "openai",
+    "anthropic.com": "anthropic",
+    "openrouter.ai": "openrouter",
+}
+
 # OpenAI Ultrafast is only published for these Responses models (#1519, #2375).
 _ULTRAFAST_MODELS = ("gpt-6.1-sol", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol")
 # GPT-6.2 Ultrafast promo: 3× Standard until the PT calendar day of list cutover (#2375).
@@ -266,6 +279,32 @@ def normalize_completion_window(window: str | None) -> str | None:
     if key in _BACKGROUND_COMPLETION_WINDOW_FACTORS:
         return key
     return None
+
+
+def batch_pricing_provider(provider: str | None, base_url: str | None = None) -> str | None:
+    """Provider key with a published batch discount, or None (#2771).
+
+    Falls back to the upstream host so custom-named pool slots still match.
+    """
+    key = (provider or "").strip().lower()
+    if key == "claude":
+        key = "anthropic"
+    from urllib.parse import urlparse
+
+    try:
+        host = (urlparse(base_url or "").hostname or "").lower()
+    except ValueError:
+        host = ""
+    for suffix, name in _BATCH_PROVIDER_HOSTS.items():
+        if host == suffix or host.endswith("." + suffix):
+            return name
+    return key if key in _BATCH_FACTORS else None
+
+
+def batch_factor(provider: str | None) -> float:
+    """Batch-execution multiplier for ``provider``; 1.0 when none is published (#2771)."""
+    key = batch_pricing_provider(provider)
+    return _BATCH_FACTORS[key] if key is not None else 1.0
 
 
 def ultrafast_mode_spec(model: str | None) -> dict[str, bool] | None:
@@ -741,6 +780,7 @@ def cost_breakdown(
     confirmed_service_tier: str | None = None,
     image_tokens: int = 0,
     cached_image_tokens: int = 0,
+    batch_provider: str | None = None,
 ) -> CostBreakdown:
     """Input/output USD components; ``input + output == cost_usd(...)``.
 
@@ -790,18 +830,23 @@ def cost_breakdown(
     if write_tokens:
         input_raw += write_tokens / 1_000_000 * _cache_write_rate(price, cache_ttl)
     output_raw = max(0, output_tokens) / 1_000_000 * price.output_per_1m
-    factor = (
-        service_tier_factor(
-            service_tier,
-            model,
-            now=now,
-            pricing=pricing,
-            confirmed_service_tier=confirmed_service_tier,
+    batch = batch_factor(batch_provider) if batch_provider else 1.0
+    if batch != 1.0:
+        # Batch is an exclusive pricing mode over service tier, speed, and window.
+        factor = batch * regional_processing_factor(region_pin, model)
+    else:
+        factor = (
+            service_tier_factor(
+                service_tier,
+                model,
+                now=now,
+                pricing=pricing,
+                confirmed_service_tier=confirmed_service_tier,
+            )
+            * regional_processing_factor(region_pin, model)
+            * anthropic_speed_factor(usage_speed)
+            * background_completion_window_factor(completion_window)
         )
-        * regional_processing_factor(region_pin, model)
-        * anthropic_speed_factor(usage_speed)
-        * background_completion_window_factor(completion_window)
-    )
     return CostBreakdown(input_usd=input_raw * factor, output_usd=output_raw * factor)
 
 
@@ -824,6 +869,7 @@ def cost_usd(
     confirmed_service_tier: str | None = None,
     image_tokens: int = 0,
     cached_image_tokens: int = 0,
+    batch_provider: str | None = None,
 ) -> float:
     return cost_breakdown(
         model,
@@ -843,6 +889,7 @@ def cost_usd(
         confirmed_service_tier=confirmed_service_tier,
         image_tokens=image_tokens,
         cached_image_tokens=cached_image_tokens,
+        batch_provider=batch_provider,
     ).total
 
 
@@ -863,6 +910,7 @@ def multi_agent_cost_breakdown(
     completion_window: str | None = None,
     now: date | datetime | None = None,
     confirmed_service_tier: str | None = None,
+    batch_provider: str | None = None,
 ) -> CostBreakdown:
     """Cost-true multi_agent split: each nested row at its declared model (#1553).
 
@@ -881,6 +929,7 @@ def multi_agent_cost_breakdown(
         completion_window=completion_window,
         now=now,
         confirmed_service_tier=confirmed_service_tier,
+        batch_provider=batch_provider,
     )
     nested_in = 0
     nested_out = 0

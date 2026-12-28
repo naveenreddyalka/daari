@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from daari.pricing import batch_factor as _batch_factor
 from daari.pricing import cost_usd, is_ollama_cloud_model
 
 FRONTIER_TIER = "L6"
@@ -44,6 +45,7 @@ _COLUMNS = (
     "frontier_slot_id",
     "bill_to",
     "app_group_id",
+    "batch_factor",
 )
 
 EXPORT_FIELDS = (
@@ -71,6 +73,7 @@ EXPORT_FIELDS = (
     "frontier_slot_id",
     "bill_to",
     "app_group_id",
+    "batch_factor",
 )
 
 GROUP_BY_DIMS = (
@@ -86,6 +89,7 @@ GROUP_BY_DIMS = (
     "frontier_slot_id",
     "bill_to",
     "app_group",
+    "batch_factor",
 )
 _GROUP_BY_COLUMNS = {
     "model": "model",
@@ -100,6 +104,7 @@ _GROUP_BY_COLUMNS = {
     "frontier_slot_id": "frontier_slot_id",
     "bill_to": "bill_to",
     "app_group": "app_group_id",
+    "batch_factor": "batch_factor",
 }
 
 _SQLITE_SCHEMA = """
@@ -127,7 +132,8 @@ CREATE TABLE IF NOT EXISTS spend_requests (
     credential_source TEXT NOT NULL DEFAULT '',
     frontier_slot_id TEXT NOT NULL DEFAULT '',
     bill_to TEXT NOT NULL DEFAULT '',
-    app_group_id TEXT NOT NULL DEFAULT ''
+    app_group_id TEXT NOT NULL DEFAULT '',
+    batch_factor REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_spend_requests_ts ON spend_requests (ts);
 CREATE INDEX IF NOT EXISTS idx_spend_requests_key ON spend_requests (key_id);
@@ -159,7 +165,8 @@ CREATE TABLE IF NOT EXISTS spend_requests (
     credential_source TEXT NOT NULL DEFAULT '',
     frontier_slot_id TEXT NOT NULL DEFAULT '',
     bill_to TEXT NOT NULL DEFAULT '',
-    app_group_id TEXT NOT NULL DEFAULT ''
+    app_group_id TEXT NOT NULL DEFAULT '',
+    batch_factor DOUBLE PRECISION NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_spend_requests_ts ON spend_requests (ts);
 CREATE INDEX IF NOT EXISTS idx_spend_requests_key ON spend_requests (key_id);
@@ -233,6 +240,16 @@ _PG_SPEND_APP_GROUP_MIGRATE = (
 )
 
 
+# Provider batch multiplier applied to the row; 0 when none applied (#2771).
+_SPEND_BATCH_FACTOR_MIGRATE = (
+    "ALTER TABLE spend_requests ADD COLUMN batch_factor REAL NOT NULL DEFAULT 0"
+)
+_PG_SPEND_BATCH_FACTOR_MIGRATE = (
+    "ALTER TABLE spend_requests ADD COLUMN IF NOT EXISTS "
+    "batch_factor DOUBLE PRECISION NOT NULL DEFAULT 0"
+)
+
+
 @dataclass
 class SpendContext:
     key_id: str = ""
@@ -247,6 +264,8 @@ class SpendContext:
     usage_speed: str | None = None
     # Background Responses completion_window (``2h`` / ``8h``) (#2377).
     completion_window: str | None = None
+    # Frontier provider whose batch discount prices this request (#2771).
+    batch_provider: str | None = None
     pricing: Any = None
     fallback_per_1k: float = 0.002
     reported_cost: float | None = None
@@ -300,6 +319,7 @@ def compute_request_usd(
     cache_write_tokens: int = 0,
     cache_ttl: str | None = None,
     tool_cost_usd: float = 0.0,
+    batch_provider: str | None = None,
 ) -> tuple[float, float]:
     """Return (cost_usd, cost_avoided_usd).
 
@@ -323,6 +343,7 @@ def compute_request_usd(
                 region_pin=region_pin,
                 usage_speed=usage_speed,
                 completion_window=completion_window,
+                batch_provider=batch_provider if (tier or "").upper() == FRONTIER_TIER else None,
             )
             spent += max(0.0, float(tool_cost_usd or 0.0))
         return round(max(0.0, spent), 8), 0.0
@@ -368,6 +389,7 @@ def export_dict(row: dict[str, Any]) -> dict[str, Any]:
         "frontier_slot_id": row.get("frontier_slot_id") or "",
         "bill_to": row.get("bill_to") or "",
         "app_group_id": row.get("app_group_id") or "",
+        "batch_factor": float(row.get("batch_factor") or 0.0),
     }
 
 
@@ -512,6 +534,8 @@ class SpendLedger:
             conn.execute(_SPEND_BILL_TO_MIGRATE)
         if columns and "app_group_id" not in columns:
             conn.execute(_SPEND_APP_GROUP_MIGRATE)
+        if columns and "batch_factor" not in columns:
+            conn.execute(_SPEND_BATCH_FACTOR_MIGRATE)
         if columns:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_spend_requests_user ON spend_requests (user_id)"
@@ -550,6 +574,7 @@ class SpendLedger:
         frontier_slot_id: str = "",
         bill_to: str = "",
         app_group_id: str = "",
+        batch_factor: float = 0.0,
     ) -> None:
         if not self.enabled:
             return
@@ -565,8 +590,8 @@ class SpendLedger:
                         ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,
                         input_tokens, output_tokens, cached_tokens, cache_write_tokens,
                         cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,
-                        completion_window, credential_source, frontier_slot_id, bill_to, app_group_id
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        completion_window, credential_source, frontier_slot_id, bill_to, app_group_id, batch_factor
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         ts or _now_iso(),
@@ -592,6 +617,7 @@ class SpendLedger:
                         frontier_slot_id or "",
                         bill_to or "",
                         app_group_id or "",
+                        max(0.0, float(batch_factor or 0.0)),
                     ),
                 )
         except Exception:
@@ -631,6 +657,11 @@ class SpendLedger:
         reported = kwargs.get("reported_cost")
         if reported is None:
             reported = bound.reported_cost
+        batch_provider = getattr(bound, "batch_provider", None)
+        factor = 0.0
+        if batch_provider and str(kwargs.get("tier") or "").upper() == FRONTIER_TIER:
+            applied = _batch_factor(batch_provider)
+            factor = applied if applied != 1.0 else 0.0
         cost, avoided = compute_request_usd(
             tier=str(kwargs.get("tier") or ""),
             model=served,
@@ -648,6 +679,7 @@ class SpendLedger:
             usage_speed=getattr(bound, "usage_speed", None),
             completion_window=getattr(bound, "completion_window", None),
             tool_cost_usd=float(getattr(bound, "tool_cost_usd", 0.0) or 0.0),
+            batch_provider=batch_provider,
         )
         client = kwargs.get("client_id") or bound.client_id or ""
         user = kwargs.get("user_id")
@@ -683,6 +715,7 @@ class SpendLedger:
             app_group_id=str(
                 kwargs.get("app_group_id") or getattr(bound, "app_group_id", "") or ""
             ),
+            batch_factor=factor,
         )
 
     def count_rows(
@@ -749,7 +782,7 @@ class SpendLedger:
             "SELECT ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,"
             " input_tokens, output_tokens, cached_tokens, cache_write_tokens,"
             " cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,"
-            " completion_window, credential_source, frontier_slot_id, bill_to, app_group_id"
+            " completion_window, credential_source, frontier_slot_id, bill_to, app_group_id, batch_factor"
             f" FROM spend_requests WHERE {where} ORDER BY ts, id"
         )
         if limit is not None:
@@ -1081,6 +1114,7 @@ class PostgresSpendLedger(SpendLedger):
                     cur.execute(_PG_SPEND_COMPLETION_WINDOW_MIGRATE)
                     cur.execute(_PG_SPEND_BILL_TO_MIGRATE)
                     cur.execute(_PG_SPEND_APP_GROUP_MIGRATE)
+                    cur.execute(_PG_SPEND_BATCH_FACTOR_MIGRATE)
                     cur.execute(
                         "CREATE INDEX IF NOT EXISTS idx_spend_requests_user "
                         "ON spend_requests (user_id)"
@@ -1124,6 +1158,7 @@ class PostgresSpendLedger(SpendLedger):
         frontier_slot_id: str = "",
         bill_to: str = "",
         app_group_id: str = "",
+        batch_factor: float = 0.0,
     ) -> None:
         if not self.enabled:
             return
@@ -1140,9 +1175,9 @@ class PostgresSpendLedger(SpendLedger):
                             ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,
                             input_tokens, output_tokens, cached_tokens, cache_write_tokens,
                             cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,
-                            completion_window, credential_source, frontier_slot_id, bill_to, app_group_id
+                            completion_window, credential_source, frontier_slot_id, bill_to, app_group_id, batch_factor
                         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                                  %s, %s, %s, %s, %s, %s)
+                                  %s, %s, %s, %s, %s, %s, %s)
                         """,
                         (
                             ts or _now_iso(),
@@ -1168,6 +1203,7 @@ class PostgresSpendLedger(SpendLedger):
                             frontier_slot_id or "",
                             bill_to or "",
                             app_group_id or "",
+                            max(0.0, float(batch_factor or 0.0)),
                         ),
                     )
                 conn.commit()
@@ -1240,7 +1276,7 @@ class PostgresSpendLedger(SpendLedger):
             "SELECT ts, request_id, key_id, team_id, client_id, user_id, model, provider, tier,"
             " input_tokens, output_tokens, cached_tokens, cache_write_tokens,"
             " cost_usd, cost_avoided_usd, cache_hit, usage_speed, service_tier,"
-            " completion_window, credential_source, frontier_slot_id, bill_to, app_group_id"
+            " completion_window, credential_source, frontier_slot_id, bill_to, app_group_id, batch_factor"
             f" FROM spend_requests WHERE {where} ORDER BY ts, id"
         )
         if limit is not None:

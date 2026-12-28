@@ -15,8 +15,11 @@ from daari.observability.usage import (
     FRONTIER_TIER,
     _bound_rollup,
     _empty_totals,
+    batch_discount_share,
     notify_recorded,
 )
+
+_BILLABLE_CHARS_SQL = "prompt_chars + completion_chars - batch_discount_chars"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS usage (
@@ -28,6 +31,7 @@ CREATE TABLE IF NOT EXISTS usage (
     completion_chars INTEGER NOT NULL DEFAULT 0,
     cached_tokens INTEGER NOT NULL DEFAULT 0,
     cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    batch_discount_chars DOUBLE PRECISION NOT NULL DEFAULT 0,
     PRIMARY KEY (day, tier)
 );
 CREATE TABLE IF NOT EXISTS client_usage (
@@ -40,6 +44,7 @@ CREATE TABLE IF NOT EXISTS client_usage (
     completion_chars INTEGER NOT NULL DEFAULT 0,
     cached_tokens INTEGER NOT NULL DEFAULT 0,
     cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    batch_discount_chars DOUBLE PRECISION NOT NULL DEFAULT 0,
     PRIMARY KEY (day, client_id, tier)
 );
 CREATE TABLE IF NOT EXISTS user_usage (
@@ -53,6 +58,7 @@ CREATE TABLE IF NOT EXISTS user_usage (
     completion_chars INTEGER NOT NULL DEFAULT 0,
     cached_tokens INTEGER NOT NULL DEFAULT 0,
     cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    batch_discount_chars DOUBLE PRECISION NOT NULL DEFAULT 0,
     PRIMARY KEY (day, client_id, user_id, tier)
 );
 CREATE TABLE IF NOT EXISTS budget_window_state (
@@ -72,6 +78,11 @@ _CACHE_COLUMN_MIGRATIONS = (
     "ALTER TABLE client_usage ADD COLUMN IF NOT EXISTS cache_write_tokens INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE user_usage ADD COLUMN IF NOT EXISTS cached_tokens INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE user_usage ADD COLUMN IF NOT EXISTS cache_write_tokens INTEGER NOT NULL DEFAULT 0",
+    *(
+        f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS"
+        " batch_discount_chars DOUBLE PRECISION NOT NULL DEFAULT 0"
+        for table in ("usage", "client_usage", "user_usage")
+    ),
 )
 
 
@@ -152,6 +163,7 @@ class PostgresUsageLedger:
         cached_tokens: int | None = None,
         cache_write_tokens: int | None = None,
         reported_cost: float | None = None,
+        batch_factor: float | None = None,
     ) -> None:
         if is_preauth_refusal():
             return
@@ -262,6 +274,24 @@ class PostgresUsageLedger:
                             cache_write,
                         ),
                     )
+                    share = batch_discount_share(tier, batch_factor)
+                    if share > 0.0:
+                        waived = (max(0, prompt_chars) + max(0, completion_chars)) * share
+                        for table, scope, ids in (
+                            ("usage", "", ()),
+                            ("client_usage", " AND client_id = %s", (client_id or "unknown",)),
+                            (
+                                "user_usage",
+                                " AND client_id = %s AND user_id = %s",
+                                (client_id or "unknown", user_id or "unknown"),
+                            ),
+                        ):
+                            cur.execute(
+                                f"UPDATE {table} SET"
+                                " batch_discount_chars = batch_discount_chars + %s"
+                                f" WHERE day = %s AND tier = %s{scope}",
+                                (waived, day or _today(), tier, *ids),
+                            )
                 conn.commit()
         except Exception:
             pass
@@ -412,7 +442,7 @@ class PostgresUsageLedger:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT COALESCE(SUM(prompt_chars + completion_chars), 0)"
+                        f"SELECT COALESCE(SUM({_BILLABLE_CHARS_SQL}), 0)"
                         f" FROM user_usage WHERE {where}",
                         params,
                     )
@@ -443,10 +473,10 @@ class PostgresUsageLedger:
                     cur.execute(
                         "SELECT user_id, MIN(day), MAX(day), SUM(requests), SUM(cache_hits),"
                         " SUM(CASE WHEN tier = %s THEN requests ELSE 0 END),"
-                        " COALESCE(SUM(CASE WHEN tier = %s THEN prompt_chars + completion_chars"
+                        f" COALESCE(SUM(CASE WHEN tier = %s THEN {_BILLABLE_CHARS_SQL}"
                         " ELSE 0 END), 0),"
                         " COALESCE(SUM(CASE WHEN tier = %s AND day = %s"
-                        " THEN prompt_chars + completion_chars ELSE 0 END), 0)"
+                        f" THEN {_BILLABLE_CHARS_SQL} ELSE 0 END), 0)"
                         " FROM user_usage WHERE user_id <> 'unknown' GROUP BY user_id",
                         (FRONTIER_TIER, FRONTIER_TIER, FRONTIER_TIER, today),
                     )
@@ -519,7 +549,7 @@ class PostgresUsageLedger:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT COALESCE(SUM(prompt_chars + completion_chars), 0)"
+                        f"SELECT COALESCE(SUM({_BILLABLE_CHARS_SQL}), 0)"
                         f" FROM user_usage WHERE {where}",
                         params,
                     )
@@ -566,7 +596,7 @@ class PostgresUsageLedger:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT COALESCE(SUM(prompt_chars + completion_chars), 0)"
+                        f"SELECT COALESCE(SUM({_BILLABLE_CHARS_SQL}), 0)"
                         f" FROM client_usage WHERE {where}",
                         params,
                     )
@@ -597,7 +627,7 @@ class PostgresUsageLedger:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT COALESCE(SUM(prompt_chars + completion_chars), 0)"
+                        f"SELECT COALESCE(SUM({_BILLABLE_CHARS_SQL}), 0)"
                         " FROM client_usage WHERE client_id = %s AND day >= %s AND tier = %s",
                         (client_id, cutoff, FRONTIER_TIER),
                     )
@@ -740,7 +770,7 @@ class PostgresUsageLedger:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT COALESCE(SUM(prompt_chars + completion_chars), 0)"
+                        f"SELECT COALESCE(SUM({_BILLABLE_CHARS_SQL}), 0)"
                         " FROM usage WHERE day = %s AND tier = %s",
                         (day or _today(), FRONTIER_TIER),
                     )
@@ -767,7 +797,7 @@ class PostgresUsageLedger:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT COALESCE(SUM(prompt_chars + completion_chars), 0)"
+                        f"SELECT COALESCE(SUM({_BILLABLE_CHARS_SQL}), 0)"
                         " FROM usage WHERE day LIKE %s AND tier = %s",
                         (prefix, FRONTIER_TIER),
                     )
