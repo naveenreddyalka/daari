@@ -11618,6 +11618,18 @@ adds `daari_batch_discount_applied_total` / `daari_batch_discount_usd_total`.
 Covered by `tests/unit/test_pricing_batch_factor.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Honor provider.tee and :tee slugs ([#2773](https://github.com/naveenreddyalka/daari/issues/2773))
+
+<!-- tracking:#2773 -->
+**Status:** Done (2026-12-28). `provider.tee: true` and `:tee` model slugs are
+no longer dropped. OpenRouter legs forward the constraint (keeping the `:tee`
+suffix), declared `frontier.providers[].tee` slots accept it, and escalation
+with no capable slot raises `TeeUnavailable` (HTTP 400). `provider_floor.tee`
+is tighten-only. Local serves record `tee_on_box` in the trace and
+`daari_meta.tee_enforced: on_box`. Covered by
+`tests/unit/test_provider_prefs_tee.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ### Keyed decisions questions with multi_choice and extract_* ([#2779](https://github.com/naveenreddyalka/daari/issues/2779))
 
 <!-- tracking:#2779 -->

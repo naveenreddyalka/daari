@@ -26,10 +26,13 @@ from daari.gateway.provider_prefs import (
     merge_provider_floor,
     normalize_region,
     require_region_slot,
+    require_tee_slot,
     require_zdr_retention_ok,
     require_zdr_slot,
     safety_retention_dial_for,
     slot_is_verified_zdr,
+    slot_supports_tee,
+    with_tee,
 )
 from daari.observability.trace import add_step
 from daari.router.breaker_redis import share_key_for
@@ -427,6 +430,24 @@ def _sieve_zdr_slots(prefs: Any, slots: list[ProviderSlot]) -> list[ProviderSlot
     return [slot for slot in slots if slot.zdr]
 
 
+def _sieve_tee_slots(prefs: Any, slots: list[ProviderSlot]) -> list[ProviderSlot]:
+    """Keep OpenRouter and declared-TEE slots under `provider.tee` (#2773)."""
+    if prefs is None or not getattr(prefs, "tee", False):
+        return slots
+    require_tee_slot(prefs, slots)
+    add_step("tee_enforced")
+    return [slot for slot in slots if slot_supports_tee(slot)]
+
+
+def _request_with_gated_tee(request: InternalRequest, prefs: Any) -> InternalRequest:
+    """Carry a floor-imposed `tee` onto every surviving slot's leg."""
+    if prefs is None or not getattr(prefs, "tee", False):
+        return request
+    if request.provider is not None and request.provider.tee:
+        return request
+    return request.model_copy(update={"provider": with_tee(request.provider)})
+
+
 def _key_for_slot(slot: ProviderSlot, request: InternalRequest) -> str | None:
     """Resolve per-attempt key; team/key BYOK overrides slot rotation (#2216)."""
     bound = getattr(request.meta, "frontier_api_key", None)
@@ -474,6 +495,7 @@ class ProviderSlot:
     weight: float = 1.0
     zdr: bool = False
     verified_zdr: bool = False
+    tee: bool = False
     safety_retention: bool = False
     provisional: bool = False
     region: str = ""
@@ -612,6 +634,8 @@ class FrontierPool:
         require_zdr_slot(gated_prefs, self.slots)
         slots = list(self.slots)
         slots = _sieve_zdr_slots(gated_prefs, slots)
+        slots = _sieve_tee_slots(gated_prefs, slots)
+        request = _request_with_gated_tee(request, gated_prefs)
         gate_request = (
             request.model_copy(update={"provider": gated_prefs})
             if gated_prefs is not request.provider
@@ -899,6 +923,8 @@ class FrontierPool:
         require_zdr_slot(gated_prefs, self.slots)
         slots = list(self.slots)
         slots = _sieve_zdr_slots(gated_prefs, slots)
+        slots = _sieve_tee_slots(gated_prefs, slots)
+        request = _request_with_gated_tee(request, gated_prefs)
         gate_request = (
             request.model_copy(update={"provider": gated_prefs})
             if gated_prefs is not request.provider
@@ -1194,6 +1220,7 @@ def build_frontier_pool(settings: Any) -> FrontierPool:
                 weight=max(0.0, float(entry.weight)),
                 zdr=bool(getattr(entry, "zdr", False)),
                 verified_zdr=bool(getattr(entry, "verified_zdr", False)),
+                tee=bool(getattr(entry, "tee", False)),
                 safety_retention=bool(getattr(entry, "safety_retention", False)),
                 provisional=bool(getattr(entry, "provisional", False)),
                 region=str(getattr(entry, "region", "") or ""),

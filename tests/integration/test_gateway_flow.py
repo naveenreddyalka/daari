@@ -7510,3 +7510,126 @@ async def test_batch_item_bills_frontier_at_batch_discount(settings, tmp_path, m
     assert row["batch_factor"] == pytest.approx(0.5)
     assert row["cost_usd"] == pytest.approx(standard * 0.5, abs=1e-7)
     assert stats["batch_discount_applied"] == {"openai": 1}
+
+
+def _tee_app(settings, monkeypatch, *, openrouter: bool, low_confidence: bool = True):
+    import httpx
+
+    from daari.config.settings import FrontierProviderConfig
+    from daari.router.retry import RetryPolicy
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99 if low_confidence else 0.0
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.frontier.providers = [
+        FrontierProviderConfig(
+            id="openrouter" if openrouter else "openai",
+            base_url="https://openrouter.ai/api/v1" if openrouter else "https://api.openai.com/v1",
+            model="openai/gpt-4o" if openrouter else "gpt-4o-mini",
+            api_key_env="OPENROUTER_API_KEY",
+        )
+    ]
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": MOCK_MODEL_CONTENT}}],
+                "usage": {"prompt_tokens": 8, "completion_tokens": 6},
+            },
+        )
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    executor = application.state.ctx.router.frontier.slots[0].executor
+    executor.transport = httpx.MockTransport(handler)
+    executor.retry = RetryPolicy(attempts=1, base_delay=0.0, max_delay=0.0, jitter=0.0)
+
+    async def local(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="no" if low_confidence else MOCK_MODEL_CONTENT,
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(
+                tier="L3", executor="ollama", provider_id="ollama", model="llama3.2:3b"
+            ),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, local)
+    return application, seen
+
+
+@pytest.mark.asyncio
+async def test_gateway_tee_slug_passes_through_to_openrouter(settings, monkeypatch):
+    application, seen = _tee_app(settings, monkeypatch, openrouter=True)
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "openai/gpt-4o:tee",
+                "messages": [{"role": "user", "content": "escalate please"}],
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
+    assert seen, response.text
+    assert seen[0]["model"] == "openai/gpt-4o:tee"
+    assert seen[0]["provider"]["tee"] is True
+    assert response.json()["daari_meta"]["tee_enforced"] == "frontier"
+
+
+_TEE_DOORS = {
+    "/v1/chat/completions": {"messages": [{"role": "user", "content": "escalate please"}]},
+    "/v1/responses": {"input": "escalate please"},
+    "/v1/messages": {
+        "max_tokens": 64,
+        "messages": [{"role": "user", "content": "escalate please"}],
+    },
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", list(_TEE_DOORS))
+@pytest.mark.parametrize("via_slug", [False, True])
+async def test_gateway_tee_without_capable_slot_400(settings, monkeypatch, path, via_slug):
+    application, seen = _tee_app(settings, monkeypatch, openrouter=False)
+    body = {**_TEE_DOORS[path], "model": "daari:tee" if via_slug else "daari"}
+    if not via_slug:
+        body["provider"] = {"tee": True}
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(path, json=body, headers=META_HEADERS)
+    assert response.status_code == 400, response.text
+    assert "tee" in response.json()["detail"]
+    assert "refusing to drop the constraint" in response.json()["detail"]
+    assert seen == []
+
+
+@pytest.mark.asyncio
+async def test_gateway_tee_local_success_is_traced(settings, monkeypatch):
+    application, seen = _tee_app(settings, monkeypatch, openrouter=False, low_confidence=False)
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "llama3.2:3b",
+                "messages": [{"role": "user", "content": "hello"}],
+                "provider": {"tee": True},
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
+    meta = response.json()["daari_meta"]
+    assert meta["tier"] != "L6"
+    assert meta["tee_enforced"] == "on_box"
+    trace = application.state.ctx.router.trace_store.get(meta["trace_id"])
+    assert any(step.get("step") == "tee_on_box" for step in trace["steps"])
+    assert seen == []
