@@ -11677,6 +11677,15 @@ US-only Claude 4.6+ turns and batch items at 1.1×. `anthropic.inference_geo`
 sets the default. Covered by `tests/unit/test_anthropic_inference_geo.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Transcription and rerank model discovery ([#2780](https://github.com/naveenreddyalka/daari/issues/2780))
+
+<!-- tracking:#2780 -->
+**Status:** Done (2026-12-29). `GET /v1/audio/transcriptions/models` and
+`GET /v1/rerank/models` list known or declared local and frontier models with
+modality metadata and the same auth and allowlist filtering as `GET /v1/models`,
+which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
+`tests/unit/test_asr_rerank_model_discovery.py` and `tests/integration/test_gateway_flow.py`.
+
 ### Port-aware egress allowlist and MCP OAuth https floor ([#2781](https://github.com/naveenreddyalka/daari/issues/2781))
 
 <!-- tracking:#2781 -->

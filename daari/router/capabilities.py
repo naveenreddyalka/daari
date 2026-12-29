@@ -238,6 +238,119 @@ def filter_tiers_by_capability(
     return kept
 
 
+_TRANSCRIPTION_MODEL_FAMILIES = (
+    "whisper",
+    "distil-whisper",
+    "faster-whisper",
+    "gpt-transcribe",
+    "gpt-4o-transcribe",
+    "gpt-4o-mini-transcribe",
+    "parakeet",
+    "canary-",
+    "voxtral-mini-transcribe",
+    "scribe_v",
+    "scribe-v",
+    "nova-2",
+    "nova-3",
+)
+_RERANK_MODEL_FAMILIES = (
+    "rerank-",
+    "rerank_",
+    "bge-reranker",
+    "jina-reranker",
+    "mxbai-rerank",
+    "qwen3-reranker",
+    "gte-rerank",
+    "cohere-rerank",
+    "amazon.rerank",
+)
+
+_MODALITY_DISCOVERY: dict[str, dict[str, Any]] = {
+    "transcriptions": {
+        "families": _TRANSCRIPTION_MODEL_FAMILIES,
+        "modalities": {"input": ["audio"], "output": ["text"]},
+        "accepted_parameters": ["file", "model", "language", "prompt", "response_format"],
+    },
+    "rerank": {
+        "families": _RERANK_MODEL_FAMILIES,
+        "modalities": {"input": ["text"], "output": ["scores"]},
+        "accepted_parameters": ["query", "documents", "model", "top_n"],
+    },
+}
+
+
+def _modality_metadata(modality: str) -> dict[str, Any]:
+    spec = _MODALITY_DISCOVERY[modality]
+    return {
+        "modalities": {key: list(value) for key, value in spec["modalities"].items()},
+        "accepted_parameters": list(spec["accepted_parameters"]),
+    }
+
+
+def _is_known_modality_model(model_id: str, modality: str) -> bool:
+    from daari.pricing import _model_id_candidates
+
+    families = _MODALITY_DISCOVERY[modality]["families"]
+    return any(
+        candidate.lower().startswith(families) for candidate in _model_id_candidates(model_id)
+    )
+
+
+def modality_targets(settings: Any, modality: str) -> list[tuple[str, str, str]]:
+    """``(model_id, owned_by, via)`` for configured transcription or rerank models (#2780)."""
+    declared = {
+        str(name)
+        for name, caps in (getattr(settings.models, "capabilities", None) or {}).items()
+        if isinstance(caps, (list, tuple, set, frozenset)) and modality in caps
+    }
+    targets: dict[str, tuple[str, str, str]] = {}
+
+    def add(model_id: Any, owned_by: str, via: str, *, explicit: bool = False) -> None:
+        text = str(model_id or "").strip()
+        if not text or text in targets:
+            return
+        if explicit or text in declared or _is_known_modality_model(text, modality):
+            targets[text] = (text, owned_by, via)
+
+    frontier = getattr(settings, "frontier", None)
+    providers: list[tuple[str, str]] = []
+    if bool(getattr(frontier, "enabled", False)):
+        providers = [
+            (str(entry.id), str(entry.model or ""))
+            for entry in (getattr(frontier, "providers", None) or [])
+        ]
+        if not providers:
+            providers = [
+                (
+                    str(getattr(frontier, "provider", "") or "frontier"),
+                    str(getattr(frontier, "model", "") or ""),
+                )
+            ]
+
+    if modality == "transcriptions":
+        asr = getattr(settings, "asr", None)
+        asr_model = str(getattr(asr, "model", "") or "").strip()
+        if str(getattr(asr, "base_url", "") or "").strip():
+            add(asr_model, "local", "local", explicit=True)
+        elif providers and bool(getattr(asr, "frontier_fallback", False)):
+            add(asr_model, providers[0][0], "frontier", explicit=True)
+
+    for model_id in (settings.models.l3, settings.models.l4, settings.models.l5):
+        add(model_id, "ollama", "local")
+    pool = getattr(getattr(settings, "routing", None), "local_pool", None)
+    for entry in getattr(pool, "backends", None) or []:
+        if getattr(entry, "kind", "") == "openai":
+            add(getattr(entry, "model", ""), "openai", "local")
+    for owner, model_id in providers:
+        add(model_id, owner, "frontier")
+    for model_id in sorted(declared):
+        if providers:
+            add(model_id, providers[0][0], "frontier")
+        else:
+            add(model_id, "local", "local")
+    return list(targets.values())
+
+
 def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
     """OpenAI-shaped `/v1/models` rows with capability tags (G5 / #244)."""
     import time
@@ -408,6 +521,13 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
             else:
                 local_card.pop("languages", None)
 
+    for modality in _MODALITY_DISCOVERY:
+        for model_id, owned_by, _via in modality_targets(settings, modality):
+            add(model_id, owned_by, (modality,))
+            target_card = next(card for card in cards if card["id"] == model_id)
+            target_card["capabilities"] = sorted({*target_card["capabilities"], modality})
+            target_card.update(_modality_metadata(modality))
+
     # OpenAI healthcare configs — discovery honesty (#2453).
     for model_id in _HEALTHCARE_CATALOG_MODELS:
         add(model_id, "openai", _HEALTHCARE_CAPABILITIES)
@@ -439,6 +559,15 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
         alias_of(floor_id, f"{floor_id}:floor")
     if nitro_id:
         alias_of(nitro_id, f"{nitro_id}:nitro")
+    for card in cards:
+        model_id = str(card["id"])
+        if model_id != "daari" and not model_id.endswith((":floor", ":nitro")):
+            continue
+        caps = set(card["capabilities"])
+        if caps & _MODALITY_DISCOVERY.keys():
+            card["capabilities"] = sorted(caps - _MODALITY_DISCOVERY.keys())
+            card.pop("modalities", None)
+            card.pop("accepted_parameters", None)
     return cards
 
 
@@ -827,6 +956,12 @@ def anthropic_model_cards(settings: Any) -> list[dict[str, Any]]:
             row["capabilities"] = caps
             if "modalities" in card:
                 row["modalities"] = card["modalities"]
+        for modality in _MODALITY_DISCOVERY:
+            if modality in openai_caps_set:
+                metadata = _modality_metadata(modality)
+                caps = {**caps, modality: {"supported": True, **metadata}}
+                row["capabilities"] = caps
+                row["modalities"] = metadata["modalities"]
         cards.append(row)
     return cards
 
@@ -949,6 +1084,31 @@ def openai_models_payload(
         and _card_matches_modality(card, modalities)
     ]
     data = _filter_cards_by_allowlist(data, key_patterns=key_patterns, team_patterns=team_patterns)
+    return {"object": "list", "data": data}
+
+
+def modality_models_payload(
+    settings: Any,
+    modality: str,
+    *,
+    lifecycle: Any = None,
+    key_patterns: list[str] | tuple[str, ...] | None = None,
+    team_patterns: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
+    """Transcription or rerank discovery body, filtered like ``/v1/models`` (#2780)."""
+    payload = openai_models_payload(
+        settings,
+        lifecycle=lifecycle,
+        modality=modality,
+        key_patterns=key_patterns,
+        team_patterns=team_patterns,
+    )
+    via = {model_id: where for model_id, _, where in modality_targets(settings, modality)}
+    data = [
+        {**card, "modality": modality, "via": via[card["id"]], **_modality_metadata(modality)}
+        for card in payload["data"]
+        if card["id"] in via
+    ]
     return {"object": "list", "data": data}
 
 

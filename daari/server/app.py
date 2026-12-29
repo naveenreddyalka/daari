@@ -799,7 +799,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             budget_exempt = (
                 request.method == "GET"
                 and (
-                    _budget_path == "/v1/models"
+                    _budget_path
+                    in {"/v1/models", "/v1/audio/transcriptions/models", "/v1/rerank/models"}
                     or _budget_path.startswith("/v1/models/")
                 )
             ) or (
