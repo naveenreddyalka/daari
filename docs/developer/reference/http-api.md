@@ -22,6 +22,7 @@ OpenAPI version: 3.1.0 · daari gateway on `127.0.0.1:11435` by default.
 | `GET` | `/ready` | Ready |
 | `POST` | `/v1/audio/speech` | Audio Speech |
 | `POST` | `/v1/audio/transcriptions` | Audio Transcriptions |
+| `GET` | `/v1/audio/transcriptions/models` | List Transcription Models |
 | `POST` | `/v1/audio/translations` | Audio Translations |
 | `GET` | `/v1/audio/voices` | Audio Voices |
 | `GET` | `/v1/batches` | List Batches |
@@ -92,6 +93,7 @@ OpenAPI version: 3.1.0 · daari gateway on `127.0.0.1:11435` by default.
 | `POST` | `/v1/ocr` | Ocr |
 | `POST` | `/v1/org-learning/sync` | Org Learning Sync |
 | `POST` | `/v1/rerank` | Rerank |
+| `GET` | `/v1/rerank/models` | List Rerank Models |
 | `POST` | `/v1/responses` | Responses |
 | `POST` | `/v1/responses/compact` | Compact Response |
 | `POST` | `/v1/responses/input_tokens` | Input Tokens |
