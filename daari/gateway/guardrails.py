@@ -180,6 +180,7 @@ class GuardrailEngine:
     # Settings + optional sync httpx client for kind=decision (#1589).
     settings: Any = None
     decision_client: Any = None
+    metrics: Any = None
 
     def denial_message(self, rule: GuardrailRule | None = None) -> str:
         """Effective refusal text: non-empty rule.message, else engine block_message."""
@@ -235,10 +236,25 @@ class GuardrailEngine:
             kind="decision",
         )
 
+    def _skip_empty_decision(self, text: str, rule: GuardrailRule, stage: str) -> bool:
+        if (text or "").strip():
+            return False
+        from daari.gateway.request_log import log_gateway_event
+
+        record = getattr(self.metrics, "record_soft_warning", None)
+        if callable(record):
+            record("guardrail_decision_skipped_no_text")
+        log_gateway_event(
+            "guardrail_decision_skipped", {"rule": rule.name, "stage": stage, "reason": "no_text"}
+        )
+        return True
+
     def _apply_decision_rule(
         self, text: str, rule: GuardrailRule, *, stage: str
     ) -> GuardrailHit | None:
         """Evaluate a kind=decision rule; return a hit or None when below threshold."""
+        if self._skip_empty_decision(text, rule, stage):
+            return None
         from daari.gateway.decisions import (
             default_local_model,
             evaluate_guardrail_predicate,
@@ -277,6 +293,8 @@ class GuardrailEngine:
         self, text: str, rule: GuardrailRule, *, stage: str
     ) -> GuardrailHit | None:
         """Async offload of kind=decision so the event loop stays free (#1610)."""
+        if self._skip_empty_decision(text, rule, stage):
+            return None
         from daari.gateway.decisions import (
             default_local_model,
             evaluate_guardrail_predicate_async,

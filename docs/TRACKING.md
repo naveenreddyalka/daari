@@ -11706,6 +11706,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2803 -->
 **Status:** Done (2026-12-29). `/v1/messages` forwards `context_management`, `compaction`, and `fallbacks` verbatim on Anthropic L6, returns `compaction` blocks and context-management results, and reports the fields in `dropped_params` on local tiers. Turns with `compaction` blocks are never cached. Covered by `tests/unit/test_anthropic_messages.py` and `tests/integration/test_gateway_flow.py`.
 
+### Skip decision guardrails on empty text ([#2804](https://github.com/naveenreddyalka/daari/issues/2804))
+
+<!-- tracking:#2804 -->
+**Status:** Done (2026-12-29). `kind: decision` rules skip empty or whitespace-only input and output without calling the decision backend, and count `guardrail_decision_skipped_no_text` in soft warnings. Covered by `tests/unit/test_guardrails_decision.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
