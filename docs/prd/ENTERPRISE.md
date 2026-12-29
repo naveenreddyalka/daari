@@ -11,50 +11,39 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-29)
+## Where daari stands (verified in-tree, 2026-12-29 pm)
 
-**Loop velocity.** Overnight drain took six more to **Shipped**: all
-four 12-28 pm Claude L6 defects (557 → #2797, 558 → #2795, 559 →
-#2796, 560 → #2798) plus ASR/rerank discovery (536 → #2799) and the
-MCP egress PII scrub (556 → #2801); the port-aware egress allowlist
-(537) has its fix PR open. Eligible `auto-dev` backlog **6** at scan
-(#2790/#2782/#2781 + regressions #2519/#2652/#2654) — third **<8
-window → 3–5 filings**. Filed **four**: `model_context_window_
-exceeded` cache/stop honesty (563 → #2802, P1), Messages
-`context_management`/`compaction`/`fallbacks` passthrough (562 →
-#2803), guardrail no-text skip (564 → #2804), and a `/metrics`
-tenant gate + dedicated scrape token (565 → #2805). Eligible after
-filing **10**. Keep the CI-pinned Sol promo cue
+**Loop velocity.** No merges since the morning scan. Eligible
+`auto-dev` backlog **9** at scan (#2802/#2790/#2803/#2804/#2805/
+#2782 + regressions #2519/#2652/#2654) — **8–19 band → at most one
+real delta**. Filed **one**: request redaction that never reaches the
+model (566 → #2807, P1). Eligible after filing **10**. The port-aware
+egress allowlist (537 → #2781) is still open; its fix PR is green but
+conflicts with `main`. Keep the CI-pinned Sol promo cue
 (`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
 
-**Outward.** Seventh consecutive flat window at every release bar:
+**Outward.** Eighth consecutive flat window at every release bar:
 LiteLLM **1.115.1** stable / **1.108.35** LTS / 1.116.0-rc.1 hold;
 Ollama **0.40.26** (agent runtime still absent); vLLM **0.36.0**;
-llama.cpp b-tags only (GA stays **v1.2.0**); Kong 2.4.2; OptiLLM
-0.4.2; semantic-router 1.6.0; Anthropic 12-22; OpenAI 12-21;
-OR changelog 12-03 / blog 12-21 / python-sdk 1.3.357; MCP blog
-12-17; GPTCache/RouteLLM dormant. Only mover: **Portkey 2.37.1**
-surfaced (a 12-18 backfill) — guardrail checks with no text to scan
-now pass as *skipped* instead of blocking, plus an MCP OAuth page
-fix; the skip behavior is the model for row 564. Setup note:
+llama.cpp b-tags only (GA stays **v1.2.0**); Kong 2.4.2; Portkey
+2.37.1; OptiLLM 0.4.2; semantic-router 1.6.0; Anthropic 12-22;
+OpenAI 12-21; OR changelog 12-03 / blog 12-21 / python-sdk 1.3.357;
+MCP blog 12-17; GPTCache/RouteLLM dormant. Setup note:
 `docs/setup/ollama.md` still says vLLM ≥ 0.35.0 while compare floors
 pin 0.36.0 — docs drift, fold into the next floor refresh.
 
-**Inward (verified for the four filings).** `anthropic_stop_to_
-finish_reason` preserves only pause/refusal/schema/timeout stops, so
-`model_context_window_exceeded` collapses to `"stop"` and passes the
-`_cacheable_turn` gate — the truncated turn is cached and replayed
-(563). `AnthropicRequest` has no `context_management`/`compaction`/
-`fallbacks` fields and `to_anthropic_payload` never emits them; no
-refusal, no `dropped_params` (562). Decision guardrails judge empty
-text — image-only messages and no-argument MCP tool calls call the
-local model on `""`, and `on_error: block` blocks them when the
-backend is down (564). The `/metrics` route has no role gate: any
-tenant virtual key reads every tenant's per-key/team budget, rate
-and expiry series when `key_metrics`/`team_metrics` are on (565).
-Verified fine, never file: Kong `output_file_id` repeat-read
-metering does not apply — daari meters batch items when it drains
-them through the router (#2785), so file re-reads bill nothing.
+**Inward (reproduced for the filing).** `input_rules` with
+`action: redact` compute a redacted string that `_apply_input_policy`
+discards, so a `/v1/chat/completions` prompt carrying an AWS key
+reaches the executor unchanged while the trace reports `redact`.
+Input `kind: pii` rules are ignored for every action. Both streaming
+paths copy the request before the policy gate and resync only agent
+flows. `frontier.scrub_pii` and `scan_tool_results` rewrite only
+`content`, so status-bearing `tool_result` blocks, interleaved
+thinking+text replay, and (for the PII scrub) `tool_calls` arguments
+carry the original values to L6 (566). Verified fine: Anthropic's
+12-22 nullable `model` in cost analytics does not break
+`analytics_reconcile`; those rows are skipped.
 
 ---
 
@@ -62,6 +51,7 @@ them through the router (#2785), so file re-reads bill nothing.
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
+| 566 | **Request redaction never reaches the model**: input guardrail `redact` is discarded, input `kind: pii` is a no-op, plain streams keep a pre-policy copy, and replay fields plus `tool_calls` arguments bypass the PII scrub and tool-result redaction | 5 | 2 | [LiteLLM PII masking](https://docs.litellm.ai/docs/proxy/guardrails/pii_masking_v2) / [Kong AI Sanitizer](https://developer.konghq.com/plugins/ai-sanitizer/) | Redaction runs on the caller's machine before any byte leaves; one rewrite of every text-bearing field keeps local tiers, cache keys, and L6 consistent | Filed [#2807](https://github.com/naveenreddyalka/daari/issues/2807) |
 | 565 | **`/metrics` tenant gate**: the route has no role gate — any tenant virtual key scrapes every tenant's per-key/team budget, rate-limit, and key-expiry series; and the only external scrape credential is the master admin key itself. Gate to master key or a new dedicated `observability.metrics_token` | 4 | 2 | Portkey 2.37.0 `PROMETHEUS_BEARER_TOKEN` + metrics-off default | One route gate on-box, rendered from the same stores that enforce budgets — no control-plane RBAC service, and the admin key stays out of Prometheus config | Filed [#2805](https://github.com/naveenreddyalka/daari/issues/2805) |
 | 564 | Guardrail no-text honesty: `kind=decision` rules judge empty strings — image-only messages and no-argument MCP tool calls burn a local systemone call on `""`, and `on_error: block` blocks content that had nothing to scan; skip + mark skipped instead | 3 | 1 | Portkey 2.37.1 skipped-checks fix | The wasted judgment is a local inference queuing behind real L3–L5 traffic; skipping is cheaper and more honest on-box than any hosted guardrail chain | Filed [#2804](https://github.com/naveenreddyalka/daari/issues/2804) |
 | 563 | **`model_context_window_exceeded` collapse**: the stop maps to `"stop"` (preserve set misses it), `_INCOMPLETE_FINISH_REASONS` misses it, so the truncated turn is cached into L0/L1 and replayed as a clean stop | 4 | 1 | Anthropic Messages stop_reason enum / LiteLLM passes it through | Stop honesty is load-bearing for the local cache tiers: a hosted proxy lying wastes one request, daari caching the lie replays the truncated answer forever | Filed [#2802](https://github.com/naveenreddyalka/daari/issues/2802) |
@@ -115,7 +105,7 @@ them through the router (#2785), so file re-reads bill nothing.
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (backlog 6 — four filings: 562–565): open watch row
+Watch rows (backlog 9 — one filing: 566): open watch row
 **538**; cache `diagnostics` honesty (needs stable message ids —
 remainder of 562); Kong **2.2.4** LTS-line MCP/A2A +
 stream-terminator fixes + **2.4.2** rate-limit counter compat
@@ -150,7 +140,8 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
    `context_management`/`compaction`/`fallbacks` passthrough
    (562 → #2803). Cache `diagnostics` stays on watch.
 2. **Multi-tenant trust** — `inference_geo` residency (560) and the
-   MCP egress PII scrub (556) **Shipped**. **Filed**: `/metrics`
+   MCP egress PII scrub (556) **Shipped**. **Filed**: request
+   redaction integrity (566 → #2807, P1), `/metrics`
    tenant gate + dedicated scrape token (565 → #2805), guardrail
    no-text skip (564 → #2804); port-aware egress allowlist
    (537 → #2781) has its fix PR open.
@@ -162,13 +153,20 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
    **Shipped**. **Filed**: shadow routing onto local tiers
    (549 → #2782). Watch 544 engine doors and Ollama's agent runtime.
 5. **Hermetic gates + demand row 8** — fence the 12-28 → 12-29 wave
-   once 562–565 land; regressions #2519/#2652/#2654 still open. OR
+   once 562–566 land; regressions #2519/#2652/#2654 still open. OR
    SCIM/capacity (538) and DCR / A2A / Realtime / FIPS / BAA only on
    buyer pull.
 
 ---
 
 ## Changelog
+
+- **2026-12-29 pm (flat window; one P1 redaction defect)** —
+  Inward: no merges since the morning scan. Eligible **9** (8–19
+  band) → filed **one**: input guardrail `redact` discarded, input
+  `kind: pii` ignored, plain streams keep a pre-policy copy, and
+  replay fields / `tool_calls` arguments bypass redaction (new 566 →
+  #2807, P1). Outward: eighth flat window.
 
 - **2026-12-29 (overnight drain → six Shipped; four filings, one
   P1)** — Inward: the 12-28 pm Claude L6 wave **Shipped** overnight
