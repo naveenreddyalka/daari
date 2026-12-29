@@ -97,8 +97,12 @@ the client did not already send it; 4.6+ needs no beta.
 Anthropic structured outputs use `output_config.format` with
 `type: json_schema` (not the legacy top-level `output_format`). daari extracts
 that schema for local L3–L5 JSON enforcement and still accepts legacy
-`output_format` alone; when both are present, `output_config.format` wins. L6
-replays the full `output_config` object (effort + format) unchanged.
+`output_format` alone; when both are present, `output_config.format` wins. A
+client-sent `output_config.format` reaches an Anthropic L6 slot unchanged.
+Legacy `output_format` and Chat Completions `response_format` JSON schemas are
+sent to L6 as `output_config.format`; daari never sends the top-level
+`output_format` field upstream. Model compatibility rewrites of
+`output_config.effort` keep the format in place.
 
 ## Message threads
 
