@@ -21,6 +21,7 @@ from daari.gateway.provider_prefs import (
     ZdrSafetyRetentionUnavailable,
     apply_provisional_policy,
     apply_safety_retention_policy,
+    filter_slots_for_inference_geo,
     filter_slots_for_region,
     is_openrouter_slot,
     merge_provider_floor,
@@ -602,6 +603,14 @@ class FrontierPool:
             exe = self.slots[0].executor
         return getattr(exe, "last_param_compat", None) if exe is not None else None
 
+    @property
+    def last_stream_usage_inference_geo(self) -> str | None:
+        return getattr(self._last_executor, "last_stream_usage_inference_geo", None)
+
+    @property
+    def last_stream_forwarded_inference_geo(self) -> str | None:
+        return getattr(self._last_executor, "last_stream_forwarded_inference_geo", None)
+
     @classmethod
     def from_single(cls, executor: FrontierExecutor) -> FrontierPool:
         key = executor.api_key or ""
@@ -654,6 +663,10 @@ class FrontierPool:
         region_pin = getattr(request.meta, "region_pin", None)
         require_region_slot(region_pin, slots)
         slots = filter_slots_for_region(region_pin, slots)
+        inference_geo = getattr(request.meta, "inference_geo", None)
+        slots = filter_slots_for_inference_geo(inference_geo, slots)
+        if inference_geo == "us" and not normalize_region(region_pin):
+            region_pin = "us"
         slots = _slots_for_request(request, slots)
         slots = _filter_slots_for_provisional(
             request, slots, pool_allow_provisional=self.allow_provisional_providers
@@ -943,6 +956,10 @@ class FrontierPool:
         region_pin = getattr(request.meta, "region_pin", None)
         require_region_slot(region_pin, slots)
         slots = filter_slots_for_region(region_pin, slots)
+        inference_geo = getattr(request.meta, "inference_geo", None)
+        slots = filter_slots_for_inference_geo(inference_geo, slots)
+        if inference_geo == "us" and not normalize_region(region_pin):
+            region_pin = "us"
         slots = _slots_for_request(request, slots)
         slots = _filter_slots_for_provisional(
             request, slots, pool_allow_provisional=self.allow_provisional_providers
@@ -1011,6 +1028,14 @@ class FrontierPool:
             tenant_credential_sent = _tenant_credential_sent(request)
             slot.executor.api_key = key
             self._note_binding(slot, request)
+            original_base = str(getattr(slot.executor, "base_url", "") or "")
+            regional_base = original_base
+            if inference_geo == "us":
+                from daari.router.openrouter import openrouter_base_for_region
+
+                regional_base = openrouter_base_for_region(region_pin, original_base)
+                if regional_base != original_base:
+                    slot.executor.base_url = regional_base
             attempt = _request_with_slot_floor(
                 request,
                 slot,
@@ -1070,6 +1095,9 @@ class FrontierPool:
                 elif required_active:
                     _note_required_block(request, slot, family, required_blocked)
                 continue
+            finally:
+                if regional_base != original_base and hasattr(slot.executor, "base_url"):
+                    slot.executor.base_url = original_base
 
         if getattr(request.meta, "frontier_is_exclusive", False) and (
             getattr(request.meta, "frontier_api_key", None)

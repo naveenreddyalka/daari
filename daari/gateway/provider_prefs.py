@@ -696,6 +696,32 @@ def filter_slots_for_region(region_pin: str | None, slots: list[Any]) -> list[An
     return [slot for slot in slots if _slot_satisfies_region(slot, pin)]
 
 
+def slot_forwards_inference_geo(slot: Any) -> bool:
+    """True when this slot can honor ``inference_geo`` on the wire (#2792)."""
+    from daari.pricing import supports_inference_geo
+    from daari.router.anthropic_messages import is_claude_api_compatible
+
+    executor = getattr(slot, "executor", None) or slot
+    provider = str(getattr(executor, "provider", "") or "")
+    base = str(getattr(executor, "base_url", "") or "")
+    model = str(getattr(executor, "default_model", "") or "")
+    return is_claude_api_compatible(provider, base) and supports_inference_geo(model)
+
+
+def filter_slots_for_inference_geo(inference_geo: str | None, slots: list[Any]) -> list[Any]:
+    """Keep slots that can satisfy ``inference_geo=us``; fail closed otherwise (#2792)."""
+    if inference_geo != "us":
+        return slots
+    kept = [
+        slot
+        for slot in slots
+        if slot_forwards_inference_geo(slot) or _slot_satisfies_region(slot, "us")
+    ]
+    if not kept:
+        raise RegionUnavailable("us")
+    return kept
+
+
 def _slot_satisfies_region(slot: Any, pin: str) -> bool:
     if normalize_region(getattr(slot, "region", "")) == pin:
         return True
