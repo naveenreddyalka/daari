@@ -1071,7 +1071,14 @@ class FrontierExecutor:
         anthropic_content = None
         stop_details = None
         incomplete_content = None
+        context_management = None
+        usage_iterations = None
         if anthropic:
+            if isinstance(data.get("context_management"), dict):
+                context_management = dict(data["context_management"])
+            raw_usage = data.get("usage")
+            if isinstance(raw_usage, dict) and isinstance(raw_usage.get("iterations"), list):
+                usage_iterations = list(raw_usage["iterations"])
             content = text_from_anthropic_content(data.get("content"))
             anthropic_content = signed_anthropic_content_blocks(data.get("content"))
             tool_calls = _tool_calls_from_anthropic_content(data.get("content"))
@@ -1200,4 +1207,6 @@ class FrontierExecutor:
             anthropic_content=anthropic_content,
             stop_details=stop_details,
             incomplete_content=incomplete_content,
+            anthropic_context_management=context_management,
+            anthropic_usage_iterations=usage_iterations,
         )

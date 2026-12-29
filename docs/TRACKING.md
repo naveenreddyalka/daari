@@ -11696,6 +11696,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2781 -->
 **Status:** Done (2026-12-29). `trusted_custom_hosts` accepts `host:port` entries and host-only entries cover 80/443; other ports are refused unless allowlisted or in lab mode. MCP OAuth authorization and token URLs require https outside loopback. Covered by `tests/unit/test_egress_url_ports.py` and `tests/integration/test_gateway_flow.py`.
 
+### Messages context_management, compaction, and fallbacks passthrough ([#2803](https://github.com/naveenreddyalka/daari/issues/2803))
+
+<!-- tracking:#2803 -->
+**Status:** Done (2026-12-29). `/v1/messages` forwards `context_management`, `compaction`, and `fallbacks` verbatim on Anthropic L6, returns `compaction` blocks and context-management results, and reports the fields in `dropped_params` on local tiers. Turns with `compaction` blocks are never cached. Covered by `tests/unit/test_anthropic_messages.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
