@@ -11701,6 +11701,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2802 -->
 **Status:** Done (2026-12-29). `model_context_window_exceeded` round-trips on `/v1/messages` and `/v1/chat/completions`, streamed and non-streamed, and the truncated turn is never written to L0/L1. Covered by `tests/unit/test_stop_reason_honesty.py`, `tests/unit/test_cache_finish_reason_gate.py`, and `tests/integration/test_gateway_flow.py`.
 
+### Messages context_management, compaction, and fallbacks passthrough ([#2803](https://github.com/naveenreddyalka/daari/issues/2803))
+
+<!-- tracking:#2803 -->
+**Status:** Done (2026-12-29). `/v1/messages` forwards `context_management`, `compaction`, and `fallbacks` verbatim on Anthropic L6, returns `compaction` blocks and context-management results, and reports the fields in `dropped_params` on local tiers. Turns with `compaction` blocks are never cached. Covered by `tests/unit/test_anthropic_messages.py` and `tests/integration/test_gateway_flow.py`.
+
 ### Request redaction reaches every model-bound field ([#2807](https://github.com/naveenreddyalka/daari/issues/2807))
 
 <!-- tracking:#2807 -->

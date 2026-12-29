@@ -264,6 +264,10 @@ def _cacheable_turn(response: InternalResponse) -> bool:
 
     if not is_cacheable_finish_reason(response.finish_reason):
         return False
+    from daari.gateway.content import has_compaction_block
+
+    if has_compaction_block(getattr(response, "anthropic_content", None)):
+        return False
     details = getattr(response, "stop_details", None)
     if isinstance(details, dict):
         resumption = details.get("resumption")
@@ -1445,6 +1449,9 @@ class Router:
                     note for note in unsupported if not note.startswith("compaction_trigger ")
                 ]
             for name in request.sampling.gated_dropped_params or []:
+                if name not in dropped:
+                    dropped.append(name)
+            for name in getattr(request.meta, "anthropic_passthrough", None) or {}:
                 if name not in dropped:
                     dropped.append(name)
             # Ollama 0.34 knobs: forward on Ollama hops; declare drops otherwise (#1066).
@@ -4543,7 +4550,10 @@ class Router:
                         yield chunk
                 return
         self._gate_client_tiers(request)
-        from daari.gateway.content import sanitize_messages_for_ollama
+        passthrough = getattr(request.meta, "anthropic_passthrough", None)
+        if passthrough:
+            outcome.dropped_params = list(passthrough)
+        from daari.gateway.content import has_compaction_block, sanitize_messages_for_ollama
         from daari.gateway.request_log import log_gateway_event
 
         message_id = f"msg_{int(time.time() * 1000)}"
@@ -4638,6 +4648,16 @@ class Router:
                     },
                 ),
             ]
+            managed = getattr(served, "anthropic_context_management", None)
+            iterations = getattr(served, "anthropic_usage_iterations", None)
+
+            def managed_delta(payload: dict[str, Any]) -> dict[str, Any]:
+                if isinstance(managed, dict):
+                    payload["context_management"] = managed
+                if isinstance(iterations, list):
+                    payload["usage"] = {**payload["usage"], "iterations": iterations}
+                return payload
+
             if isinstance(anthropic_content, list) and anthropic_content:
                 block_index = 0
                 for block in anthropic_content:
@@ -4715,6 +4735,42 @@ class Router:
                                 },
                             )
                         )
+                        events.append(
+                            sse(
+                                "content_block_stop",
+                                {
+                                    "type": "content_block_stop",
+                                    "index": block_index,
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        block_index += 1
+                    elif block_type == "compaction":
+                        summary = block.get("content")
+                        events.append(
+                            sse(
+                                "content_block_start",
+                                {
+                                    "type": "content_block_start",
+                                    "index": block_index,
+                                    "content_block": {**block, "content": None},
+                                    "daari_meta": event_meta,
+                                },
+                            )
+                        )
+                        if summary is not None:
+                            events.append(
+                                sse(
+                                    "content_block_delta",
+                                    {
+                                        "type": "content_block_delta",
+                                        "index": block_index,
+                                        "delta": {"type": "compaction_delta", "content": summary},
+                                        "daari_meta": event_meta,
+                                    },
+                                )
+                            )
                         events.append(
                             sse(
                                 "content_block_stop",
@@ -4815,7 +4871,7 @@ class Router:
                     [
                         sse(
                             "message_delta",
-                            {
+                            managed_delta({
                                 "type": "message_delta",
                                 "delta": {
                                     "stop_reason": finish_reason_to_anthropic_stop(
@@ -4836,7 +4892,7 @@ class Router:
                                     session_id=getattr(request.meta, "session_id", None),
                                 ),
                                 "daari_meta": event_meta,
-                            },
+                            }),
                         ),
                         sse(
                             "message_stop",
@@ -4901,7 +4957,7 @@ class Router:
                     ),
                     sse(
                         "message_delta",
-                        {
+                        managed_delta({
                             "type": "message_delta",
                             "delta": {
                                 "stop_reason": finish_reason_to_anthropic_stop(finish_reason),
@@ -4920,7 +4976,7 @@ class Router:
                                 session_id=getattr(request.meta, "session_id", None),
                             ),
                             "daari_meta": event_meta,
-                        },
+                        }),
                     ),
                     sse("message_stop", {"type": "message_stop", "daari_meta": event_meta}),
                 ]
@@ -5527,8 +5583,9 @@ class Router:
                     )
                 except Exception:
                     escalated = served
+                compacted = has_compaction_block(getattr(escalated, "anthropic_content", None))
                 if escalated.daari_meta.tier != tier and (
-                    escalated.content.strip() or escalated.tool_calls
+                    escalated.content.strip() or escalated.tool_calls or compacted
                 ):
                     log_gateway_event(
                         "anthropic_stream_escalated",
@@ -5538,6 +5595,22 @@ class Router:
                     reported_geo = getattr(served.daari_meta, "usage_inference_geo", None)
                     if reported_geo:
                         message_start = message_start_event(input_tokens)
+                    if compacted:
+                        outcome.note(served.daari_meta.tier)
+                        self._finish_session_pin(request, served)
+                        served = await self._apply_output_policy_async(served, request=request)
+                        for event in terminal_events(
+                            served.content,
+                            served.daari_meta.tier or tier,
+                            finish_reason=served.finish_reason,
+                            anthropic_content=served.anthropic_content,
+                            stop_details=getattr(served, "stop_details", None),
+                            served=served,
+                        ):
+                            yield event
+                        latency_ms = int((time.perf_counter() - stream_started) * 1000)
+                        record_served(served, latency_ms)
+                        return
                     if served.tool_calls:
                         # L6 returned tools — emit Anthropic tool_use blocks (#934).
                         meta = served.daari_meta.model_dump()

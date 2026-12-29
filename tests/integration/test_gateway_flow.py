@@ -8227,6 +8227,83 @@ async def test_context_window_exceeded_passes_through_messages_and_chat(settings
     assert writes == []
 
 
+@pytest.mark.asyncio
+async def test_messages_context_fields_pass_through_l6_and_are_dropped_locally(
+    settings, monkeypatch
+):
+    """#2803: context_management, compaction, and fallbacks reach L6 or are reported dropped."""
+    import httpx
+
+    from daari.router.frontier import FrontierExecutor
+    from tests.unit.test_anthropic_messages import COMPACTION, FIELDS
+
+    application = _frontier_sse_fixture(settings, monkeypatch, stop_reason="end_turn")
+    managed = {"applied_edits": [{"type": "clear_tool_uses_20250919"}]}
+    iterations = [{"type": "compaction", "input_tokens": 10, "output_tokens": 2}]
+    sent: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-4-0",
+                "content": [COMPACTION, {"type": "text", "text": "FRONTIER TEXT"}],
+                "stop_reason": "end_turn",
+                "context_management": managed,
+                "usage": {"input_tokens": 5, "output_tokens": 7, "iterations": iterations},
+            },
+        )
+
+    router = application.state.ctx.router
+    router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-sonnet-4-0",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    body = {
+        "model": "daari",
+        "max_tokens": 64,
+        "messages": [{"role": "user", "content": "escalate stream please"}],
+        **FIELDS,
+    }
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        l6 = await client.post("/v1/messages", json=body)
+        stream = await client.post("/v1/messages", json={**body, "stream": True})
+        local_headers = {"X-Daari-No-Frontier": "true"}
+        local = await client.post("/v1/messages", json=body, headers=local_headers)
+        local_stream = await client.post(
+            "/v1/messages", json={**body, "stream": True}, headers=local_headers
+        )
+
+    assert l6.status_code == 200, l6.text
+    for name, value in FIELDS.items():
+        assert sent[0][name] == value
+    payload = l6.json()
+    assert payload["content"][0] == COMPACTION
+    assert payload["context_management"] == managed
+    assert payload["usage"]["iterations"] == iterations
+    assert not set(FIELDS) & set(payload["daari_meta"].get("dropped_params") or [])
+
+    events = [json.loads(line[6:]) for line in stream.text.splitlines() if line.startswith("data: ")]
+    starts = [e["content_block"] for e in events if e.get("type") == "content_block_start"]
+    assert starts[0]["type"] == "compaction"
+    deltas = [e["delta"] for e in events if e.get("type") == "content_block_delta"]
+    assert {"type": "compaction_delta", "content": COMPACTION["content"]} in deltas
+    final = [e for e in events if e.get("type") == "message_delta"][-1]
+    assert final["context_management"] == managed
+    assert final["usage"]["iterations"] == iterations
+
+    assert local.status_code == 200, local.text
+    assert set(FIELDS) <= set(local.json()["daari_meta"]["dropped_params"])
+    assert set(FIELDS) <= set(local_stream.headers["x-daari-dropped-params"].split(","))
+
+
 _LEAKED_KEY = "AKIAIOSFODNN7EXAMPLE"
 
 
