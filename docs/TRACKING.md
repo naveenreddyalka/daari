@@ -11696,6 +11696,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2781 -->
 **Status:** Done (2026-12-29). `trusted_custom_hosts` accepts `host:port` entries and host-only entries cover 80/443; other ports are refused unless allowlisted or in lab mode. MCP OAuth authorization and token URLs require https outside loopback. Covered by `tests/unit/test_egress_url_ports.py` and `tests/integration/test_gateway_flow.py`.
 
+### Anthropic model_context_window_exceeded passthrough ([#2802](https://github.com/naveenreddyalka/daari/issues/2802))
+
+<!-- tracking:#2802 -->
+**Status:** Done (2026-12-29). `model_context_window_exceeded` round-trips on `/v1/messages` and `/v1/chat/completions`, streamed and non-streamed, and the truncated turn is never written to L0/L1. Covered by `tests/unit/test_stop_reason_honesty.py`, `tests/unit/test_cache_finish_reason_gate.py`, and `tests/integration/test_gateway_flow.py`.
+
 ### Caller-scoped budget status endpoint ([#2790](https://github.com/naveenreddyalka/daari/issues/2790))
 
 <!-- tracking:#2790 -->
