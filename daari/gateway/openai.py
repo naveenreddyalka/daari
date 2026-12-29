@@ -497,6 +497,23 @@ async def _execute_batch_chat_body(
         cache_scope=(gov.cache_scope if gov and gov.cache_scope else "global"),
         batch_pricing=True,
     )
+    from daari.router.anthropic_messages import apply_inference_geo
+
+    try:
+        apply_inference_geo(
+            meta,
+            body_dict.get("inference_geo"),
+            getattr(getattr(ctx.settings, "anthropic", None), "inference_geo", None),
+        )
+    except ValueError as exc:
+        raise BatchItemRejected(
+            {
+                "type": "invalid_request_error",
+                "code": "invalid_request_error",
+                "param": "inference_geo",
+                "message": str(exc),
+            }
+        ) from exc
     apply_cost_tier(body, meta)
     # Lifecycle denial before admission so a retired id does not take a slot (#1701).
     _enforce_batch_item_model_access(ctx, body, meta, governance=gov)

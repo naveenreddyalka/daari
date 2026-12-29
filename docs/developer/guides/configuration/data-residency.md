@@ -85,6 +85,46 @@ L6 and no matching slot exists, daari keeps the best local answer
 (`warning: region_pin_unavailable`) rather than leaving the region; paths that
 cannot soft-fail return HTTP 400 naming the pin.
 
+## Anthropic `inference_geo`
+
+`POST /v1/messages` accepts Anthropic's `inference_geo` field with the values
+`us` and `global`. Any other value returns HTTP 400 with an Anthropic-shaped
+`invalid_request_error`.
+
+Operators can set a default for requests and batch items that omit the field
+with `anthropic.inference_geo` (`null` by default):
+
+```yaml
+anthropic:
+  inference_geo: us
+```
+
+`inference_geo: us` is a per-request residency constraint on L6:
+
+- A Claude API-compatible Anthropic slot serving Claude 4.6 or later satisfies
+  it by forwarding `inference_geo` unchanged.
+- Every other L6 slot, including OpenAI, Bedrock, and older Claude models, must
+  satisfy `us` through the slot rules above. daari does not send
+  `inference_geo` on those legs.
+- When no slot qualifies, the request follows the same `RegionUnavailable`
+  path as a key pin and never escalates unpinned.
+- A key or team pinned to a region other than `us` rejects a client
+  `inference_geo: us` with HTTP 400. An `anthropic.inference_geo: us` default
+  yields to that pin.
+
+`inference_geo: global` never weakens a key or team pin. daari forwards
+`global` to supported Claude slots only when no pin is set.
+
+Local tiers answer normally with `inference_geo` set. The requested value is
+recorded on `daari_meta.inference_geo`, and an upstream `usage.inference_geo`
+is returned to the client on stream and non-stream responses.
+
+Claude 4.6+ turns bill input, output, cache writes, and cache reads at
+**1.1×** when upstream reports `usage.inference_geo: us`, or when daari
+forwarded `us` and upstream reports nothing. Batch items get the same uplift on
+top of the batch discount. The surcharge is counted in the
+`daari_regional_processing_*` metrics under `region="us"`.
+
 ## Evidence
 
 L6 responses that used a regional slot set `daari_meta.region` and the

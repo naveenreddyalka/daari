@@ -1487,6 +1487,10 @@ class Router:
             response.daari_meta.service_tier = request.sampling.service_tier
         if getattr(request.meta, "region_pin", None) and response.daari_meta.region_pin is None:
             response.daari_meta.region_pin = request.meta.region_pin
+        response.daari_meta.inference_geo = getattr(request.meta, "inference_geo", None)
+        if response.daari_meta.cache_hit:
+            response.daari_meta.usage_inference_geo = None
+            response.daari_meta.billed_inference_geo = None
         profile_id = getattr(request.meta, "anthropic_user_profile_id", None)
         if profile_id and response.daari_meta.anthropic_user_profile_id is None:
             response.daari_meta.anthropic_user_profile_id = profile_id
@@ -1713,6 +1717,9 @@ class Router:
         reported_speed = getattr(response.daari_meta, "usage_speed", None)
         if bound is not None and reported_speed:
             bound.usage_speed = reported_speed
+        billed_geo = getattr(response.daari_meta, "billed_inference_geo", None)
+        if bound is not None and billed_geo:
+            bound.inference_geo = billed_geo
         if bound is not None:
             # Winning frontier slot + signing credential for invoice split (#2314).
             self._stamp_spend_binding(bound, response.daari_meta)
@@ -1777,6 +1784,7 @@ class Router:
                 usage_speed=getattr(response.daari_meta, "usage_speed", None),
                 completion_window=getattr(request.meta, "completion_window", None),
                 batch_provider=batch_provider,
+                inference_geo=billed_geo,
             )
             agent_usage = getattr(response.daari_meta, "agent_usage", None)
             if isinstance(agent_usage, list) and agent_usage:
@@ -1823,6 +1831,7 @@ class Router:
                 usage_speed=getattr(response.daari_meta, "usage_speed", None),
                 completion_window=getattr(request.meta, "completion_window", None),
                 batch_provider=batch_provider,
+                inference_geo=billed_geo,
             )
             spent = float(response.daari_meta.cost_usd)
             if parts.total > 0:
@@ -1937,12 +1946,44 @@ class Router:
             return
         region_pin = getattr(request.meta, "region_pin", None)
         model = response.daari_meta.model or response.model
-        factor = regional_processing_factor(region_pin, model)
+        geo = getattr(response.daari_meta, "billed_inference_geo", None)
+        factor = regional_processing_factor(region_pin, model, geo)
         if factor <= 1.0:
             return
+        if regional_processing_factor(region_pin, model) <= 1.0:
+            region_pin = geo
         billed = float(response.daari_meta.cost_usd or 0.0)
         self.metrics.record_regional_processing(
             region=region_pin, uplift_usd=billed - billed / factor
+        )
+
+    def _settle_stream_inference_geo(
+        self,
+        request: InternalRequest,
+        response: InternalResponse | None,
+        tokens: tuple[int, int] | None = None,
+    ) -> None:
+        """Price and count a streamed L6 leg's inference_geo uplift (#2792)."""
+        if response is None or (response.daari_meta.tier or "").upper() != "L6":
+            return
+        meta = response.daari_meta
+        geo = getattr(meta, "billed_inference_geo", None)
+        if not geo:
+            return
+        from daari.observability.spend import current_spend_context
+
+        bound = current_spend_context()
+        if bound is not None:
+            bound.inference_geo = geo
+        if regional_processing_factor(None, meta.model or response.model, geo) <= 1.0:
+            return
+        tokens_in, tokens_out = tokens or (int(meta.input_tokens or 0), int(meta.output_tokens or 0))
+        billed = self._stream_usage_cost(
+            "L6", prompt_tokens=tokens_in, completion_tokens=tokens_out, served=response
+        )
+        self._record_regional_uplift(
+            request,
+            response.model_copy(update={"daari_meta": meta.model_copy(update={"cost_usd": billed})}),
         )
 
     def _record_finish_reason(self, reason: str | None) -> None:
@@ -3370,6 +3411,7 @@ class Router:
                                 model=fallback.daari_meta.model or fallback.model,
                             )
                             if self.usage_ledger is not None:
+                                self._settle_stream_inference_geo(request, fallback)
                                 self.usage_ledger.record(
                                     tier="L6",
                                     cache_hit=False,
@@ -4006,6 +4048,8 @@ class Router:
                             )
                         else:
                             self.metrics.record_cost(input_usd=0.0, output_usd=0.0)
+                        if relayed_finish is not None or relayed_tool_calls:
+                            self._settle_stream_inference_geo(request, bill[0], bill[1])
                         self.usage_ledger.record(**record_kwargs)
                     l6_settled = True
                     add_step("served", tier="L6", cache_hit=False, latency_ms=latency_ms)
@@ -4222,6 +4266,7 @@ class Router:
                         served=served,
                     )
                     self.metrics.record_cost(input_usd=parts.input_usd, output_usd=parts.output_usd)
+                    self._settle_stream_inference_geo(request, served, (stream_in, stream_out))
                     self.usage_ledger.record(
                         tier=tier,
                         cache_hit=False,
@@ -4527,7 +4572,16 @@ class Router:
         prompt_chars = sum(len(message.content or "") for message in stream_request.messages)
         input_tokens = max(1, prompt_chars // 4)
 
+        requested_geo = getattr(request.meta, "inference_geo", None)
+        reported_geo: str | None = None
+
         def sse(event_type: str, payload: dict[str, Any]) -> str:
+            if requested_geo and isinstance(payload.get("daari_meta"), dict):
+                payload["daari_meta"]["inference_geo"] = requested_geo
+            if reported_geo and event_type == "message_start":
+                payload["message"]["usage"]["inference_geo"] = reported_geo
+            elif reported_geo and event_type == "message_delta":
+                payload.setdefault("usage", {})["inference_geo"] = reported_geo
             if event_type == "message_delta":
                 delta = payload.get("delta") if isinstance(payload, dict) else None
                 stop = delta.get("stop_reason") if isinstance(delta, dict) else None
@@ -4543,6 +4597,7 @@ class Router:
             reasoning_encrypted: str | None = None,
             anthropic_content: list[Any] | None = None,
             stop_details: dict[str, Any] | None = None,
+            served: InternalResponse | None = None,
         ) -> list[str]:
             """A complete Anthropic message, packing OpenAI encrypted reasoning first."""
             from daari.router.anthropic_messages import finish_reason_to_anthropic_stop
@@ -4558,6 +4613,11 @@ class Router:
             }
             if agent_flow:
                 event_meta["agent_turn"] = True
+            geo_served = (
+                served
+                if served is not None and getattr(served.daari_meta, "billed_inference_geo", None)
+                else None
+            )
             events = [
                 sse(
                     "message_start",
@@ -4771,6 +4831,7 @@ class Router:
                                     tier_label,
                                     prompt_tokens=input_tokens,
                                     output_tokens=max(0, len(text) // 4),
+                                    served=geo_served,
                                     session_id=getattr(request.meta, "session_id", None),
                                 ),
                                 "daari_meta": event_meta,
@@ -4854,6 +4915,7 @@ class Router:
                                 tier_label,
                                 prompt_tokens=input_tokens,
                                 output_tokens=max(0, len(text) // 4),
+                                served=geo_served,
                                 session_id=getattr(request.meta, "session_id", None),
                             ),
                             "daari_meta": event_meta,
@@ -5008,7 +5070,9 @@ class Router:
                             raise
                         latency_ms = int((time.perf_counter() - stream_started) * 1000)
                         self.metrics.record("L6", cache_hit=False, latency_ms=latency_ms)
+                        reported_geo = fallback.daari_meta.usage_inference_geo
                         if self.usage_ledger is not None:
+                            self._settle_stream_inference_geo(request, fallback)
                             self.usage_ledger.record(
                                 tier="L6",
                                 cache_hit=False,
@@ -5027,6 +5091,7 @@ class Router:
                             ),
                             anthropic_content=getattr(fallback, "anthropic_content", None),
                             stop_details=getattr(fallback, "stop_details", None),
+                            served=fallback,
                         ):
                             yield event
                         return
@@ -5423,6 +5488,7 @@ class Router:
                 if self.usage_ledger is None:
                     return
                 tokens_in, tokens_out, _ = response_token_usage(response, prompt_chars)
+                self._settle_stream_inference_geo(request, response, (tokens_in, tokens_out))
                 self.usage_ledger.record(
                     tier=served_tier,
                     cache_hit=False,
@@ -5472,6 +5538,9 @@ class Router:
                         {"from": tier, "to": escalated.daari_meta.tier},
                     )
                     served = escalated
+                    reported_geo = getattr(served.daari_meta, "usage_inference_geo", None)
+                    if reported_geo:
+                        message_start = message_start_event(input_tokens)
                     if served.tool_calls:
                         # L6 returned tools — emit Anthropic tool_use blocks (#934).
                         meta = served.daari_meta.model_dump()
@@ -5659,6 +5728,7 @@ class Router:
                     reasoning_encrypted=getattr(served, "reasoning_encrypted", None),
                     anthropic_content=getattr(served, "anthropic_content", None),
                     stop_details=getattr(served, "stop_details", None),
+                    served=served,
                 ):
                     yield event
                 latency_ms = int((time.perf_counter() - stream_started) * 1000)
@@ -5971,6 +6041,8 @@ class Router:
         if cap in self._TIER_ORDER:
             return f"tier_cap:{cap}"
         if getattr(request.meta, "region_pin", None):
+            return "region_pin"
+        if getattr(request.meta, "inference_geo", None) == "us":
             return "region_pin"
         return None
 
@@ -7381,6 +7453,12 @@ class Router:
             base_url = str(getattr(self.frontier, "base_url", "") or "")
             if provider != "openrouter" and not is_openrouter_base(base_url):
                 raise TeeUnavailable()
+        if getattr(request.meta, "inference_geo", None) == "us" and not hasattr(
+            self.frontier, "slots"
+        ):
+            from daari.gateway.provider_prefs import filter_slots_for_inference_geo
+
+            filter_slots_for_inference_geo("us", [self.frontier])
         l6_request = self._compact_to_fit_for_frontier(request)
         l6_request = self._slim_for_frontier(l6_request)
         l6_request = await self._compress_for_frontier(l6_request)
@@ -7696,6 +7774,7 @@ class Router:
                         served=served,
                     )
                     self.metrics.record_cost(input_usd=parts.input_usd, output_usd=parts.output_usd)
+                    self._settle_stream_inference_geo(request, served, tokens)
                 except Exception:  # noqa: BLE001
                     pass
                 try:
@@ -7803,6 +7882,10 @@ class Router:
         model = getattr(self.frontier, "default_model", None) or fallback_model
         stream_tier = getattr(self.frontier, "last_stream_service_tier", None)
         slot_id = getattr(self.frontier, "last_frontier_slot_id", None)
+        reported_geo = getattr(self.frontier, "last_stream_usage_inference_geo", None)
+        forwarded_geo = getattr(self.frontier, "last_stream_forwarded_inference_geo", None)
+        reported_geo = reported_geo if isinstance(reported_geo, str) else None
+        forwarded_geo = forwarded_geo if isinstance(forwarded_geo, str) else None
         served = InternalResponse(
             content=content,
             model=model or "",
@@ -7819,6 +7902,8 @@ class Router:
                 cached_tokens=int(cached_tok) if cached_tok is not None else None,
                 cache_write_tokens=int(write_tok) if write_tok is not None else None,
                 usage_speed=speed.strip().lower() if has_speed else None,
+                usage_inference_geo=reported_geo,
+                billed_inference_geo=reported_geo or forwarded_geo,
                 service_tier=stream_tier,
                 service_tier_from_upstream=bool(stream_tier),
             ),
@@ -7912,6 +7997,11 @@ class Router:
             region_pin=region_pin,
             usage_speed=usage_speed,
             completion_window=completion_window,
+            inference_geo=(
+                getattr(served.daari_meta, "billed_inference_geo", None)
+                if served is not None
+                else None
+            ),
         )
 
     def _stream_usage_cost(

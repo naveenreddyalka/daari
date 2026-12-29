@@ -465,6 +465,55 @@ def is_bedrock_anthropic_base(base_url: str) -> bool:
     return "bedrock" in lowered
 
 
+INFERENCE_GEOS = ("us", "global")
+
+
+def normalize_inference_geo(raw: Any) -> str | None:
+    """Validate Anthropic ``inference_geo`` (#2792)."""
+    if raw is None:
+        return None
+    if isinstance(raw, str) and raw in INFERENCE_GEOS:
+        return raw
+    raise ValueError("inference_geo must be one of: us, global")
+
+
+def apply_inference_geo(meta: Any, client_value: Any, default: str | None = None) -> None:
+    """Resolve ``inference_geo`` onto RequestMeta after auth claims (#2792)."""
+    pin = (getattr(meta, "region_pin", None) or "").strip().lower()
+    conflicts = bool(pin) and pin != "us"
+    geo = normalize_inference_geo(client_value)
+    if geo == "us" and conflicts:
+        raise ValueError(
+            f"inference_geo=us conflicts with the region_pin {pin!r} on this key or team"
+        )
+    if geo is None and default in INFERENCE_GEOS:
+        if not (default == "us" and conflicts):
+            geo = default
+    meta.inference_geo = geo
+
+
+def is_claude_api_compatible(provider: str, base_url: str = "") -> bool:
+    """Anthropic Messages leg that is not Bedrock or Vertex AI (#2792)."""
+    if infer_frontier_kind(provider, base_url) != "anthropic":
+        return False
+    if is_bedrock_anthropic_base(base_url) or "bedrock" in (provider or "").lower():
+        return False
+    return "aiplatform.googleapis.com" not in (base_url or "").lower()
+
+
+def forwarded_inference_geo(meta: Any, model: str) -> str | None:
+    """``inference_geo`` to put on an Anthropic Messages body, or None."""
+    geo = getattr(meta, "inference_geo", None)
+    if geo not in INFERENCE_GEOS:
+        return None
+    # A forwarded global could override an upstream default a pin relies on.
+    if geo == "global" and (getattr(meta, "region_pin", None) or "").strip():
+        return None
+    from daari.pricing import supports_inference_geo
+
+    return geo if supports_inference_geo(model) else None
+
+
 def legacy_computer_tool_types(tools: list[Any] | None) -> list[str]:
     """Return legacy computer tool type strings found on a tools list (#2206)."""
     found: list[str] = []
@@ -1001,6 +1050,9 @@ def to_anthropic_payload(
     resumption = getattr(request.meta, "anthropic_resumption", None)
     if isinstance(resumption, dict) and resumption:
         payload["resumption"] = dict(resumption)
+    geo = forwarded_inference_geo(request.meta, model)
+    if geo is not None:
+        payload["inference_geo"] = geo
     timeout_minutes = getattr(request.meta, "anthropic_server_timeout_minutes", None)
     if isinstance(timeout_minutes, int) and timeout_minutes > 0:
         payload["server_timeout_minutes"] = timeout_minutes

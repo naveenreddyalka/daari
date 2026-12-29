@@ -129,6 +129,8 @@ class RequestMeta(BaseModel):
     allow_safety_retention_other: bool | None = None
     # L6 residency pin from virtual key / team (#466).
     region_pin: str | None = None
+    # Anthropic per-request inference geography: us | global (#2792).
+    inference_geo: str | None = None
     # Expanded model allowlist (#708). None = that side does not restrict.
     key_model_patterns: list[str] | None = None
     team_model_patterns: list[str] | None = None
@@ -339,6 +341,10 @@ class DaariMeta(BaseModel):
     usage_speed: str | None = None
     # Key/team residency pin for regional-processing cost uplift (#1531).
     region_pin: str | None = None
+    # Requested, upstream-reported, and billed Anthropic inference_geo (#2792).
+    inference_geo: str | None = None
+    usage_inference_geo: str | None = None
+    billed_inference_geo: str | None = None
     # True when tools / tool history make this an agent turn (ADR-0004 / #604).
     agent_turn: bool | None = None
     # Per-agent usage breakdown for multi_agent L6 (attribution only; totals

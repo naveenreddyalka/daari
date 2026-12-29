@@ -27,7 +27,9 @@ from daari.router.anthropic_messages import (
     apply_thinking_binding_drop_block,
     enforce_advisor_model_for_52,
     enforce_computer_toolset_for_52,
+    forwarded_inference_geo,
     infer_frontier_kind,
+    is_claude_api_compatible,
     request_has_thinking_blocks,
     text_delta_from_sse_data,
     text_from_anthropic_content,
@@ -203,6 +205,16 @@ def _anthropic_usage_speed(data: dict[str, Any]) -> str | None:
     return None
 
 
+def _anthropic_usage_inference_geo(data: dict[str, Any]) -> str | None:
+    usage = data.get("usage") if isinstance(data, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    geo = usage.get("inference_geo")
+    if not isinstance(geo, str) or not geo.strip():
+        return None
+    return geo.strip().lower()
+
+
 def _remember_anthropic_stream_usage(executor: FrontierExecutor, event: dict[str, Any]) -> None:
     """Keep message_start usage.speed, else the message_delta fallback (#1737)."""
     event_type = event.get("type")
@@ -214,6 +226,9 @@ def _remember_anthropic_stream_usage(executor: FrontierExecutor, event: dict[str
         speed = _anthropic_usage_speed(message)
         if speed:
             executor.last_stream_usage_speed = speed
+        geo = _anthropic_usage_inference_geo(message)
+        if geo:
+            executor.last_stream_usage_inference_geo = geo
         _remember_stream_token_counts(executor, usage, prefer_output=False)
         return
     if event_type == "message_delta":
@@ -222,6 +237,10 @@ def _remember_anthropic_stream_usage(executor: FrontierExecutor, event: dict[str
             speed = _anthropic_usage_speed(event)
             if speed:
                 executor.last_stream_usage_speed = speed
+        if not getattr(executor, "last_stream_usage_inference_geo", None):
+            geo = _anthropic_usage_inference_geo(event)
+            if geo:
+                executor.last_stream_usage_inference_geo = geo
         _remember_stream_token_counts(executor, usage, prefer_output=True)
 
 
@@ -311,6 +330,10 @@ class FrontierExecutor:
     last_fast_degraded: bool = field(default=False, init=False, repr=False)
     last_service_tier_degraded: bool = field(default=False, init=False, repr=False)
     last_stream_service_tier: str | None = field(default=None, init=False, repr=False)
+    last_stream_usage_inference_geo: str | None = field(default=None, init=False, repr=False)
+    last_stream_forwarded_inference_geo: str | None = field(
+        default=None, init=False, repr=False
+    )
 
     def effective_base_url(self) -> str:
         return resolve_frontier_base_url(
@@ -590,6 +613,19 @@ class FrontierExecutor:
         )
         compat = self._run_param_compat(payload, has_tools=bool(request.tools))
         payload.pop("reasoning_effort", None)
+        if getattr(request.meta, "inference_geo", None) is not None:
+            forwarded = (
+                forwarded_inference_geo(request.meta, self.default_model)
+                if is_claude_api_compatible(self.provider, self.effective_base_url())
+                else None
+            )
+            # Residency must survive param_compat stripping.
+            if forwarded is None:
+                payload.pop("inference_geo", None)
+            else:
+                payload["inference_geo"] = forwarded
+                if "inference_geo" in compat.dropped_params:
+                    compat.dropped_params.remove("inference_geo")
         for name in version_drops:
             if name not in compat.dropped_params:
                 compat.dropped_params.append(name)
@@ -718,6 +754,8 @@ class FrontierExecutor:
         self.last_stream_cached_tokens = None
         self.last_stream_cache_write_tokens = None
         self.last_stream_service_tier = None
+        self.last_stream_usage_inference_geo = None
+        self.last_stream_forwarded_inference_geo = None
         self.last_fast_rate_headers = {}
         self.last_fast_degraded = False
         self.last_service_tier_degraded = False
@@ -725,6 +763,7 @@ class FrontierExecutor:
         uses_responses = False
         if self._is_anthropic():
             payload = self._anthropic_payload(request, stream=True)
+            self.last_stream_forwarded_inference_geo = payload.get("inference_geo")
             from daari.observability.otel import inject_trace_headers
 
             headers = inject_trace_headers(
@@ -1094,6 +1133,8 @@ class FrontierExecutor:
             billed_tier = upstream_tier
             if billed_tier is None and not degraded_service_tier:
                 billed_tier = request.sampling.service_tier
+        reported_geo = _anthropic_usage_inference_geo(data) if anthropic else None
+        forwarded_geo = payload.get("inference_geo") if anthropic else None
         meta = DaariMeta(
             tier="L6",
             cache_hit=False,
@@ -1117,6 +1158,9 @@ class FrontierExecutor:
             service_tier_from_upstream=upstream_tier is not None,
             agent_usage=agent_usage,
             usage_speed=_anthropic_usage_speed(data) if anthropic else None,
+            inference_geo=getattr(request.meta, "inference_geo", None),
+            usage_inference_geo=reported_geo,
+            billed_inference_geo=reported_geo or forwarded_geo,
         )
         gate_warning = getattr(request.sampling, "gate_warning", None)
         if gate_warning:

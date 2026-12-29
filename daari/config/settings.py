@@ -849,6 +849,13 @@ class AnthropicSettings(BaseModel):
             "Anthropic hop when the client did not send one."
         ),
     )
+    inference_geo: Literal["us", "global"] | None = Field(
+        default=None,
+        description=(
+            "Default Anthropic inference_geo (us or global) for /v1/messages and "
+            "batch items that omit it. us pins L6 to US inference (#2792)."
+        ),
+    )
     thread_continue_soft: bool = Field(
         default=False,
         description=(

@@ -396,6 +396,8 @@ class AnthropicRequest(BaseModel):
     # Anthropic Resumable Messages beta (#2759).
     resumption: dict[str, Any] | None = None
     server_timeout_minutes: int | None = None
+    # Anthropic inference geography; validated in the handler for a 400 (#2792).
+    inference_geo: Any | None = None
 
     @field_validator("thread", mode="before")
     @classmethod
@@ -416,6 +418,14 @@ class AnthropicRequest(BaseModel):
             return normalize_billing_policy(value)
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
+
+
+def _invalid_request(ctx: Any, message: str) -> JSONResponse:
+    ctx.metrics.record_error(status=400)
+    return JSONResponse(
+        status_code=400,
+        content={"type": "error", "error": {"type": "invalid_request_error", "message": message}},
+    )
 
 
 class AnthropicTextBlock(BaseModel):
@@ -473,6 +483,15 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             confirm_tool = confirm_value in {"1", "true", "yes"}
 
             ctx: AppContext = request.app.state.ctx
+            from daari.router.anthropic_messages import (
+                apply_inference_geo,
+                normalize_inference_geo,
+            )
+
+            try:
+                normalize_inference_geo(body.inference_geo)
+            except ValueError as exc:
+                return _invalid_request(ctx, str(exc))
             user_agent = request.headers.get("user-agent") or ""
             from daari.gateway.agent_ua import sniff_agent_client_id
             from daari.gateway.messages_mcp import (
@@ -726,6 +745,14 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 getattr(request.state, "auth_claims", None),
                 model_groups=getattr(ctx.settings, "model_groups", None),
             )
+            try:
+                apply_inference_geo(
+                    meta,
+                    body.inference_geo,
+                    getattr(getattr(ctx.settings, "anthropic", None), "inference_geo", None),
+                )
+            except ValueError as exc:
+                return _invalid_request(ctx, str(exc))
             from daari.gateway.mcp_policy import apply_server_tool_subset_to_meta
 
             apply_server_tool_subset_to_meta(
@@ -1008,6 +1035,9 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                             },
                             "daari_meta": fallback_meta,
                         }
+                        fallback_geo = fallback_result.daari_meta.usage_inference_geo
+                        if fallback_geo:
+                            message_start["message"]["usage"]["inference_geo"] = fallback_geo
                         yield f"event: message_start\ndata: {json.dumps(message_start)}\n\n"
                         block_start = {
                             "type": "content_block_start",
@@ -1175,6 +1205,9 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             reported_speed = getattr(result.daari_meta, "usage_speed", None)
             if isinstance(reported_speed, str) and reported_speed.strip():
                 usage["speed"] = reported_speed.strip().lower()
+            reported_geo = getattr(result.daari_meta, "usage_inference_geo", None)
+            if isinstance(reported_geo, str) and reported_geo:
+                usage["inference_geo"] = reported_geo
             message_id = f"msg_{uuid.uuid4().hex[:12]}"
             from daari.router.openai_encrypted_reasoning import (
                 anthropic_content_with_encrypted_reasoning,
