@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from daari.gateway.provider_prefs import ProviderPreferences, has_tee_suffix, with_tee
 from daari.gateway.sampling import SamplingParams
@@ -233,6 +233,20 @@ class RequestMeta(BaseModel):
         return None
 
 
+class PiiScrubState:
+    """Per-request PII placeholder map shared by every copy of a request (#2783)."""
+
+    def __init__(self) -> None:
+        self.seen: dict[str, str] = {}
+        self.pending_steps: list[tuple[str, dict[str, Any]]] = []
+
+    def __copy__(self) -> PiiScrubState:
+        return self
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> PiiScrubState:
+        return self
+
+
 class InternalRequest(BaseModel):
     messages: list[Message]
     model: str
@@ -245,6 +259,11 @@ class InternalRequest(BaseModel):
     meta: RequestMeta = Field(default_factory=RequestMeta)
     # OpenRouter-shaped routing constraints (G2 / #224). None when omitted.
     provider: ProviderPreferences | None = None
+    _pii_scrub: PiiScrubState = PrivateAttr(default_factory=PiiScrubState)
+
+    @property
+    def pii_scrub(self) -> PiiScrubState:
+        return self._pii_scrub
 
     @model_validator(mode="after")
     def _tee_slug_implies_tee(self) -> InternalRequest:

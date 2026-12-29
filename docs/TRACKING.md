@@ -11686,6 +11686,11 @@ modality metadata and the same auth and allowlist filtering as `GET /v1/models`,
 which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 `tests/unit/test_asr_rerank_model_discovery.py` and `tests/integration/test_gateway_flow.py`.
 
+### MCP egress PII scrub ([#2783](https://github.com/naveenreddyalka/daari/issues/2783))
+
+<!-- tracking:#2783 -->
+**Status:** Done (2026-12-29). Opt-in `integrations.mcp_egress.scrub_pii`, overridable per server, scrubs PII from outbound `tools/call` arguments with placeholders shared with the chat scrub, and records a stats counter and trace step. Covered by `tests/unit/test_mcp_egress_pii_scrub.py` and `tests/integration/test_gateway_flow.py`.
+
 ### Port-aware egress allowlist and MCP OAuth https floor ([#2781](https://github.com/naveenreddyalka/daari/issues/2781))
 
 <!-- tracking:#2781 -->

@@ -8,6 +8,7 @@ cloud gateway can offer client-side.
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from daari.gateway.internal import Message
 
@@ -55,9 +56,33 @@ def scrub_pii(
     return scrubbed, counts
 
 
-def scrub_messages(messages: list[Message]) -> tuple[list[Message], dict[str, int]]:
+def scrub_arguments(
+    arguments: dict[str, Any], *, _seen: dict[str, str] | None = None
+) -> tuple[dict[str, Any], dict[str, int]]:
+    """Return a copy of tool arguments with PII scrubbed from every string value (#2783)."""
+    seen = _seen if _seen is not None else {}
+    totals: dict[str, int] = {}
+
+    def walk(value: Any) -> Any:
+        if isinstance(value, str):
+            scrubbed, counts = scrub_pii(value, _seen=seen)
+            for kind, count in counts.items():
+                totals[kind] = totals.get(kind, 0) + count
+            return scrubbed
+        if isinstance(value, dict):
+            return {key: walk(item) for key, item in value.items()}
+        if isinstance(value, list | tuple):
+            return [walk(item) for item in value]
+        return value
+
+    return walk(arguments), totals
+
+
+def scrub_messages(
+    messages: list[Message], *, _seen: dict[str, str] | None = None
+) -> tuple[list[Message], dict[str, int]]:
     """Scrub non-system messages; system prompts are the operator's own text."""
-    seen: dict[str, str] = {}
+    seen = _seen if _seen is not None else {}
     totals: dict[str, int] = {}
     result: list[Message] = []
     for message in messages:
