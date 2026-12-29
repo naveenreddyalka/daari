@@ -11677,6 +11677,11 @@ US-only Claude 4.6+ turns and batch items at 1.1×. `anthropic.inference_geo`
 sets the default. Covered by `tests/unit/test_anthropic_inference_geo.py` and
 `tests/integration/test_gateway_flow.py`.
 
+### Port-aware egress allowlist and MCP OAuth https floor ([#2781](https://github.com/naveenreddyalka/daari/issues/2781))
+
+<!-- tracking:#2781 -->
+**Status:** Done (2026-12-29). `trusted_custom_hosts` accepts `host:port` entries and host-only entries cover 80/443; other ports are refused unless allowlisted or in lab mode. MCP OAuth authorization and token URLs require https outside loopback. Covered by `tests/unit/test_egress_url_ports.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

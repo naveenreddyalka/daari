@@ -26,6 +26,7 @@ from urllib.parse import urljoin
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from daari.security.egress_url import EgressUrlBlocked, validate_oauth_url
 from daari.server.auth import AuthClaims, normalize_master_keys, resolve_auth
 
 _log = logging.getLogger(__name__)
@@ -99,6 +100,13 @@ def _local_issuer(settings: Any, request: Request | None = None) -> str:
     return _public_base(settings, request)
 
 
+def _check_local_issuer(settings: Any, url: str, kind: str) -> None:
+    # Only operator-configured issuers: a request-derived base URL is often
+    # plain http behind a TLS-terminating proxy.
+    if str(getattr(_oauth(settings), "resource", "") or "").strip():
+        validate_oauth_url(url, kind=kind)
+
+
 def protected_resource_metadata(
     settings: Any, *, request: Request | None = None, path_suffix: str = ""
 ) -> dict[str, Any]:
@@ -109,8 +117,11 @@ def protected_resource_metadata(
     if not path_suffix:
         resource = f"{base}/mcp"
     auth_servers = list(getattr(oauth, "authorization_servers", None) or [])
+    for server in auth_servers:
+        validate_oauth_url(server, kind="authorization")
     if mcp_oauth_local_as_enabled(settings):
         issuer = _local_issuer(settings, request)
+        _check_local_issuer(settings, issuer, "authorization")
         if issuer not in auth_servers:
             auth_servers = [issuer, *auth_servers]
     scopes = list(getattr(oauth, "scopes_supported", None) or [])
@@ -151,10 +162,12 @@ def authorization_server_metadata(
 ) -> dict[str, Any]:
     """RFC 8414 AS metadata for the on-box client_credentials mint (#1293, #1475)."""
     issuer = _local_issuer(settings, request)
+    token_endpoint = urljoin(f"{issuer}/", "oauth/token")
+    _check_local_issuer(settings, token_endpoint, "token")
     scopes = _scopes_supported(settings)
     return {
         "issuer": issuer,
-        "token_endpoint": urljoin(f"{issuer}/", "oauth/token"),
+        "token_endpoint": token_endpoint,
         "revocation_endpoint": urljoin(f"{issuer}/", "oauth/revoke"),
         "grant_types_supported": ["client_credentials"],
         "token_endpoint_auth_methods_supported": [
@@ -452,21 +465,27 @@ def _oauth_error(status: int, error: str, description: str) -> JSONResponse:
 def build_mcp_oauth_router(settings: Any) -> APIRouter:
     router = APIRouter(tags=["mcp-oauth"])
 
+    def _metadata(build: Any, **kwargs: Any) -> dict[str, Any] | JSONResponse:
+        try:
+            return build(settings, **kwargs)
+        except EgressUrlBlocked as exc:
+            return _oauth_error(500, "server_error", str(exc))
+
     if mcp_oauth_enabled(settings) or mcp_oauth_local_as_enabled(settings):
 
         @router.get("/.well-known/oauth-protected-resource")
         async def oauth_protected_resource(request: Request) -> dict[str, Any]:
-            return protected_resource_metadata(settings, request=request)
+            return _metadata(protected_resource_metadata, request=request)
 
         @router.get("/.well-known/oauth-protected-resource/mcp")
         async def oauth_protected_resource_mcp(request: Request) -> dict[str, Any]:
-            return protected_resource_metadata(settings, request=request, path_suffix="/mcp")
+            return _metadata(protected_resource_metadata, request=request, path_suffix="/mcp")
 
     if mcp_oauth_local_as_enabled(settings):
 
         @router.get("/.well-known/oauth-authorization-server")
         async def oauth_authorization_server(request: Request) -> dict[str, Any]:
-            return authorization_server_metadata(settings, request=request)
+            return _metadata(authorization_server_metadata, request=request)
 
         @router.post("/oauth/token")
         async def oauth_token(request: Request) -> JSONResponse:

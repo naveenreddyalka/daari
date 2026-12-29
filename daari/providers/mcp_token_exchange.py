@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 import httpx
 
 from daari.gateway.request_log import log_gateway_event
-from daari.security.egress_url import EgressUrlBlocked, validate_egress_url
+from daari.security.egress_url import EgressUrlBlocked, validate_egress_url, validate_oauth_url
 
 GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange"
 DEFAULT_SUBJECT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
@@ -131,6 +131,7 @@ async def exchange_access_token(
         raise TokenExchangeError(WARNING_EXCHANGE_FAILED, "token_exchange_endpoint is empty")
 
     try:
+        validate_oauth_url(endpoint, kind="token")
         validate_egress_url(endpoint, allow_private_networks=allow_private_networks)
     except EgressUrlBlocked as exc:
         log_gateway_event(

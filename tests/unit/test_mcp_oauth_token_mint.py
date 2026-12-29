@@ -27,10 +27,10 @@ def test_local_as_defaults_off(settings):
 def test_discovery_lists_local_as_when_enabled(settings):
     settings.integrations.mcp_oauth.protected_resource = True
     settings.integrations.mcp_oauth.local_as = True
-    settings.integrations.mcp_oauth.resource = "http://gateway.example"
+    settings.integrations.mcp_oauth.resource = "https://gateway.example"
     settings.integrations.mcp_oauth.authorization_servers = []
     doc = protected_resource_metadata(settings)
-    assert doc["authorization_servers"] == ["http://gateway.example"]
+    assert doc["authorization_servers"] == ["https://gateway.example"]
 
 
 @pytest.mark.asyncio
@@ -38,18 +38,18 @@ async def test_as_metadata_and_token_mint_then_tools_list(settings):
     settings.server.api_key = "secret-key"
     settings.integrations.mcp_oauth.protected_resource = True
     settings.integrations.mcp_oauth.local_as = True
-    settings.integrations.mcp_oauth.resource = "http://test"
+    settings.integrations.mcp_oauth.resource = "https://test"
     settings.integrations.mcp_oauth.token_ttl_seconds = 600
     app = _app(settings)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         meta = await client.get("/.well-known/oauth-protected-resource")
         assert meta.status_code == 200
-        assert "http://test" in meta.json()["authorization_servers"]
+        assert "https://test" in meta.json()["authorization_servers"]
 
         as_doc = await client.get("/.well-known/oauth-authorization-server")
         assert as_doc.status_code == 200
         body = as_doc.json()
-        assert body["issuer"] == "http://test"
+        assert body["issuer"] == "https://test"
         assert body["token_endpoint"].endswith("/oauth/token")
         assert "client_credentials" in body["grant_types_supported"]
 
@@ -395,7 +395,7 @@ async def test_as_metadata_advertises_revocation_endpoint(settings):
     """AS metadata includes revocation_endpoint (#1475)."""
     settings.integrations.mcp_oauth.protected_resource = True
     settings.integrations.mcp_oauth.local_as = True
-    settings.integrations.mcp_oauth.resource = "http://test"
+    settings.integrations.mcp_oauth.resource = "https://test"
     app = _app(settings)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         as_doc = await client.get("/.well-known/oauth-authorization-server")

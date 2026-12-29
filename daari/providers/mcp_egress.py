@@ -285,10 +285,11 @@ class McpEgressProvider(HttpIntegrationProvider):
         return dict(self._upstream_extensions or {})
 
     def _ensure_egress_url_allowed(self) -> None:
-        from daari.security.egress_url import validate_egress_url
+        from daari.security.egress_url import port_allowlist_from, validate_egress_url
         from daari.security.offline_mode import assert_offline_url_allowed
 
-        validate_egress_url(self.base_url, allow_private_networks=self.allow_private_networks)
+        with port_allowlist_from(self.settings):
+            validate_egress_url(self.base_url, allow_private_networks=self.allow_private_networks)
         assert_offline_url_allowed(self.base_url, surface="mcp_egress")
 
     def _client(self) -> httpx.AsyncClient:
@@ -510,20 +511,23 @@ class McpEgressProvider(HttpIntegrationProvider):
                     WARNING_MISSING_SUBJECT,
                     f"{self.id} token exchange requires an inbound Authorization bearer.",
                 )
+            from daari.security.egress_url import port_allowlist_from
+
             try:
-                token = await exchange_access_token(
-                    server_id=self.server.id,
-                    endpoint=self.server.token_exchange_endpoint,
-                    client_id=self.server.client_id,
-                    client_secret=self.server.client_secret,
-                    subject_token=subject,
-                    subject_token_type=self.server.subject_token_type,
-                    audience=self.server.audience,
-                    scopes=list(self.server.scopes or []),
-                    allow_private_networks=self.allow_private_networks,
-                    cache=self._token_exchange_cache,
-                    client=self._client(),
-                )
+                with port_allowlist_from(self.settings):
+                    token = await exchange_access_token(
+                        server_id=self.server.id,
+                        endpoint=self.server.token_exchange_endpoint,
+                        client_id=self.server.client_id,
+                        client_secret=self.server.client_secret,
+                        subject_token=subject,
+                        subject_token_type=self.server.subject_token_type,
+                        audience=self.server.audience,
+                        scopes=list(self.server.scopes or []),
+                        allow_private_networks=self.allow_private_networks,
+                        cache=self._token_exchange_cache,
+                        client=self._client(),
+                    )
             except TokenExchangeError as exc:
                 return None, self._auth_failure(request, exc.warning, f"{self.id}: {exc}")
             return token, None

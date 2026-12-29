@@ -8088,3 +8088,22 @@ async def test_messages_inference_geo_reaches_claude_l6(settings, monkeypatch, s
     assert meta["inference_geo"] == "us"
     snap = application.state.ctx.metrics.snapshot(include_histograms=True)
     assert snap["regional_processing_applied"] == {"us": 1}
+
+
+@pytest.mark.asyncio
+async def test_mcp_oauth_metadata_refuses_http_issuer(settings):
+    oauth = settings.integrations.mcp_oauth
+    oauth.protected_resource = True
+    oauth.local_as = True
+    oauth.resource = "http://gateway.example.com"
+    app = create_app(settings)
+    app.state.ctx = AppContext.from_settings(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        for path in (
+            "/.well-known/oauth-protected-resource",
+            "/.well-known/oauth-protected-resource/mcp",
+            "/.well-known/oauth-authorization-server",
+        ):
+            response = await client.get(path)
+            assert response.status_code == 500
+            assert "http://gateway.example.com" in response.text
