@@ -42,6 +42,26 @@ When a blocking rule sets `message`, that text is returned instead of
 `block_message` on chat refusals, modality endpoint 400s, and MCP
 ingress/egress tool-result blocks. Warn and redact actions are unchanged.
 
+## Input redaction
+
+An `input_rules` entry with `action: redact` rewrites the request before the
+model and the cache see it, on streamed and non-streamed `/v1/chat/completions`
+and `/v1/messages` alike. `kind: secret` substitutes typed placeholders such as
+`<aws_key>`, `kind: deny` substitutes `<redacted>`, and `kind: pii` uses the same
+patterns and placeholders as the output PII rule (`<email-1>`). `kind: pii` also
+honors `block` and `warn` on input.
+
+The rewrite covers:
+
+- `content` of every non-system message, plus system messages when `scan_system` is on.
+- Text blocks kept for Anthropic replay on interleaved thinking turns.
+- Text content of Anthropic `tool_result` blocks that carry `status`, also under `scan_tool_results`.
+- `tool_calls[].function.arguments` when `scan_tool_results` is on.
+
+Signed `thinking` and `redacted_thinking` blocks and other non-text blocks are
+left unchanged. A matching `allow` rule skips the rewrite. Cache keys are
+computed from the redacted request.
+
 ## Decision-model checks
 
 Use a local decisions model (Ollama `/v1/systemone`, same catalog as

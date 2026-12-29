@@ -11696,6 +11696,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2781 -->
 **Status:** Done (2026-12-29). `trusted_custom_hosts` accepts `host:port` entries and host-only entries cover 80/443; other ports are refused unless allowlisted or in lab mode. MCP OAuth authorization and token URLs require https outside loopback. Covered by `tests/unit/test_egress_url_ports.py` and `tests/integration/test_gateway_flow.py`.
 
+### Request redaction reaches every model-bound field ([#2807](https://github.com/naveenreddyalka/daari/issues/2807))
+
+<!-- tracking:#2807 -->
+**Status:** Done (2026-12-29). Input guardrail `redact` rewrites request messages, `kind: pii` works on input, streams send the redacted request, and `frontier.scrub_pii` covers tool-call arguments. Every rewrite also covers Anthropic replay text and status-bearing `tool_result` blocks. Covered by `tests/unit/test_guardrails.py`, `tests/unit/test_budget_client_ux.py`, and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

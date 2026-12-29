@@ -2963,6 +2963,8 @@ class Router:
         # G1 / ADR-0004: exact L0 is on for agent turns. L1 stays off — a
         # semantic near-match must not overwrite a different tool result.
         cacheable = not request.meta.skip_cache_put and not self._category_cache_skip(profile)
+        # Policy gate before the copy so redactions reach cache and generation (#154, #2807).
+        policy = await self._apply_input_policy(request, profile)
         stream_request = request.model_copy(deep=True)
         if not agent_flow:
             stream_request.tools = None
@@ -3063,8 +3065,6 @@ class Router:
                 "data: [DONE]\n\n",
             ]
 
-        # Policy gate before cache and generation, matching route() (#154).
-        policy = await self._apply_input_policy(request, profile)
         if policy.refusal is not None:
             log_gateway_event(
                 "stream_refused",
@@ -3076,10 +3076,6 @@ class Router:
             add_step("served", tier=policy.refusal_tier, cache_hit=False, latency_ms=0)
             finish_trace(policy.refusal_tier)
             return
-        # Tool-result scan (#387) mutates `request` in place after the deep copy
-        # above; agent flows must see the redacted tool payloads downstream.
-        if agent_flow:
-            stream_request.messages = [m.model_copy(deep=True) for m in request.messages]
 
         # web_search_options: skip cache + local tiers; answer on L6 (#1295).
         if request.sampling.web_search_options:
@@ -4566,6 +4562,8 @@ class Router:
         # G1 / ADR-0004: exact L0 is on for agent turns. L1 stays off on this
         # path unless a later change specifies Anthropic stream L1 (#600).
         cacheable = not request.meta.skip_cache_put and not self._category_cache_skip(profile)
+        # Policy gate before the copy so redactions reach cache and generation (#154, #2807).
+        policy = await self._apply_input_policy(request, profile)
         stream_request = request.model_copy(deep=True)
         if not agent_flow:
             stream_request.tools = None
@@ -4928,16 +4926,12 @@ class Router:
             )
             return events
 
-        # Policy gate before generation, matching route() (#154).
-        policy = await self._apply_input_policy(request, profile)
         if policy.refusal is not None:
             log_gateway_event("anthropic_stream_refused", {"tier": policy.refusal_tier})
             outcome.note(policy.refusal_tier)
             for event in terminal_events(policy.refusal.content, policy.refusal_tier):
                 yield event
             return
-        if agent_flow:
-            stream_request.messages = [m.model_copy(deep=True) for m in request.messages]
 
         stream_started = time.perf_counter()
 

@@ -8183,3 +8183,114 @@ async def test_mcp_oauth_metadata_refuses_http_issuer(settings):
             response = await client.get(path)
             assert response.status_code == 500
             assert "http://gateway.example.com" in response.text
+
+
+_LEAKED_KEY = "AKIAIOSFODNN7EXAMPLE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/v1/chat/completions", "/v1/messages"])
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("agent", [False, True])
+async def test_input_guardrail_redaction_reaches_model(settings, monkeypatch, path, stream, agent):
+    """#2807: input redact and scan_system redact reach the executor on every surface."""
+    from daari.config.settings import GuardrailRuleSettings, GuardrailSettings
+
+    settings.guardrails = GuardrailSettings(
+        enabled=True,
+        scan_system=True,
+        input_rules=[
+            GuardrailRuleSettings(name="secrets", kind="secret", action="redact"),
+            GuardrailRuleSettings(name="pii", kind="pii", action="redact"),
+        ],
+    )
+    settings.server.sse_keepalive_seconds = 0
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    router = application.state.ctx.router
+    seen: list[str] = []
+
+    async def capture(request: InternalRequest, **kwargs) -> InternalResponse:
+        seen.append(request.model_dump_json(include={"messages"}))
+        return InternalResponse(
+            content="A complete and thorough answer to the question that was asked.",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=1),
+        )
+
+    async def capture_stream(request: InternalRequest, **kwargs):
+        seen.append(request.model_dump_json(include={"messages"}))
+        yield {"message": {"content": "A complete and thorough answer to the question asked."}}
+        yield {"done": True, "done_reason": "stop"}
+
+    for tier in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        executor = getattr(router, tier)
+        monkeypatch.setattr(executor, "execute", capture)
+        monkeypatch.setattr(executor, "stream", capture_stream)
+
+    system = f"operator key {_LEAKED_KEY}"
+    user = {"role": "user", "content": f"explain this key {_LEAKED_KEY} for bob@example.com"}
+    if path == "/v1/messages":
+        body = {"model": "daari", "max_tokens": 64, "system": system, "messages": [user]}
+        tool = {"name": "lookup", "input_schema": {"type": "object"}}
+    else:
+        body = {"model": "daari", "messages": [{"role": "system", "content": system}, user]}
+        tool = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
+    if agent:
+        body["tools"] = [tool]
+    body["stream"] = stream
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        response = await client.post(path, json=body)
+    assert response.status_code == 200, response.text
+    assert seen
+    for payload in seen:
+        assert _LEAKED_KEY not in payload
+        assert "bob@example.com" not in payload
+        assert payload.count("<aws_key>") == 2
+        assert "<email-1>" in payload
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["input", "tool_results", "scrub_pii"])
+async def test_redaction_reaches_anthropic_replay_fields_upstream(settings, monkeypatch, mode):
+    """#2807: replay blocks, status tool results, and tool arguments are redacted on L6."""
+    from daari.config.settings import GuardrailRuleSettings, GuardrailSettings
+
+    secret_rule = GuardrailRuleSettings(name="secrets", kind="secret", action="redact")
+    value, placeholder = _LEAKED_KEY, "<aws_key>"
+    if mode == "input":
+        settings.guardrails = GuardrailSettings(enabled=True, input_rules=[secret_rule])
+    elif mode == "tool_results":
+        settings.guardrails = GuardrailSettings(
+            enabled=True, scan_tool_results=True, output_rules=[secret_rule]
+        )
+    else:
+        settings.frontier.scrub_pii = True
+        value, placeholder = "bob@example.com", "<email-1>"
+    application, seen = _async_tools_app(settings, monkeypatch)
+
+    thinking = {"type": "thinking", "thinking": "consider the job", "signature": "sig-1"}
+    replay_text = "plain" if mode == "tool_results" else f"value {value}"
+    argument = "plain" if mode == "input" else value
+    result = {**_ASYNC_RUNNING_RESULT, "content": [{"type": "text", "text": f"got {value}"}]}
+    body = _async_tools_body(result)
+    body["messages"][1]["content"] = [
+        {"type": "text", "text": replay_text},
+        thinking,
+        {"type": "tool_use", "id": "toolu_job", "name": "job", "input": {"arg": argument}},
+    ]
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        response = await client.post("/v1/messages", json=body, headers={"x-api-key": "k"})
+    assert response.status_code == 200, response.text
+    assert seen
+    request, payload = seen[0]
+    assert any(m.anthropic_replay_blocks for m in request.messages)
+    assert any(m.anthropic_tool_result for m in request.messages)
+    wire = json.dumps(payload)
+    assert value not in wire
+    assert placeholder in wire
+    assistant = payload["messages"][1]["content"]
+    assert thinking in assistant
+    egress = payload["messages"][-1]["content"][0]
+    assert egress["status"] == "running" and egress["tool_use_id"] == "toolu_job"
+    assert egress["content"][0]["text"] == f"got {placeholder}"

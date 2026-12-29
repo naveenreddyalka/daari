@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from daari.gateway.content import rewrite_message_text
 from daari.gateway.internal import InternalRequest, InternalResponse
 from daari.gateway.pii import scrub_pii
 
@@ -361,6 +362,38 @@ class GuardrailEngine:
         except (TypeError, ValueError):
             return str(arguments)
 
+    def _redact_input_messages(self, request: InternalRequest, joined: str) -> None:
+        """Write input redactions back onto each message without re-recording hits (#2807)."""
+        rules = [
+            rule
+            for rule in self.input_rules
+            if rule.action == "redact" and rule.kind not in {"allow", "decision"}
+        ]
+        if not rules:
+            return
+        for rule in self.input_rules:
+            if rule.kind == "allow" and rule.pattern and re.search(rule.pattern, joined, re.I):
+                return
+        seen: dict[str, str] = {}
+
+        def redact(text: str) -> str:
+            scratch = GuardrailResult()
+            for rule in rules:
+                if rule.kind == "secret" or rule.name == "secrets":
+                    text, _ = _apply_secret_patterns(
+                        text, stage="input", action="redact", result=scratch, rule=rule
+                    )
+                    continue
+                if rule.kind == "pii" or rule.name == "pii":
+                    text, _ = scrub_pii(text, _seen=seen)
+                if rule.kind == "deny" and rule.pattern:
+                    text = re.sub(rule.pattern, "<redacted>", text, flags=re.I)
+            return text
+
+        for index, message in enumerate(request.messages):
+            if message.role != "system":
+                request.messages[index] = rewrite_message_text(message, redact)
+
     def check_input(self, request: InternalRequest) -> GuardrailResult:
         result = GuardrailResult(request=request)
         if not self.enabled:
@@ -393,6 +426,7 @@ class GuardrailEngine:
             return result
         if main.rewritten is not None:
             result.rewritten = main.rewritten
+        self._redact_input_messages(request, text)
         result.request = request
         return result
 
@@ -428,6 +462,7 @@ class GuardrailEngine:
             return result
         if main.rewritten is not None:
             result.rewritten = main.rewritten
+        self._redact_input_messages(request, text)
         result.request = request
         return result
 
@@ -488,7 +523,29 @@ class GuardrailEngine:
             rewritten, outbound = self.check_output_text(working)
             if self._merge_text_scan(result, outbound=outbound):
                 return result
-            if rewritten != text:
+            if message.anthropic_tool_result is not None or message.anthropic_replay_blocks:
+
+                allowed = any(
+                    rule.kind == "allow" and rule.pattern and re.search(rule.pattern, text, re.I)
+                    for rule in self.input_rules
+                )
+
+                def redact_replay(value: str, allowed: bool = allowed) -> str:
+                    working_value = value
+                    if not allowed:
+                        again = self.check_input_text(value, skip_decision=True)
+                        if again.rewritten is not None:
+                            working_value = again.rewritten
+                    out, scan = self.check_output_text(working_value, skip_decision=True)
+                    return working_value if scan.blocked else out
+
+                updated = rewrite_message_text(
+                    message, lambda _value, done=rewritten: done, rewrite_replay=redact_replay
+                )
+                if updated is not message:
+                    request.messages[index] = updated
+                    rewritten_any = True
+            elif rewritten != text:
                 request.messages[index] = message.model_copy(update={"content": rewritten})
                 rewritten_any = True
         if rewritten_any:
@@ -542,6 +599,25 @@ class GuardrailEngine:
                     result.rewritten = rewritten
                     return result
                 continue
+            if rule.kind == "pii" or rule.name == "pii":
+                scrubbed, counts = scrub_pii(rewritten)
+                if counts:
+                    result.hits.append(
+                        GuardrailHit(
+                            stage=stage,
+                            rule="pii",
+                            action=rule.action,
+                            detail=",".join(f"{k}:{v}" for k, v in counts.items()),
+                            kind="pii",
+                        )
+                    )
+                    if rule.action == "block":
+                        self._mark_blocked(result, rule)
+                        return result
+                    if rule.action == "warn":
+                        result.warning = "guardrail:pii"
+                    if rule.action == "redact":
+                        rewritten = scrubbed
             if rule.kind != "deny" or not rule.pattern:
                 continue
             if re.search(rule.pattern, rewritten, re.I):

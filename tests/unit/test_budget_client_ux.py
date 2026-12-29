@@ -283,3 +283,77 @@ class TestPiiScrubThroughRouter:
 
         sent = frontier.requests[0]
         assert any("bob@example.com" in (m.content or "") for m in sent.messages)
+
+
+class TestPiiScrubEveryField:
+    def test_tool_call_arguments_share_placeholders(self):
+        import json
+
+        seen: dict[str, str] = {}
+        calls = [
+            {"id": "1", "function": {"name": "f", "arguments": '{"to": ["bob@example.com"], "n": 2}'}},
+            {"id": "2", "function": {"name": "f", "arguments": "ping carol@example.com"}},
+        ]
+        messages = [
+            Message(role="user", content="bob@example.com"),
+            Message(role="assistant", content=None, tool_calls=calls),
+        ]
+        scrubbed, counts = scrub_messages(messages, _seen=seen)
+        first, second = (c["function"]["arguments"] for c in scrubbed[1].tool_calls)
+        assert json.loads(first) == {"to": ["<email-1>"], "n": 2}
+        assert second == "ping <email-2>"
+        assert seen == {"bob@example.com": "<email-1>", "carol@example.com": "<email-2>"}
+        assert counts == {"email": 3}
+        assert "bob@example.com" in calls[0]["function"]["arguments"]
+        assert scrubbed[1].content is None
+
+    def test_replay_fields_are_scrubbed_once(self):
+        thinking = {"type": "thinking", "thinking": "bob@example.com", "signature": "s"}
+        replay = Message(
+            role="assistant",
+            content="hi bob@example.com",
+            anthropic_replay_blocks=[{"type": "text", "text": "hi bob@example.com"}, thinking],
+        )
+        tool = Message(
+            role="tool",
+            content="carol@example.com",
+            anthropic_tool_result={
+                "type": "tool_result",
+                "tool_use_id": "t",
+                "status": "complete",
+                "content": "carol@example.com",
+            },
+        )
+        scrubbed, counts = scrub_messages([replay, tool])
+        assert scrubbed[0].anthropic_replay_blocks == [
+            {"type": "text", "text": "hi <email-1>"},
+            thinking,
+        ]
+        assert scrubbed[1].anthropic_tool_result == {
+            "type": "tool_result",
+            "tool_use_id": "t",
+            "status": "complete",
+            "content": "<email-2>",
+        }
+        assert counts == {"email": 2}
+        assert replay.anthropic_replay_blocks[0]["text"] == "hi bob@example.com"
+        assert tool.anthropic_tool_result["content"] == "carol@example.com"
+
+    def test_router_scrub_leaves_local_copy(self, tmp_path):
+        router = _low_confidence_router(
+            tmp_path, UsageLedger(tmp_path / "usage.sqlite3"), FakeFrontier(), frontier_scrub_pii=True
+        )
+        request = _request("hello")
+        request.messages = [
+            Message(role="system", content="ops@daari.dev"),
+            Message(
+                role="assistant",
+                tool_calls=[{"id": "1", "function": {"name": "f", "arguments": '{"e": "a@b.com"}'}}],
+            ),
+        ]
+        before = request.model_dump()["messages"]
+        out = router._scrub_for_frontier(request)
+        assert request.model_dump()["messages"] == before
+        assert out.messages[0].content == "ops@daari.dev"
+        assert "<email-1>" in out.messages[1].tool_calls[0]["function"]["arguments"]
+        assert request.pii_scrub.seen == {"a@b.com": "<email-1>"}

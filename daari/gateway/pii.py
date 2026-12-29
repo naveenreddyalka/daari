@@ -7,9 +7,11 @@ cloud gateway can offer client-side.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
+from daari.gateway.content import rewrite_message_text
 from daari.gateway.internal import Message
 
 # Order matters: SSN and card before phone so digit runs aren't half-eaten.
@@ -78,6 +80,26 @@ def scrub_arguments(
     return walk(arguments), totals
 
 
+def _add_counts(totals: dict[str, int], counts: dict[str, int]) -> None:
+    for kind, count in counts.items():
+        totals[kind] = totals.get(kind, 0) + count
+
+
+def _scrub_tool_arguments(arguments: Any, seen: dict[str, str]) -> tuple[Any, dict[str, int]]:
+    if isinstance(arguments, dict | list):
+        return scrub_arguments(arguments, _seen=seen)
+    if not isinstance(arguments, str) or not arguments:
+        return arguments, {}
+    try:
+        parsed = json.loads(arguments)
+    except (ValueError, RecursionError):
+        return scrub_pii(arguments, _seen=seen)
+    scrubbed, counts = scrub_arguments(parsed, _seen=seen)
+    if not counts:
+        return arguments, {}
+    return json.dumps(scrubbed, ensure_ascii=False), counts
+
+
 def scrub_messages(
     messages: list[Message], *, _seen: dict[str, str] | None = None
 ) -> tuple[list[Message], dict[str, int]]:
@@ -86,14 +108,37 @@ def scrub_messages(
     totals: dict[str, int] = {}
     result: list[Message] = []
     for message in messages:
-        if message.role == "system" or not message.content:
+        if message.role == "system":
             result.append(message)
             continue
-        scrubbed, counts = scrub_pii(message.content, _seen=seen)
-        for kind, count in counts.items():
-            totals[kind] = totals.get(kind, 0) + count
-        if scrubbed != message.content:
-            result.append(message.model_copy(update={"content": scrubbed}))
-        else:
-            result.append(message)
+        counts: dict[str, int] = {}
+        replay_counts: dict[str, int] = {}
+
+        def counted(text: str, into: dict[str, int] = counts) -> str:
+            scrubbed, found = scrub_pii(text, _seen=seen)
+            _add_counts(into, found)
+            return scrubbed
+
+        def replayed(text: str, into: dict[str, int] = replay_counts) -> str:
+            return counted(text, into)
+
+        updated = rewrite_message_text(message, counted, rewrite_replay=replayed)
+        for kind, count in replay_counts.items():
+            counts[kind] = max(counts.get(kind, 0), count)
+        if message.tool_calls:
+            calls: list[Any] = []
+            changed = False
+            for call in message.tool_calls:
+                function = call.get("function") if isinstance(call, dict) else None
+                if isinstance(function, dict):
+                    arguments, found = _scrub_tool_arguments(function.get("arguments"), seen)
+                    if found:
+                        _add_counts(counts, found)
+                        call = {**call, "function": {**function, "arguments": arguments}}
+                        changed = True
+                calls.append(call)
+            if changed:
+                updated = updated.model_copy(update={"tool_calls": calls})
+        _add_counts(totals, counts)
+        result.append(updated)
     return result, totals
