@@ -350,3 +350,62 @@ def test_gpt_astra_none_still_floors_to_minimal_not_thinking_disabled():
     )
     assert payload["reasoning_effort"] == "minimal"
     assert "thinking" not in payload
+
+
+@pytest.mark.parametrize(
+    "model",
+    ("claude-opus-5", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"),
+)
+def test_adaptive_thinking_keeps_display(model):
+    """Adaptive thinking keeps display alongside block_binding (#2788)."""
+    binding = {"prefix_mismatch_behavior": "drop_block"}
+    payload = {"thinking": {"type": "adaptive", "display": "summarized", "block_binding": binding}}
+    result = apply_frontier_param_compat(payload, model)
+    assert payload["thinking"] == {
+        "type": "adaptive",
+        "display": "summarized",
+        "block_binding": binding,
+    }
+    assert "display" not in result.dropped_params
+
+    mixed = {
+        "thinking": {
+            "type": "adaptive",
+            "display": "omitted",
+            "block_binding": binding,
+            "budget_tokens": 1024,
+            "signature": "sig",
+        }
+    }
+    result = apply_frontier_param_compat(mixed, model)
+    assert mixed["thinking"] == {
+        "type": "adaptive",
+        "display": "omitted",
+        "block_binding": binding,
+    }
+    assert {"budget_tokens", "signature"} <= set(result.dropped_params)
+    assert "display" not in result.dropped_params
+
+
+@pytest.mark.parametrize(
+    "model",
+    ("claude-haiku-5-5", "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6"),
+)
+def test_budget_remap_keeps_display(model):
+    payload = {"thinking": {"type": "enabled", "budget_tokens": 4000, "display": "updates"}}
+    result = apply_frontier_param_compat(payload, model)
+    assert payload["thinking"] == {"type": "adaptive", "display": "updates"}
+    assert "budget_tokens" in result.dropped_params
+
+
+@pytest.mark.parametrize("model", ("claude-opus-5", "claude-opus-5-5", "claude-sonnet-5-5"))
+def test_claude_5_and_55_keep_legacy_thinking_and_forced_tools(model):
+    for thinking in (
+        {"type": "disabled"},
+        {"type": "enabled", "budget_tokens": 4000},
+        {"type": "between_tools"},
+    ):
+        payload = {"thinking": dict(thinking), "tool_choice": {"type": "any"}}
+        apply_frontier_param_compat(payload, model)
+        assert payload["thinking"] == thinking
+        assert payload["tool_choice"] == {"type": "any"}
