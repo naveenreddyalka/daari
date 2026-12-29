@@ -23,6 +23,7 @@ from daari.router.frontier import FrontierExecutor
         ("refusal", "refusal"),
         ("schema_enforcement_failed", "schema_enforcement_failed"),
         ("server_timeout", "server_timeout"),
+        ("model_context_window_exceeded", "model_context_window_exceeded"),
         (None, "stop"),
         ("", "stop"),
     ],
@@ -41,6 +42,7 @@ def test_anthropic_stop_to_finish_reason(anthropic: str | None, openai: str) -> 
         ("refusal", "refusal"),
         ("schema_enforcement_failed", "schema_enforcement_failed"),
         ("server_timeout", "server_timeout"),
+        ("model_context_window_exceeded", "model_context_window_exceeded"),
         (None, "end_turn"),
         ("", "end_turn"),
     ],
@@ -68,6 +70,7 @@ def _anthropic_request() -> InternalRequest:
         ("refusal", "refusal"),
         ("schema_enforcement_failed", "schema_enforcement_failed"),
         ("server_timeout", "server_timeout"),
+        ("model_context_window_exceeded", "model_context_window_exceeded"),
     ],
 )
 async def test_frontier_anthropic_records_stop_reason(
