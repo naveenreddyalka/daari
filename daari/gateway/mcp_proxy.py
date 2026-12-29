@@ -12,7 +12,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from daari.gateway.request_log import log_gateway_event
-from daari.security.egress_url import EgressUrlBlocked, validate_egress_url
+from daari.security.egress_url import (
+    EgressUrlBlocked,
+    port_allowlist_from,
+    validate_egress_url,
+)
 
 _DISABLED = (
     "OpenAPI MCP proxy is disabled. Set integrations.mcp_openapi_proxy.enabled=true "
@@ -230,7 +234,8 @@ async def _load_spec(
     url = (entry.openapi_url or "").strip()
     if not url:
         raise ValueError(f"spec {entry.id!r} has empty openapi_url")
-    validate_egress_url(url, allow_private_networks=_allow_private(settings))
+    with port_allowlist_from(settings):
+        validate_egress_url(url, allow_private_networks=_allow_private(settings))
     response = await _upstream_request(
         "GET",
         url,
@@ -246,7 +251,8 @@ async def _load_spec(
     base = _base_url_from_spec(document, entry.base_url)
     if not base:
         raise ValueError(f"spec {entry.id!r} has no base_url and OpenAPI servers[] is empty")
-    validate_egress_url(base, allow_private_networks=_allow_private(settings))
+    with port_allowlist_from(settings):
+        validate_egress_url(base, allow_private_networks=_allow_private(settings))
     return document, base
 
 
@@ -407,7 +413,8 @@ async def handle_proxy(request: Request, body: dict[str, Any]) -> JSONResponse:
             query[key] = value
     url = f"{base_url.rstrip('/')}{path if path.startswith('/') else '/' + path}"
     try:
-        validate_egress_url(url, allow_private_networks=_allow_private(settings))
+        with port_allowlist_from(settings):
+            validate_egress_url(url, allow_private_networks=_allow_private(settings))
     except EgressUrlBlocked as exc:
         return _error(400, "egress_blocked", str(exc))
 

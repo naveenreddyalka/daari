@@ -54,6 +54,13 @@ scoped variant) and adds a `WWW-Authenticate` challenge on unauthenticated
 `/mcp` when API-key auth is on. Default off leaves the existing 401 body
 unchanged. Set `authorization_servers` / `scopes_supported` for your IdP.
 
+MCP OAuth URLs (`authorization_servers`, a configured `resource` used as the
+`local_as` issuer, `token_exchange_endpoint`, and `secret://oauth` token URLs
+on `mcp_servers`) must use `https`; plain `http` is accepted only for loopback
+hosts. Egress URLs on ports other than 80/443 need an exact `host:port` entry
+in `frontier.trusted_custom_hosts` or `TRUSTED_CUSTOM_HOSTS`, unless
+`integrations.mcp_egress.allow_private_networks` is on.
+
 Opt-in aggregate egress catalog (`integrations.mcp_aggregate_egress.enabled:
 true`) merges tools from configured `integrations.mcp_servers` into `/mcp`
 `tools/list`, namespaced as `{server_id}__{tool}` (same scheme as Responses

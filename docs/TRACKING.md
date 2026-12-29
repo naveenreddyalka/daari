@@ -11691,6 +11691,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2783 -->
 **Status:** Done (2026-12-29). Opt-in `integrations.mcp_egress.scrub_pii`, overridable per server, scrubs PII from outbound `tools/call` arguments with placeholders shared with the chat scrub, and records a stats counter and trace step. Covered by `tests/unit/test_mcp_egress_pii_scrub.py` and `tests/integration/test_gateway_flow.py`.
 
+### Port-aware egress allowlist and MCP OAuth https floor ([#2781](https://github.com/naveenreddyalka/daari/issues/2781))
+
+<!-- tracking:#2781 -->
+**Status:** Done (2026-12-29). `trusted_custom_hosts` accepts `host:port` entries and host-only entries cover 80/443; other ports are refused unless allowlisted or in lab mode. MCP OAuth authorization and token URLs require https outside loopback. Covered by `tests/unit/test_egress_url_ports.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

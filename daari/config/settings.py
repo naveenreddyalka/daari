@@ -945,7 +945,8 @@ class FrontierSettings(RuntimeSettings):
             "(for example AWS PrivateLink vpce-*.vpce.amazonaws.com). Merged "
             "with the TRUSTED_CUSTOM_HOSTS env var (comma-separated). Loopback, "
             "RFC1918, link-local, and metadata endpoints are blocked by default "
-            "unless listed here (#2529)."
+            "unless listed here (#2529). A host-only entry covers ports 80/443; "
+            "other ports need an exact `host:port` entry (#2781)."
         ),
     )
     # Ordered failover list (issue #109). Empty → use the scalar
@@ -3172,7 +3173,10 @@ class McpServerSettings(BaseModel):
     )
     token_exchange_endpoint: str = Field(
         default="",
-        description="IdP token endpoint for auth_type=oauth2_token_exchange (#1319).",
+        description=(
+            "IdP token endpoint for auth_type=oauth2_token_exchange (#1319). "
+            "Must use https unless the host is loopback (#2781)."
+        ),
     )
     client_id: str = Field(
         default="",
@@ -3229,6 +3233,17 @@ class McpServerSettings(BaseModel):
             "deadline; a positive value sets both for this server."
         ),
     )
+
+    @field_validator("token", "client_secret", mode="after")
+    @classmethod
+    def _require_https_oauth_ref(cls, value: str) -> str:
+        prefix = "secret://oauth/"
+        if value.startswith(prefix):
+            from daari.security.egress_url import validate_oauth_url
+
+            token_url = value[len(prefix) :].partition("?")[0]
+            validate_oauth_url(token_url, kind="token")
+        return value
 
 
 class McpServerPolicySettings(BaseModel):
@@ -3476,12 +3491,17 @@ class McpOauthSettings(BaseModel):
         default="",
         description=(
             "Optional public base URL for the resource metadata `resource` field "
-            "(defaults to the request base URL). Env: DAARI_INTEGRATIONS__MCP_OAUTH__RESOURCE."
+            "(defaults to the request base URL). With `local_as` it is also the "
+            "issuer and must use https unless the host is loopback (#2781). "
+            "Env: DAARI_INTEGRATIONS__MCP_OAUTH__RESOURCE."
         ),
     )
     authorization_servers: list[str] = Field(
         default_factory=list,
-        description="Authorization server issuer URLs advertised in the metadata document.",
+        description=(
+            "Authorization server issuer URLs advertised in the metadata document. "
+            "Must use https unless the host is loopback (#2781)."
+        ),
     )
     scopes_supported: list[str] = Field(
         default_factory=lambda: ["mcp"],
@@ -3503,6 +3523,16 @@ class McpOauthSettings(BaseModel):
             "Not editable via the config editor (secrets stay redacted)."
         ),
     )
+
+    @model_validator(mode="after")
+    def _require_https_oauth_urls(self) -> McpOauthSettings:
+        from daari.security.egress_url import validate_oauth_url
+
+        for server in self.authorization_servers:
+            validate_oauth_url(server, kind="authorization")
+        if self.local_as and self.resource.strip():
+            validate_oauth_url(self.resource, kind="authorization")
+        return self
 
 
 class McpOpenApiSpecSettings(BaseModel):

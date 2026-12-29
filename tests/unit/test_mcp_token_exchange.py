@@ -34,7 +34,7 @@ def _obo_server(**overrides) -> McpServerConfig:
         id="corp",
         url="http://mcp.corp.test/rpc",
         auth_type="oauth2_token_exchange",
-        token_exchange_endpoint="http://idp.corp.test/oauth/token",
+        token_exchange_endpoint="https://idp.corp.test/oauth/token",
         client_id="daari-mcp",
         client_secret="super-secret",
         audience="mcp-api",
@@ -211,7 +211,7 @@ async def test_ssrf_blocked_exchange_endpoint_fails_closed(monkeypatch):
 
     monkeypatch.setattr(httpx, "AsyncClient", _patched_client(handler))
     provider = McpEgressProvider(
-        _obo_server(token_exchange_endpoint="http://meta.local/latest/token")
+        _obo_server(token_exchange_endpoint="https://meta.local/latest/token")
     )
     result = await provider.call_tool(
         InternalRequest(
@@ -233,7 +233,7 @@ async def test_asgi_tools_call_missing_subject_returns_401(settings, monkeypatch
             id="corp",
             url="http://mcp.corp.test/rpc",
             auth_type="oauth2_token_exchange",
-            token_exchange_endpoint="http://idp.corp.test/oauth/token",
+            token_exchange_endpoint="https://idp.corp.test/oauth/token",
             client_id="daari-mcp",
             client_secret="super-secret",
         )
@@ -267,7 +267,7 @@ async def test_asgi_tools_call_exchange_then_egress(settings, monkeypatch):
             id="corp",
             url="http://mcp.corp.test/rpc",
             auth_type="oauth2_token_exchange",
-            token_exchange_endpoint="http://idp.corp.test/oauth/token",
+            token_exchange_endpoint="https://idp.corp.test/oauth/token",
             client_id="daari-mcp",
             client_secret="super-secret",
         )
@@ -342,7 +342,7 @@ def test_build_mcp_providers_copies_auth_fields():
                 id="corp",
                 url="http://mcp.corp.test/rpc",
                 auth_type="oauth2_token_exchange",
-                token_exchange_endpoint="http://idp.corp.test/token",
+                token_exchange_endpoint="https://idp.corp.test/token",
                 client_id="cid",
                 client_secret="csec",
                 audience="aud",
@@ -354,7 +354,7 @@ def test_build_mcp_providers_copies_auth_fields():
     assert len(providers) == 1
     cfg = providers[0].server
     assert cfg.auth_type == "oauth2_token_exchange"
-    assert cfg.token_exchange_endpoint == "http://idp.corp.test/token"
+    assert cfg.token_exchange_endpoint == "https://idp.corp.test/token"
     assert cfg.client_id == "cid"
     assert cfg.client_secret == "csec"
     assert cfg.audience == "aud"
@@ -367,7 +367,7 @@ def test_doctor_tip_when_any_server_uses_token_exchange(settings):
             id="corp",
             url="http://mcp.corp.test/rpc",
             auth_type="oauth2_token_exchange",
-            token_exchange_endpoint="http://idp.corp.test/token",
+            token_exchange_endpoint="https://idp.corp.test/token",
             client_id="cid",
             client_secret="csec",
         )

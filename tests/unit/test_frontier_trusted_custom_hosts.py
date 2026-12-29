@@ -178,7 +178,7 @@ def test_doctor_tips_when_allowlist_non_empty(monkeypatch):
             "frontier": {
                 "enabled": True,
                 "base_url": "http://10.0.1.5:8080/v1",
-                "trusted_custom_hosts": ["10.0.1.5"],
+                "trusted_custom_hosts": ["10.0.1.5:8080"],
             }
         }
     )

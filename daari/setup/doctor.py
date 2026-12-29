@@ -3373,7 +3373,7 @@ def _check_frontier_egress_hosts(
             optional=True,
             detail=(
                 f"Frontier base URL(s) target private/untrusted host(s): {named}; "
-                "add exact hostnames to frontier.trusted_custom_hosts (or "
+                "add exact hostnames (or host:port) to frontier.trusted_custom_hosts (or "
                 "TRUSTED_CUSTOM_HOSTS) to allow private/VPC endpoints"
             ),
         )
@@ -5216,12 +5216,17 @@ def _check_mcp_servers(
                     )
                 )
                 continue
-            from daari.security.egress_url import EgressUrlBlocked, validate_egress_url
+            from daari.security.egress_url import (
+                EgressUrlBlocked,
+                port_allowlist_from,
+                validate_egress_url,
+            )
 
             egress = getattr(settings.integrations, "mcp_egress", None)
             allow_private = bool(getattr(egress, "allow_private_networks", False))
             try:
-                validate_egress_url(base, allow_private_networks=allow_private)
+                with port_allowlist_from(settings):
+                    validate_egress_url(base, allow_private_networks=allow_private)
             except EgressUrlBlocked as exc:
                 rows.append(
                     CheckResult(
