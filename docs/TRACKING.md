@@ -11640,6 +11640,17 @@ L6 call that bills one ledger row, output guardrails screen their values, and
 unknown question types return 400. Covered by
 `tests/unit/test_decisions_questions_map.py` and `tests/integration/test_gateway_flow.py`.
 
+### Claude 5.6 param_compat and thinking.display ([#2788](https://github.com/naveenreddyalka/daari/issues/2788))
+
+<!-- tracking:#2788 -->
+**Status:** Done (2026-12-29). `claude-opus-5-6` and `claude-sonnet-5-6` map
+`disabled`, `between_tools`, and `budget_tokens` thinking to adaptive thinking
+and forced `tool_choice` to `auto`, reporting each rewrite in `dropped_params`.
+Adaptive thinking keeps `thinking.display` on every Anthropic model, client
+display betas pass through, and `GET /v1/models` reports that Opus 5.6 cannot
+disable thinking. Covered by `tests/unit/test_frontier_param_compat.py`,
+`tests/unit/test_claude_5_6_pricing.py`, and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

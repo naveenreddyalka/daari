@@ -7633,3 +7633,157 @@ async def test_gateway_tee_local_success_is_traced(settings, monkeypatch):
     trace = application.state.ctx.router.trace_store.get(meta["trace_id"])
     assert any(step.get("step") == "tee_on_box" for step in trace["steps"])
     assert seen == []
+
+
+def _opus_56_app(settings, monkeypatch):
+    import httpx
+
+    from daari.router.frontier import FrontierExecutor
+
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.frontier.provider = "anthropic"
+    settings.frontier.model = "claude-opus-5-6"
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.server.sse_keepalive_seconds = 0
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    captured: list[tuple[dict, dict]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append((dict(request.headers), json.loads(request.content)))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-opus-5-6",
+                "content": [
+                    {"type": "thinking", "thinking": "Checking the inputs", "signature": "sig_a"},
+                    {"type": "text", "text": "The frontier answer is complete."},
+                ],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 5, "output_tokens": 9},
+            },
+        )
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.ctx.router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-opus-5-6",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    application.state.ctx.router.frontier_enabled = True
+
+    async def short_local(request: InternalRequest, **kwargs) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=1),
+        )
+
+    async def short_stream(request: InternalRequest, **kwargs):
+        yield {"message": {"content": "no"}}
+        yield {"done": True, "done_reason": "stop"}
+
+    for tier in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        executor = getattr(application.state.ctx.router, tier)
+        monkeypatch.setattr(executor, "execute", short_local)
+        monkeypatch.setattr(executor, "stream", short_stream)
+    return application, captured
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "beta,display",
+    (
+        ("thinking-display-titles-2026-12-01", "titles"),
+        ("thinking-display-updates-2026-08-18", "updates"),
+    ),
+)
+async def test_opus_5_6_thinking_display_beta_reaches_l6_and_streams_deltas(
+    settings, monkeypatch, beta, display
+):
+    """#2788: client display beta and thinking.display reach L6; deltas return intact."""
+    application, captured = _opus_56_app(settings, monkeypatch)
+    body = {
+        "model": "daari",
+        "max_tokens": 64,
+        "stream": True,
+        "thinking": {"type": "adaptive", "display": display},
+        "messages": [{"role": "user", "content": "explain the inputs please"}],
+    }
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/messages",
+            json=body,
+            headers={"x-api-key": "k", "anthropic-version": "2023-06-01", "anthropic-beta": beta},
+        )
+        bare = await client.post(
+            "/v1/messages",
+            json={**body, "stream": False},
+            headers={"x-api-key": "k", "anthropic-version": "2023-06-01"},
+        )
+
+    assert response.status_code == 200, response.text
+    assert bare.status_code == 200, bare.text
+    assert len(captured) == 2
+    headers, payload = captured[0]
+    assert beta in headers["anthropic-beta"].split(",")
+    assert payload["thinking"] == {"type": "adaptive", "display": display}
+    deltas = [
+        json.loads(line[len("data:") :])
+        for line in response.text.splitlines()
+        if line.startswith("data:")
+    ]
+    thinking = [
+        event["delta"]
+        for event in deltas
+        if (event.get("delta") or {}).get("type") == "thinking_delta"
+    ]
+    assert thinking == [{"type": "thinking_delta", "thinking": "Checking the inputs"}]
+    assert "thinking-display-titles" not in captured[1][0].get("anthropic-beta", "")
+
+
+@pytest.mark.asyncio
+async def test_opus_5_6_legacy_thinking_and_forced_tools_are_rewritten(settings, monkeypatch):
+    """#2788: Opus 5.6 rewrites rejected settings and advertises always-on thinking."""
+    application, captured = _opus_56_app(settings, monkeypatch)
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/messages",
+            json={
+                "model": "daari",
+                "max_tokens": 8000,
+                "thinking": {"type": "enabled", "budget_tokens": 4000, "display": "summarized"},
+                "tools": [{"name": "lookup", "input_schema": {"type": "object"}}],
+                "tool_choice": {"type": "any"},
+                "messages": [{"role": "user", "content": "look up the inputs please"}],
+            },
+            headers={"x-api-key": "k", "anthropic-version": "2023-06-01"},
+        )
+        card = await client.get(
+            "/v1/models/claude-opus-5-6", headers={"anthropic-version": "2023-06-01"}
+        )
+        listing = await client.get("/v1/models", headers={"anthropic-version": "2023-06-01"})
+
+    assert response.status_code == 200, response.text
+    payload = captured[0][1]
+    assert payload["thinking"] == {"type": "adaptive", "display": "summarized"}
+    assert payload["output_config"]["effort"] == "medium"
+    assert payload["tool_choice"] == {"type": "auto"}
+    dropped = response.json()["daari_meta"]["dropped_params"]
+    assert {"budget_tokens", "tool_choice"} <= set(dropped)
+    assert card.json()["capabilities"]["thinking"]["types"]["disabled"]["supported"] is False
+    cards = {c["id"]: c for c in listing.json()["data"]}
+    opus = cards["claude-opus-5-6"]
+    assert opus["capabilities"]["thinking"]["types"]["disabled"]["supported"] is False
