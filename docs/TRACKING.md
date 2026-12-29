@@ -11701,6 +11701,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2802 -->
 **Status:** Done (2026-12-29). `model_context_window_exceeded` round-trips on `/v1/messages` and `/v1/chat/completions`, streamed and non-streamed, and the truncated turn is never written to L0/L1. Covered by `tests/unit/test_stop_reason_honesty.py`, `tests/unit/test_cache_finish_reason_gate.py`, and `tests/integration/test_gateway_flow.py`.
 
+### Skip decision guardrails on empty text ([#2804](https://github.com/naveenreddyalka/daari/issues/2804))
+
+<!-- tracking:#2804 -->
+**Status:** Done (2026-12-29). `kind: decision` rules skip empty or whitespace-only input and output without calling the decision backend, and count `guardrail_decision_skipped_no_text` in soft warnings. Covered by `tests/unit/test_guardrails_decision.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

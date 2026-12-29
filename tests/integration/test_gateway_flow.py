@@ -8225,3 +8225,40 @@ async def test_context_window_exceeded_passes_through_messages_and_chat(settings
     assert chat.json()["choices"][0]["finish_reason"] == reason
     assert _chat_finish_reasons(chat_stream.text) == [reason]
     assert writes == []
+
+
+@pytest.mark.asyncio
+async def test_image_only_messages_skips_decision_guardrail(settings, monkeypatch):
+    """#2804: no-text requests pass decision guardrails even when the backend is down."""
+    from daari.config.settings import GuardrailRuleSettings, GuardrailSettings
+    from tests.integration.test_mcp_guardrails import _app as _mcp_app
+    from tests.integration.test_mcp_guardrails import _call as _mcp_call
+    from tests.unit.test_guardrails_decision import _mock_client
+
+    judge = GuardrailSettings(
+        enabled=True,
+        input_rules=[
+            GuardrailRuleSettings(
+                name="judge", kind="decision", statement="Is this bad?", model="nimble",
+                on_error="block",
+            )
+        ],
+    )
+    settings.guardrails = judge
+    settings.integrations.mcp_guardrails = judge
+    application, headers, _ = _mcp_app(settings, monkeypatch)
+    calls: list[float] = []
+    application.state.ctx.router.guardrails.decision_client = _mock_client(error=True, calls=calls)
+    image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/messages",
+            json={"model": "daari", "max_tokens": 16, "messages": [{"role": "user", "content": [image]}]},
+            headers=headers,
+        )
+        mcp = await _mcp_call(client, {}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["daari_meta"]["tier"] != "guardrail"
+    assert calls == []
+    assert "blocked by daari guardrail" not in mcp.text
+    assert application.state.ctx.metrics.soft_warnings["guardrail_decision_skipped_no_text"] >= 2

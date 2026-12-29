@@ -1084,6 +1084,14 @@ class Router:
 
     def _guardrails_for(self, request: InternalRequest | None, *, log_miss: bool = False) -> Any:
         """Per-request engine: bound guardrails.profiles entry, else global (#1548)."""
+        engine = self._resolve_guardrails(request, log_miss=log_miss)
+        if engine is not None and getattr(engine, "metrics", False) is None:
+            engine.metrics = self.metrics
+        return engine
+
+    def _resolve_guardrails(
+        self, request: InternalRequest | None, *, log_miss: bool = False
+    ) -> Any:
         if request is None:
             return self.guardrails
         from daari.gateway.guardrails import bound_profile_name
@@ -8717,6 +8725,8 @@ class AppContext:
         )
         mcp_egress = getattr(settings.integrations, "mcp_egress", None)
         metrics = Metrics()
+        if egress_guardrails.engine is not None:
+            egress_guardrails.engine.metrics = metrics
         if bool(getattr(settings.observability, "team_metrics", False)):
             metrics.configure_team_metrics(enabled=True, allowed=frozenset())
         if bool(getattr(settings.observability, "key_metrics", False)):

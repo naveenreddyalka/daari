@@ -72,11 +72,14 @@ class McpGuardrails:
         audit: AuditLog | None = None,
         claims: Any = None,
         transport: str = "jsonrpc",
+        metrics: Any = None,
     ) -> McpGuardrails:
         integrations = getattr(settings, "integrations", None)
         engine = engine_from_block(
             getattr(integrations, "mcp_guardrails", None), settings=settings
         )
+        if engine is not None:
+            engine.metrics = metrics
         return cls(engine=engine, audit=audit, claims=claims, transport=transport)
 
     @property
