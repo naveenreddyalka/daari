@@ -932,6 +932,18 @@ def openai_tool_choice_to_anthropic(tool_choice: Any) -> dict[str, Any] | None:
     return None
 
 
+ANTHROPIC_PASSTHROUGH_FIELDS = ("context_management", "compaction", "fallbacks")
+
+
+def anthropic_passthrough_fields(body: Any) -> dict[str, Any] | None:
+    fields = {
+        name: getattr(body, name)
+        for name in ANTHROPIC_PASSTHROUGH_FIELDS
+        if getattr(body, name, None) is not None
+    }
+    return fields or None
+
+
 def to_anthropic_payload(
     request: InternalRequest,
     *,
@@ -1062,6 +1074,11 @@ def to_anthropic_payload(
     resumption = getattr(request.meta, "anthropic_resumption", None)
     if isinstance(resumption, dict) and resumption:
         payload["resumption"] = dict(resumption)
+    passthrough = getattr(request.meta, "anthropic_passthrough", None)
+    if isinstance(passthrough, dict):
+        for name in ANTHROPIC_PASSTHROUGH_FIELDS:
+            if passthrough.get(name) is not None:
+                payload[name] = copy.deepcopy(passthrough[name])
     geo = forwarded_inference_geo(request.meta, model)
     if geo is not None:
         payload["inference_geo"] = geo

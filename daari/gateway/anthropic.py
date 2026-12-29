@@ -398,6 +398,10 @@ class AnthropicRequest(BaseModel):
     server_timeout_minutes: int | None = None
     # Anthropic inference geography; validated in the handler for a 400 (#2792).
     inference_geo: Any | None = None
+    # Server-side Anthropic features forwarded verbatim on L6 (#2803).
+    context_management: Any | None = None
+    compaction: Any | None = None
+    fallbacks: Any | None = None
 
     @field_validator("thread", mode="before")
     @classmethod
@@ -444,6 +448,7 @@ class AnthropicMessageResponse(BaseModel):
     stop_sequence: str | None = None
     stop_details: dict[str, Any] | None = None
     incomplete_content: list[Any] | None = None
+    context_management: dict[str, Any] | None = None
     usage: dict[str, Any] = Field(default_factory=lambda: {"input_tokens": 0, "output_tokens": 0})
     daari_meta: dict[str, Any] = Field(default_factory=dict)
 
@@ -607,6 +612,7 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 )
 
             from daari.gateway.cache_control import apply_cache_control_headers
+            from daari.router.anthropic_messages import anthropic_passthrough_fields
 
             meta = RequestMeta(
                 tier_override=x_daari_tier_override,
@@ -626,6 +632,7 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 billing_policy=body.billing_policy,
                 anthropic_resumption=body.resumption,
                 anthropic_server_timeout_minutes=body.server_timeout_minutes,
+                anthropic_passthrough=anthropic_passthrough_fields(body),
                 request_id=request_id,
                 tags=parse_request_tags(
                     header=x_daari_tags,
@@ -1208,6 +1215,9 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             reported_geo = getattr(result.daari_meta, "usage_inference_geo", None)
             if isinstance(reported_geo, str) and reported_geo:
                 usage["inference_geo"] = reported_geo
+            iterations = getattr(result, "anthropic_usage_iterations", None)
+            if served_anthropic_l6 and isinstance(iterations, list):
+                usage["iterations"] = iterations
             message_id = f"msg_{uuid.uuid4().hex[:12]}"
             from daari.router.openai_encrypted_reasoning import (
                 anthropic_content_with_encrypted_reasoning,
@@ -1241,6 +1251,11 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 stop_details=stop_details if isinstance(stop_details, dict) else None,
                 incomplete_content=(
                     incomplete_content if isinstance(incomplete_content, list) else None
+                ),
+                context_management=(
+                    getattr(result, "anthropic_context_management", None)
+                    if served_anthropic_l6
+                    else None
                 ),
                 usage=usage,
                 daari_meta=result.daari_meta.model_dump(exclude_none=True),
