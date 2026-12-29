@@ -14,6 +14,7 @@ rate fields on that entry still override the aliased values.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
@@ -318,8 +319,32 @@ def ultrafast_mode_spec(model: str | None) -> dict[str, bool] | None:
     }
 
 
-def regional_processing_factor(region_pin: str | None, model: str | None) -> float:
-    """1.10× when a residency pin is set on a post-2026-03-05 OpenAI model (#1531/#2155/#2220)."""
+_CLAUDE_GEO_VERSION = re.compile(
+    r"claude[-_](opus|sonnet|haiku|fable|mythos)[-_](\d+)(?:[-.](\d+))?", re.IGNORECASE
+)
+
+
+def supports_inference_geo(model: str | None) -> bool:
+    """True for Claude 4.6+ ids that accept Anthropic ``inference_geo`` (#2792)."""
+    match = _CLAUDE_GEO_VERSION.search(model or "")
+    if match is None:
+        return False
+    major = int(match.group(2))
+    minor = int(match.group(3) or 0)
+    if minor > 99:
+        minor = 0
+    return (major, minor) >= (4, 6)
+
+
+def regional_processing_factor(
+    region_pin: str | None, model: str | None, inference_geo: str | None = None
+) -> float:
+    """1.10× when a residency pin is set on a post-2026-03-05 OpenAI model (#1531/#2155/#2220).
+
+    Claude 4.6+ turns billed at ``inference_geo=us`` carry the same 1.10× (#2792).
+    """
+    if (inference_geo or "").strip().lower() == "us" and supports_inference_geo(model):
+        return _REGIONAL_PROCESSING_FACTOR
     pin = (region_pin or "").strip().lower()
     if pin not in _REGIONAL_PROCESSING_PINS:
         return 1.0
@@ -784,6 +809,7 @@ def cost_breakdown(
     image_tokens: int = 0,
     cached_image_tokens: int = 0,
     batch_provider: str | None = None,
+    inference_geo: str | None = None,
 ) -> CostBreakdown:
     """Input/output USD components; ``input + output == cost_usd(...)``.
 
@@ -836,7 +862,7 @@ def cost_breakdown(
     batch = batch_factor(batch_provider) if batch_provider else 1.0
     if batch != 1.0:
         # Batch is an exclusive pricing mode over service tier, speed, and window.
-        factor = batch * regional_processing_factor(region_pin, model)
+        factor = batch * regional_processing_factor(region_pin, model, inference_geo)
     else:
         factor = (
             service_tier_factor(
@@ -846,7 +872,7 @@ def cost_breakdown(
                 pricing=pricing,
                 confirmed_service_tier=confirmed_service_tier,
             )
-            * regional_processing_factor(region_pin, model)
+            * regional_processing_factor(region_pin, model, inference_geo)
             * anthropic_speed_factor(usage_speed)
             * background_completion_window_factor(completion_window)
         )
@@ -873,6 +899,7 @@ def cost_usd(
     image_tokens: int = 0,
     cached_image_tokens: int = 0,
     batch_provider: str | None = None,
+    inference_geo: str | None = None,
 ) -> float:
     return cost_breakdown(
         model,
@@ -893,6 +920,7 @@ def cost_usd(
         image_tokens=image_tokens,
         cached_image_tokens=cached_image_tokens,
         batch_provider=batch_provider,
+        inference_geo=inference_geo,
     ).total
 
 
@@ -914,6 +942,7 @@ def multi_agent_cost_breakdown(
     now: date | datetime | None = None,
     confirmed_service_tier: str | None = None,
     batch_provider: str | None = None,
+    inference_geo: str | None = None,
 ) -> CostBreakdown:
     """Cost-true multi_agent split: each nested row at its declared model (#1553).
 
@@ -933,6 +962,7 @@ def multi_agent_cost_breakdown(
         now=now,
         confirmed_service_tier=confirmed_service_tier,
         batch_provider=batch_provider,
+        inference_geo=inference_geo,
     )
     nested_in = 0
     nested_out = 0

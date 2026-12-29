@@ -11668,6 +11668,15 @@ in-array system turns in `messages`, along with `clear_at`, `cache_control`, and
 local Ollama tiers still hoist them. Covered by `tests/unit/test_anthropic_hoist.py`
 and `tests/integration/test_gateway_flow.py`.
 
+### Anthropic inference_geo residency and US pricing ([#2792](https://github.com/naveenreddyalka/daari/issues/2792))
+
+<!-- tracking:#2792 -->
+**Status:** Done (2026-12-29). `/v1/messages` honors `inference_geo`, fails
+closed when no L6 slot can serve `us`, returns `usage.inference_geo`, and bills
+US-only Claude 4.6+ turns and batch items at 1.1×. `anthropic.inference_geo`
+sets the default. Covered by `tests/unit/test_anthropic_inference_geo.py` and
+`tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

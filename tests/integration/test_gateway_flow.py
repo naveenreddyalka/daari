@@ -7989,3 +7989,102 @@ async def test_messages_l6_keeps_mid_conversation_system_in_place(settings, monk
     payload = captured[0]
     assert [block["text"] for block in payload["system"]] == ["base system"]
     assert payload["messages"] == messages
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", (False, True))
+async def test_messages_inference_geo_reaches_claude_l6(settings, monkeypatch, stream):
+    """#2792: inference_geo is forwarded to Claude L6 and reported back."""
+    import httpx
+
+    from daari.router.frontier import FrontierExecutor
+    from daari.router.frontier_pool import FrontierPool
+
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.server.sse_keepalive_seconds = 0
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-opus-5-6",
+                "content": [{"type": "text", "text": "The frontier answer is complete."}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 1000, "output_tokens": 100, "inference_geo": "us"},
+            },
+        )
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.ctx.router.frontier = FrontierPool.from_single(
+        FrontierExecutor(
+            base_url="https://api.anthropic.com",
+            default_model="claude-opus-5-6",
+            api_key="sk-ant-test",
+            provider="anthropic",
+            transport=httpx.MockTransport(handler),
+        )
+    )
+    application.state.ctx.router.frontier_enabled = True
+
+    async def short_local(request: InternalRequest, **kwargs) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=1),
+        )
+
+    async def short_stream(request: InternalRequest, **kwargs):
+        yield {"message": {"content": "no"}}
+        yield {"done": True, "done_reason": "stop"}
+
+    for tier in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        executor = getattr(application.state.ctx.router, tier)
+        monkeypatch.setattr(executor, "execute", short_local)
+        monkeypatch.setattr(executor, "stream", short_stream)
+
+    body = {
+        "model": "daari",
+        "max_tokens": 64,
+        "stream": stream,
+        "messages": [{"role": "user", "content": "keep this in the us"}],
+    }
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        rejected = await client.post(
+            "/v1/messages", json={**body, "inference_geo": "eu"}, headers={"x-api-key": "k"}
+        )
+        response = await client.post(
+            "/v1/messages", json={**body, "inference_geo": "us"}, headers={"x-api-key": "k"}
+        )
+
+    assert rejected.status_code == 400
+    assert rejected.json()["error"]["type"] == "invalid_request_error"
+    assert response.status_code == 200, response.text
+    assert [payload["inference_geo"] for payload in captured] == ["us"]
+    if stream:
+        events = [
+            json.loads(line[len("data:") :])
+            for line in response.text.splitlines()
+            if line.startswith("data:")
+        ]
+        start = next(event for event in events if event["type"] == "message_start")
+        usage, meta = start["message"]["usage"], start["daari_meta"]
+    else:
+        usage, meta = response.json()["usage"], response.json()["daari_meta"]
+    assert usage["inference_geo"] == "us"
+    assert meta["tier"] == "L6"
+    assert meta["inference_geo"] == "us"
+    snap = application.state.ctx.metrics.snapshot(include_histograms=True)
+    assert snap["regional_processing_applied"] == {"us": 1}

@@ -266,6 +266,7 @@ class SpendContext:
     completion_window: str | None = None
     # Frontier provider whose batch discount prices this request (#2771).
     batch_provider: str | None = None
+    inference_geo: str | None = None
     pricing: Any = None
     fallback_per_1k: float = 0.002
     reported_cost: float | None = None
@@ -320,6 +321,7 @@ def compute_request_usd(
     cache_ttl: str | None = None,
     tool_cost_usd: float = 0.0,
     batch_provider: str | None = None,
+    inference_geo: str | None = None,
 ) -> tuple[float, float]:
     """Return (cost_usd, cost_avoided_usd).
 
@@ -344,6 +346,7 @@ def compute_request_usd(
                 usage_speed=usage_speed,
                 completion_window=completion_window,
                 batch_provider=batch_provider if (tier or "").upper() == FRONTIER_TIER else None,
+                inference_geo=inference_geo,
             )
             spent += max(0.0, float(tool_cost_usd or 0.0))
         return round(max(0.0, spent), 8), 0.0
@@ -680,6 +683,7 @@ class SpendLedger:
             completion_window=getattr(bound, "completion_window", None),
             tool_cost_usd=float(getattr(bound, "tool_cost_usd", 0.0) or 0.0),
             batch_provider=batch_provider,
+            inference_geo=getattr(bound, "inference_geo", None),
         )
         client = kwargs.get("client_id") or bound.client_id or ""
         user = kwargs.get("user_id")
