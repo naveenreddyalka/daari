@@ -7633,3 +7633,103 @@ async def test_gateway_tee_local_success_is_traced(settings, monkeypatch):
     trace = application.state.ctx.router.trace_store.get(meta["trace_id"])
     assert any(step.get("step") == "tee_on_box" for step in trace["steps"])
     assert seen == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", (False, True))
+async def test_messages_l6_keeps_mid_conversation_system_in_place(settings, monkeypatch, stream):
+    """#2789: in-array system turns, clear_at, and tool changes reach Claude L6 in place."""
+    import httpx
+
+    from daari.router.frontier import FrontierExecutor
+
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.frontier.provider = "anthropic"
+    settings.frontier.model = "claude-opus-5-6"
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.server.sse_keepalive_seconds = 0
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-opus-5-6",
+                "content": [{"type": "text", "text": "The frontier answer is complete."}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 5, "output_tokens": 6},
+            },
+        )
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.ctx.router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-opus-5-6",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    application.state.ctx.router.frontier_enabled = True
+
+    async def short_local(request: InternalRequest, **kwargs) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=1),
+        )
+
+    async def short_stream(request: InternalRequest, **kwargs):
+        yield {"message": {"content": "no"}}
+        yield {"done": True, "done_reason": "stop"}
+
+    for tier in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        executor = getattr(application.state.ctx.router, tier)
+        monkeypatch.setattr(executor, "execute", short_local)
+        monkeypatch.setattr(executor, "stream", short_stream)
+
+    addition = {
+        "type": "tool_addition",
+        "tool": {
+            "type": "tool_definition",
+            "definition": {"name": "query", "input_schema": {"type": "object"}},
+        },
+    }
+    messages = [
+        {"role": "user", "content": "first question"},
+        {"role": "system", "content": [addition]},
+        {"role": "assistant", "content": "first answer"},
+        {"role": "user", "content": "second question"},
+        {"role": "system", "content": "Answer in one line.", "clear_at": "next_user_message"},
+    ]
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/messages",
+            json={
+                "model": "daari",
+                "max_tokens": 64,
+                "stream": stream,
+                "system": "base system",
+                "messages": messages,
+            },
+            headers={
+                "x-api-key": "k",
+                "anthropic-beta": "inline-tools-2026-09-15,mid-conversation-system-clear-at-2026-08-21",
+            },
+        )
+
+    assert response.status_code == 200, response.text
+    assert captured, "expected an Anthropic L6 hop"
+    payload = captured[0]
+    assert [block["text"] for block in payload["system"]] == ["base system"]
+    assert payload["messages"] == messages

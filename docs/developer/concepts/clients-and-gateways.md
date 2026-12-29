@@ -114,10 +114,17 @@ OpenAI `image_url` block adds one token beyond the text-only count. When L6 itse
 `anthropic`/`claude`, or `anthropic.com` in `base_url`), the frontier executor POSTs
 native `/v1/messages` with `x-api-key` / `anthropic-version` headers, not an OpenAI
 body at `/chat/completions`. Prompt-cache hints land on the last system block as
-`cache_control: ephemeral`. Mid-conversation system turns stay in place on that
-Anthropic egress path; trailing system messages are still **hoisted** only when
-the request hits a local Ollama tier (llama chat templates otherwise emit empty
-streams for Claude Code SessionStart hooks).
+`cache_control: ephemeral`, and that hint applies only to the top-level `system`.
+Leading system turns become the top-level `system`. A mid-conversation system
+turn stays in place in `messages` on models that support it (Claude Opus 4.8 and
+later Opus, Sonnet and Haiku 5.5 and later, and Fable/Mythos) when it follows a
+user or tool-result turn and either ends the array or precedes an assistant turn.
+Its `clear_at`, `cache_control`, and `tool_addition`/`tool_removal` blocks are
+kept there; send the matching `anthropic-beta` header for those betas. Other
+models and invalid placements hoist the turn into top-level `system`. On a local
+Ollama tier, trailing system messages are always **hoisted** (llama chat
+templates otherwise emit empty streams for Claude Code SessionStart hooks), and
+`clear_at` and tool-change blocks are left out.
 
 `POST /mcp` is a JSON-RPC 2.0 MCP server (streamable HTTP): `initialize`,
 `tools/list`, `tools/call`. Tools are `route`, `stats`, and whatever integration

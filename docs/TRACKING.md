@@ -11640,6 +11640,15 @@ L6 call that bills one ledger row, output guardrails screen their values, and
 unknown question types return 400. Covered by
 `tests/unit/test_decisions_questions_map.py` and `tests/integration/test_gateway_flow.py`.
 
+### Mid-conversation system messages on Anthropic L6 ([#2789](https://github.com/naveenreddyalka/daari/issues/2789))
+
+<!-- tracking:#2789 -->
+**Status:** Done (2026-12-29). Supported Claude models keep validly placed
+in-array system turns in `messages`, along with `clear_at`, `cache_control`, and
+`tool_addition`/`tool_removal` blocks. Other models, invalid placements, and
+local Ollama tiers still hoist them. Covered by `tests/unit/test_anthropic_hoist.py`
+and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

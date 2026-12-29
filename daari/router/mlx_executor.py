@@ -59,7 +59,8 @@ class MLXExecutor:
         messages: list[dict[str, Any]] = []
         for m in request.messages:
             data = m.model_dump(
-                exclude_none=True, exclude={"images", "audio", "tool_name"}
+                exclude_none=True,
+                exclude={"images", "audio", "tool_name", "anthropic_system_extras"},
             )
             tool_calls = data.get("tool_calls")
             if m.images:

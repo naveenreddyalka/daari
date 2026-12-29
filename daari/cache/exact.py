@@ -50,6 +50,8 @@ def _messages_for_cache(request: InternalRequest) -> list[dict[str, Any]]:
         # Absent passthrough items omitted so pre-#2455 keys stay reachable.
         if not message.responses_passthrough_item:
             exclude.add("responses_passthrough_item")
+        if not message.anthropic_system_extras:
+            exclude.add("anthropic_system_extras")
         data = message.model_dump(exclude=exclude)
         if message.images:
             data["images"] = [image.cache_token() for image in message.images]
