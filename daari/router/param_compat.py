@@ -55,6 +55,9 @@ _CLAUDE_55_ADAPTIVE_DEFAULT: tuple[str, ...] = (
 
 # Sonnet 5.6: thinking always on; default effort medium; none must not disable.
 _CLAUDE_SONNET_56_ALWAYS_ON: tuple[str, ...] = ("claude-sonnet-5-6",)
+# Opus/Sonnet 5.6 reject disabled, between_tools, budget thinking, and forced
+# tool_choice any|tool (#2788 / Anthropic 5.6 migration guides).
+_CLAUDE_56_ALWAYS_ON: tuple[str, ...] = ("claude-opus-5-6", "claude-sonnet-5-6")
 
 # Fable/Mythos 5.1+5.2: sampling trio always 400 (even defaults); adaptive
 # thinking cannot be disabled; budget_tokens / forced tool_choice any|tool
@@ -117,6 +120,8 @@ _FRONTIER_PARAM_COMPAT: dict[str, FrontierParamCompat] = {
     ),
     "claude-opus-5-6": FrontierParamCompat(
         unsupported_params=frozenset({"temperature", "top_p", "top_k"}),
+        unsupported_reasoning_efforts=frozenset({"none"}),
+        reasoning_effort_floor="low",
     ),
     "claude-sonnet-5-6": FrontierParamCompat(
         unsupported_params=frozenset({"temperature", "top_p", "top_k"}),
@@ -297,9 +302,14 @@ def apply_frontier_param_compat(
         if warning:
             result.warnings.append(warning)
 
+    claude_56 = matching_model_key(model, _CLAUDE_56_ALWAYS_ON)
+    if claude_56 is not None:
+        floor = "medium" if claude_56 in _CLAUDE_SONNET_56_ALWAYS_ON else "low"
+        _apply_claude_56_compat(payload, model, result, effort_floor=floor)
+
     # Sonnet 5.6: never emit disabled; none floors to medium; omitted → medium.
     if matching_model_key(model, _CLAUDE_SONNET_56_ALWAYS_ON) is not None:
-        _apply_sonnet_56_always_on_thinking(payload, model, result)
+        _apply_sonnet_56_always_on_thinking(payload)
 
     return result
 
@@ -317,34 +327,63 @@ def _payload_reasoning_effort(payload: dict[str, Any]) -> str | None:
     return None
 
 
-def _apply_sonnet_56_always_on_thinking(
+def _adaptive_thinking(thinking: dict[str, Any]) -> dict[str, Any]:
+    """Adaptive replacement that keeps the client's ``display`` choice (#2788)."""
+    adaptive: dict[str, Any] = {"type": "adaptive"}
+    if thinking.get("display") is not None:
+        adaptive["display"] = thinking["display"]
+    return adaptive
+
+
+def _apply_claude_56_compat(
     payload: dict[str, Any],
     model: str,
     result: FrontierParamCompatResult,
+    *,
+    effort_floor: str,
 ) -> None:
-    """Keep Sonnet 5.6 thinking on; default effort medium (#2739)."""
+    """Keep Claude 5.6 thinking adaptive and degrade forced tool_choice (#2788)."""
     output_config = payload.get("output_config")
-    if isinstance(output_config, dict):
-        raw_effort = output_config.get("effort")
-        if isinstance(raw_effort, str) and raw_effort.strip().lower() == "none":
-            _ensure_output_config_effort(payload, "medium")
-            if "reasoning_effort" not in result.dropped_params:
-                result.dropped_params.append("reasoning_effort")
-            result.warnings.append(
-                f"reasoning_effort/output_config.effort 'none' is not supported "
-                f"by {model}; coerced to 'medium'"
-            )
+    raw_effort = output_config.get("effort") if isinstance(output_config, dict) else None
+    if isinstance(raw_effort, str) and raw_effort.strip().lower() == "none":
+        _ensure_output_config_effort(payload, effort_floor)
+        if "reasoning_effort" not in result.dropped_params:
+            result.dropped_params.append("reasoning_effort")
+        result.warnings.append(
+            f"reasoning_effort/output_config.effort 'none' is not supported "
+            f"by {model}; coerced to '{effort_floor}'"
+        )
+    elif not raw_effort and "reasoning_effort" in result.dropped_params:
+        # The Anthropic leg drops reasoning_effort after compat; carry the floor.
+        _ensure_output_config_effort(payload, effort_floor)
 
     thinking = payload.get("thinking")
     if isinstance(thinking, dict):
         kind = str(thinking.get("type") or "").strip().lower()
-        if kind == "disabled":
-            payload["thinking"] = {"type": "adaptive"}
+        if kind in {"disabled", "between_tools"}:
+            payload["thinking"] = _adaptive_thinking(thinking)
+            result.dropped_params.append(f"thinking.{kind}")
             result.warnings.append(
-                f"thinking.type 'disabled' is not supported by {model}; "
-                "mapped to adaptive thinking with effort 'medium'"
+                f"thinking.type '{kind}' is not supported by {model}; "
+                "mapped to adaptive thinking"
             )
-    elif thinking is None:
+        else:
+            warning = _map_budget_thinking_to_adaptive(payload, model_label=model)
+            if warning:
+                result.warnings.append(warning)
+                if "budget_tokens" not in result.dropped_params:
+                    result.dropped_params.append("budget_tokens")
+
+    warning = _degrade_fable_mythos_forced_tool_choice(payload, model)
+    if warning:
+        result.warnings.append(warning)
+        if "tool_choice" not in result.dropped_params:
+            result.dropped_params.append("tool_choice")
+
+
+def _apply_sonnet_56_always_on_thinking(payload: dict[str, Any]) -> None:
+    """Keep Sonnet 5.6 thinking on; default effort medium (#2739)."""
+    if payload.get("thinking") is None:
         payload["thinking"] = {"type": "adaptive"}
 
     effort = _payload_reasoning_effort(payload)
@@ -387,12 +426,12 @@ def _strip_adaptive_thinking_keys(
         return
     if str(thinking.get("type") or "").strip().lower() != "adaptive":
         return
-    # Keep block_binding (#2196); strip legacy sampler-ish keys only.
-    keep = {"type", "block_binding"}
+    # Keep block_binding (#2196) and display (#2788); strip legacy keys only.
+    keep = {"type", "block_binding", "display"}
     extras = [key for key in thinking if key not in keep]
     if not extras:
         return
-    kept: dict[str, Any] = {"type": "adaptive"}
+    kept = _adaptive_thinking(thinking)
     if isinstance(thinking.get("block_binding"), dict):
         kept["block_binding"] = dict(thinking["block_binding"])
     payload["thinking"] = kept
@@ -435,7 +474,7 @@ def _map_budget_thinking_to_adaptive(
     from daari.gateway.sampling import reasoning_effort_from_thinking
 
     effort = reasoning_effort_from_thinking(dict(thinking)) or "medium"
-    payload["thinking"] = {"type": "adaptive"}
+    payload["thinking"] = _adaptive_thinking(thinking)
     output_config = payload.get("output_config")
     if not isinstance(output_config, dict):
         output_config = {}

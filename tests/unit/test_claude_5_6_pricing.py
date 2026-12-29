@@ -271,3 +271,98 @@ def test_budgets_frontier_docs_pin_claude_5_6():
     assert "claude-sonnet-5-6" in text
     assert "4.00" in text or "$4" in text
     assert "2.00" in text or "$2" in text
+
+
+_CLAUDE_56_IDS = tuple(
+    variant
+    for base in ("claude-opus-5-6", "claude-sonnet-5-6")
+    for variant in (base, f"{base}-20261221", f"anthropic.{base}")
+)
+
+
+def _claude_executor(model: str) -> FrontierExecutor:
+    return FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model=model,
+        api_key="sk-ant-test",
+        provider="anthropic",
+    )
+
+
+@pytest.mark.parametrize("model", _CLAUDE_56_IDS)
+@pytest.mark.parametrize("kind", ("disabled", "between_tools"))
+def test_claude_5_6_unsupported_thinking_types_become_adaptive(model, kind):
+    payload = {"model": model, "thinking": {"type": kind}}
+    result = apply_frontier_param_compat(payload, model)
+    assert payload["thinking"] == {"type": "adaptive"}
+    assert f"thinking.{kind}" in result.dropped_params
+    assert any(kind in warning for warning in result.warnings)
+
+
+@pytest.mark.parametrize("model", _CLAUDE_56_IDS)
+def test_claude_5_6_budget_thinking_becomes_adaptive_effort(model):
+    payload = {"model": model, "thinking": {"type": "enabled", "budget_tokens": 16000}}
+    result = apply_frontier_param_compat(payload, model)
+    assert payload["thinking"] == {"type": "adaptive"}
+    assert payload["output_config"]["effort"] == "high"
+    assert "budget_tokens" in result.dropped_params
+    assert any("budget_tokens" in warning for warning in result.warnings)
+
+
+@pytest.mark.parametrize("model", ("claude-opus-5-6", "claude-sonnet-5-6"))
+@pytest.mark.parametrize(
+    "choice",
+    (
+        {"type": "any"},
+        {"type": "tool", "name": "lookup"},
+        "required",
+        {"type": "function", "function": {"name": "lookup"}},
+    ),
+)
+def test_claude_5_6_forced_tool_choice_becomes_auto(model, choice):
+    executor = _claude_executor(model)
+    request = InternalRequest(
+        messages=[Message(role="user", content="hi")],
+        model=model,
+        tools=[{"type": "function", "function": {"name": "lookup", "parameters": {}}}],
+        sampling=SamplingParams(max_tokens=64, tool_choice=choice),
+    )
+    payload = executor._anthropic_payload(request, stream=False)
+    assert payload["tool_choice"] == {"type": "auto"}
+    assert "tool_choice" in executor.last_param_compat.dropped_params
+
+
+def test_opus_5_6_effort_none_does_not_disable_thinking():
+    executor = _claude_executor("claude-opus-5-6")
+    request = InternalRequest(
+        messages=[Message(role="user", content="hi")],
+        model="claude-opus-5-6",
+        sampling=SamplingParams(max_tokens=64, reasoning_effort="none"),
+    )
+    payload = executor._anthropic_payload(request, stream=False)
+    assert (payload.get("thinking") or {}).get("type") != "disabled"
+
+    raw = {"model": "claude-opus-5-6", "output_config": {"effort": "none"}}
+    apply_frontier_param_compat(raw, "claude-opus-5-6")
+    assert (raw.get("thinking") or {}).get("type") != "disabled"
+    assert raw["output_config"]["effort"] != "none"
+
+
+def test_opus_5_6_thinking_disabled_unsupported():
+    assert anthropic_thinking_disabled_supported("claude-opus-5-6") is False
+    assert anthropic_thinking_disabled_supported("anthropic.claude-opus-5-6") is False
+    caps = anthropic_capabilities("claude-opus-5-6")
+    assert caps["thinking"]["types"]["disabled"]["supported"] is False
+    assert anthropic_thinking_disabled_supported("claude-opus-5-5") is True
+
+
+def test_titles_display_beta_is_not_added_without_client_header():
+    from daari.router.anthropic_messages import anthropic_headers_for_request
+
+    request = InternalRequest(
+        messages=[Message(role="user", content="hi")],
+        model="claude-opus-5-6",
+        sampling=SamplingParams(max_tokens=64, thinking={"type": "adaptive", "display": "titles"}),
+    )
+    headers = anthropic_headers_for_request("sk-ant-test", request)
+    assert "thinking-display-titles-2026-12-01" not in headers.get("anthropic-beta", "")
