@@ -172,6 +172,8 @@ class RequestMeta(BaseModel):
     # Anthropic Resumable Messages beta body (#2759). L6-only; not model input.
     anthropic_resumption: dict | None = None
     anthropic_server_timeout_minutes: int | None = None
+    # Messages context_management / compaction / fallbacks, L6-only (#2803).
+    anthropic_passthrough: dict[str, Any] | None = None
     # Anthropic async ``wait`` server tools, appended verbatim on L6 only (#2767).
     anthropic_async_wait_tools: list[dict[str, Any]] | None = None
     # Sanitized X-Request-ID (or generated) for spend/log correlation (#965).
@@ -403,5 +405,8 @@ class InternalResponse(BaseModel):
     # Anthropic Resumable Messages pause fields from L6 (#2759). None on local tiers.
     stop_details: dict[str, Any] | None = None
     incomplete_content: list[dict[str, Any]] | None = None
+    # Anthropic context-management results from L6 (#2803).
+    anthropic_context_management: dict[str, Any] | None = None
+    anthropic_usage_iterations: list[Any] | None = None
     # MCP egress tools/call image items kept for a vision-capable tier (#2768).
     tool_images: list[ContentImage] | None = None

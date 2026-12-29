@@ -102,7 +102,16 @@ def signed_anthropic_content_blocks(content: Any) -> list[dict[str, Any]] | None
             kept.append({"type": "text", "text": block.get("text") or ""})
         elif block_type == "tool_use":
             kept.append(dict(block))
+        elif block_type == "compaction":
+            saw_thinking = True
+            kept.append(dict(block))
     return kept if saw_thinking else None
+
+
+def has_compaction_block(content: Any) -> bool:
+    return isinstance(content, list) and any(
+        isinstance(block, dict) and block.get("type") == "compaction" for block in content
+    )
 
 
 def extract_thinking_blocks(
