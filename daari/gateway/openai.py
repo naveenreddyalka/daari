@@ -2491,6 +2491,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     "errors": 0,
                     "errors_by_status": {},
                     "mcp_tool_calls": {},
+                    "mcp_egress_pii_scrubbed": {},
                     "compact_to_fit_applied": 0,
                     "compact_to_fit_tokens_dropped": 0,
                     "responses_truncation_auto": 0,
@@ -2534,6 +2535,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 "virtual_keys": _stats_virtual_keys(request, team_id=scope),
                 "app_groups": _stats_app_groups(request, team_id=scope),
                 "mcp_tool_calls": full.get("mcp_tool_calls") or {},
+                "mcp_egress_pii_scrubbed": full.get("mcp_egress_pii_scrubbed") or {},
                 "mcp_tasks": mcp_tasks,
                 "compact_to_fit_applied": int(full.get("compact_to_fit_applied") or 0),
                 "compact_to_fit_tokens_dropped": int(

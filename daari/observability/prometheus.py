@@ -1097,6 +1097,18 @@ def render_prometheus(
                 f"daari_mcp_egress_result_truncated_total{_labels(server=str(server))} {int(count)}"
             )
 
+    mcp_pii = snap.get("mcp_egress_pii_scrubbed") or {}
+    if mcp_pii:
+        lines.append(
+            "# HELP daari_mcp_egress_pii_scrubbed_total PII values scrubbed from "
+            "outbound MCP tools/call arguments, by type (#2783)."
+        )
+        lines.append("# TYPE daari_mcp_egress_pii_scrubbed_total counter")
+        for kind, count in sorted(mcp_pii.items()):
+            lines.append(
+                f"daari_mcp_egress_pii_scrubbed_total{_labels(kind=str(kind))} {int(count)}"
+            )
+
     systemone_breaker = snap.get("systemone_breaker") or {}
     if systemone_breaker:
         lines.append(
