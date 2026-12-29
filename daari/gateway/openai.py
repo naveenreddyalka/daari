@@ -2223,6 +2223,21 @@ class OpenAIGatewayAdapter(GatewayAdapter):
         async def list_rerank_models(request: Request) -> dict[str, Any]:
             return _modality_models(request, "rerank")
 
+        @router.get("/v1/budget")
+        async def get_budget(request: Request) -> dict[str, Any]:
+            from daari.gateway.budget_status import budget_status_payload
+
+            state = request.state
+            statuses = getattr(state, "budget_statuses", None)
+            if statuses is None:
+                return {"windows": []}
+            ctx: AppContext = request.app.state.ctx
+            return budget_status_payload(
+                statuses,
+                soft_ratio=getattr(state, "budget_soft_ratio", 0.8),
+                ledger=getattr(ctx.router, "usage_ledger", None),
+            )
+
         @router.get("/v1/models/{model_id}")
         async def retrieve_model(model_id: str, request: Request) -> dict[str, Any]:
             from daari.auth.model_access import model_permitted, patterns_from_claims

@@ -30,6 +30,7 @@ OpenAPI version: 3.1.0 · daari gateway on `127.0.0.1:11435` by default.
 | `GET` | `/v1/batches/{batch_id}` | Retrieve Batch |
 | `POST` | `/v1/batches/{batch_id}/cancel` | Cancel Batch |
 | `GET` | `/v1/batches/{batch_id}/results` | Batch Results |
+| `GET` | `/v1/budget` | Get Budget |
 | `POST` | `/v1/chat/completions` | Chat Completions |
 | `GET` | `/v1/daari/anthropic/enforcement` | Daari Anthropic Enforcement |
 | `GET` | `/v1/daari/app-groups` | Daari App Groups List |
@@ -120,6 +121,10 @@ Enforcement runs on every inference facade that binds a user (chat completions, 
 ## Request / event log
 
 `GET /v1/daari/events` (analyst / master, or a virtual key on the same read floor as other `/v1/daari` reads) lists newest-first gateway events when `observability.request_log.backend=postgres`. Query `limit` (default **100**, max **1000**), `offset`, or exclusive `cursor` (event id), plus optional `team_id`, `key_id`, and `kind` (event name). JSONL-only installs return **501**. `daari events list` reads the same store (`--team`, `--kind`, `--limit`, `--cursor`).
+
+## Caller budget status
+
+`GET /v1/budget` returns the calling key's enforced budget windows as `{"windows": [...]}`. Each row has `window`, `quota` (`usd` or `requests`), `scope` (`key`, `team`, or `app_group`), `spend`, `limit`, `remaining`, `reset_at` (ISO 8601 UTC; `null` for lifetime windows), and `state` (`ok`, `soft` past `frontier.soft_budget_ratio`, or `exceeded`). The route stays available after a budget is exceeded, consumes no request quota, and writes no usage row. Callers without windows get an empty list. A degraded ledger adds `degraded: true` and `degrade_mode`.
 
 ## Key lockouts
 

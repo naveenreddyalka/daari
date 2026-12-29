@@ -11696,6 +11696,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2781 -->
 **Status:** Done (2026-12-29). `trusted_custom_hosts` accepts `host:port` entries and host-only entries cover 80/443; other ports are refused unless allowlisted or in lab mode. MCP OAuth authorization and token URLs require https outside loopback. Covered by `tests/unit/test_egress_url_ports.py` and `tests/integration/test_gateway_flow.py`.
 
+### Caller-scoped budget status endpoint ([#2790](https://github.com/naveenreddyalka/daari/issues/2790))
+
+<!-- tracking:#2790 -->
+**Status:** Done (2026-12-29). `GET /v1/budget` returns the calling key's key, team, and app-group budget windows with spend, remaining headroom, reset time, and state. It stays open after a budget is exceeded and consumes no quota. Covered by `tests/unit/test_budget_status_endpoint.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
