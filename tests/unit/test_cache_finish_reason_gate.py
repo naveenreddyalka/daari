@@ -28,6 +28,7 @@ INCOMPLETE = [
     "content_filter",
     "schema_enforcement_failed",
     "server_timeout",
+    "model_context_window_exceeded",
 ]
 
 
@@ -148,7 +149,11 @@ def _anthropic_stop_reasons(body: str) -> list[str]:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "reason", ["length", "pause_turn", "refusal", "schema_enforcement_failed", "server_timeout"]
+    "reason",
+    [
+        "length", "pause_turn", "refusal", "schema_enforcement_failed", "server_timeout",
+        "model_context_window_exceeded",
+    ]
 )
 async def test_nonstream_incomplete_turn_is_served_but_never_cached(tmp_path, reason):
     executor = _Executor(done_reason=reason)
@@ -264,7 +269,8 @@ async def test_messages_stream_complete_turn_still_hits_l0(tmp_path):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("done_reason", "expected"),
-    [("length", "length"), ("stop", "stop"), (None, "stop"), ("pause_turn", "pause_turn")],
+    [("length", "length"), ("stop", "stop"), (None, "stop"), ("pause_turn", "pause_turn"),
+     ("model_context_window_exceeded", "model_context_window_exceeded")],
 )
 async def test_ollama_nonstream_done_reason_maps_to_finish_reason(
     monkeypatch, done_reason, expected
@@ -290,3 +296,20 @@ async def test_ollama_nonstream_done_reason_maps_to_finish_reason(
 
     response = await executor.execute(request)
     assert response.finish_reason == expected
+
+
+@pytest.mark.asyncio
+async def test_messages_stream_context_window_exceeded_is_honest_and_not_cached(tmp_path):
+    executor = _Executor(done_reason="model_context_window_exceeded")
+    router, semantic, org = _router(tmp_path, executor)
+    request = _request("anthropic stream, context window exceeded")
+
+    first = await _collect(router.stream_anthropic_events(request))
+    second = await _collect(router.stream_anthropic_events(request))
+
+    assert _anthropic_stop_reasons(first)[-1] == "model_context_window_exceeded"
+    assert _anthropic_stop_reasons(second)[-1] == "model_context_window_exceeded"
+    assert executor.stream_calls == 2
+    assert router.cache.get(request) is None
+    assert org.l0_put_calls == 0
+    assert semantic.put_calls == 0

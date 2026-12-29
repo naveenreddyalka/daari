@@ -37,6 +37,7 @@ _FINISH_REASON_LABELS = frozenset(
         "content_filter",
         "schema_enforcement_failed",
         "server_timeout",
+        "model_context_window_exceeded",
         "other",
     }
 )

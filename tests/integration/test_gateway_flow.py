@@ -8186,6 +8186,48 @@ async def test_mcp_oauth_metadata_refuses_http_issuer(settings):
 
 
 @pytest.mark.asyncio
+async def test_context_window_exceeded_passes_through_messages_and_chat(settings, monkeypatch):
+    """#2802: Anthropic model_context_window_exceeded survives every chat surface."""
+    reason = "model_context_window_exceeded"
+    application = _frontier_sse_fixture(settings, monkeypatch, stop_reason=reason)
+    router = application.state.ctx.router
+    router.cache.enabled = True
+    writes: list[InternalResponse] = []
+    put = router.cache.put
+
+    def spy_put(request, response, *args, **kwargs):
+        writes.append(response)
+        return put(request, response, *args, **kwargs)
+
+    monkeypatch.setattr(router.cache, "put", spy_put)
+    messages = [{"role": "user", "content": "escalate stream please"}]
+    body = {"model": "daari", "messages": messages, "max_tokens": 64}
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        message = await client.post("/v1/messages", json=body)
+        stream = await client.post("/v1/messages", json={**body, "stream": True})
+        repeat = await client.post("/v1/messages", json={**body, "stream": True})
+        chat = await client.post("/v1/chat/completions", json=body, headers=META_HEADERS)
+        chat_stream = await client.post(
+            "/v1/chat/completions", json={**body, "stream": True}, headers=META_HEADERS
+        )
+
+    for response in (message, stream, repeat, chat, chat_stream):
+        assert response.status_code == 200, response.text
+        assert "FRONTIER TEXT" in response.text
+    assert message.json()["stop_reason"] == reason
+    for response in (stream, repeat):
+        events = [
+            json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")
+        ]
+        deltas = [event for event in events if event.get("type") == "message_delta"]
+        assert deltas[-1]["delta"]["stop_reason"] == reason
+    assert chat.json()["choices"][0]["finish_reason"] == reason
+    assert _chat_finish_reasons(chat_stream.text) == [reason]
+    assert writes == []
+
+
+@pytest.mark.asyncio
 async def test_messages_context_fields_pass_through_l6_and_are_dropped_locally(
     settings, monkeypatch
 ):

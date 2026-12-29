@@ -194,14 +194,20 @@ def clear_anthropic_thread_creates() -> None:
 def anthropic_stop_to_finish_reason(stop_reason: str | None) -> str:
     """Map Anthropic ``stop_reason`` onto OpenAI-shaped ``finish_reason`` (#2232).
 
-    ``pause_turn``, ``refusal``, ``schema_enforcement_failed``, and
-    ``server_timeout`` are preserved so agent loops can tell those stops
-    from a finished ``end_turn``.
+    ``pause_turn``, ``refusal``, ``schema_enforcement_failed``,
+    ``server_timeout``, and ``model_context_window_exceeded`` are preserved so
+    agent loops can tell those stops from a finished ``end_turn``.
     """
     raw = (stop_reason or "").strip()
     if not raw:
         return "stop"
-    if raw in {"pause_turn", "refusal", "schema_enforcement_failed", "server_timeout"}:
+    if raw in {
+        "pause_turn",
+        "refusal",
+        "schema_enforcement_failed",
+        "server_timeout",
+        "model_context_window_exceeded",
+    }:
         return raw
     return {
         "end_turn": "stop",
@@ -216,7 +222,13 @@ def finish_reason_to_anthropic_stop(finish_reason: str | None) -> str:
     raw = (finish_reason or "").strip()
     if not raw:
         return "end_turn"
-    if raw in {"pause_turn", "refusal", "schema_enforcement_failed", "server_timeout"}:
+    if raw in {
+        "pause_turn",
+        "refusal",
+        "schema_enforcement_failed",
+        "server_timeout",
+        "model_context_window_exceeded",
+    }:
         return raw
     return {
         "stop": "end_turn",
