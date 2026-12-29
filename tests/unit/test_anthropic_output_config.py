@@ -224,3 +224,79 @@ class TestOutputConfigFormat:
         assert payload["output_config"] == config
         assert payload["output_config"]["format"] == _FORMAT
         assert payload["output_config"]["effort"] == "high"
+
+
+def _l6_request(params: SamplingParams) -> InternalRequest:
+    return InternalRequest(
+        messages=[Message(role="user", content="hi")], model="daari", sampling=params
+    )
+
+
+class TestOutputConfigFormatEgress:
+    def test_json_schema_moves_into_output_config(self):
+        for stream in (False, True):
+            params = SamplingParams.from_anthropic_body(
+                {"max_tokens": 50, "output_format": _FORMAT, "output_config": OUTPUT_CONFIG}
+            )
+            assert params.ollama_format() == _SCHEMA
+            payload = to_anthropic_payload(
+                _l6_request(params), model="claude-opus-5-6", stream=stream
+            )
+            assert "output_format" not in payload
+            assert payload["output_config"] == {"effort": "high", "format": _FORMAT}
+            assert params.output_config == {"effort": "high"}
+
+    def test_no_output_config_without_schema(self):
+        params = SamplingParams.from_anthropic_body({"max_tokens": 50})
+        payload = to_anthropic_payload(_l6_request(params), model="claude-opus-5-6")
+        assert "output_config" not in payload and "output_format" not in payload
+
+    def test_client_format_is_forwarded_unchanged(self):
+        config = {"effort": "low", "format": _FORMAT}
+        params = SamplingParams.from_anthropic_body(
+            {"max_tokens": 50, "output_config": config, "output_format": _FORMAT_ALT}
+        )
+        payload = to_anthropic_payload(_l6_request(params), model="claude-opus-5-6")
+        assert "output_format" not in payload
+        assert payload["output_config"] == config
+
+    def test_openai_response_format_maps_to_output_config(self):
+        params = SamplingParams.from_openai_body(
+            {
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {"name": "ok", "schema": _SCHEMA},
+                }
+            }
+        )
+        payload = to_anthropic_payload(_l6_request(params), model="claude-opus-5-6")
+        assert "output_format" not in payload
+        assert payload["output_config"] == {"format": _FORMAT}
+
+    def test_format_survives_param_compat_effort_rewrites(self):
+        from daari.router.frontier import FrontierExecutor
+
+        cases = (
+            ("claude-sonnet-5-6", {"output_format": _FORMAT}, "medium"),
+            (
+                "claude-fable-5-2",
+                {"output_config": {"effort": "none", "format": _FORMAT}},
+                "low",
+            ),
+            (
+                "claude-mythos-5-2",
+                {"output_format": _FORMAT, "output_config": {"effort": "none"}},
+                "low",
+            ),
+        )
+        for model, extra, effort in cases:
+            executor = FrontierExecutor(
+                base_url="https://api.anthropic.com",
+                default_model=model,
+                api_key="sk-ant-test",
+                provider="anthropic",
+            )
+            params = SamplingParams.from_anthropic_body({"max_tokens": 50, **extra})
+            payload = executor._anthropic_payload(_l6_request(params), stream=False)
+            assert "output_format" not in payload
+            assert payload["output_config"] == {"effort": effort, "format": _FORMAT}

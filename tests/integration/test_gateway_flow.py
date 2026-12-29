@@ -7787,3 +7787,105 @@ async def test_opus_5_6_legacy_thinking_and_forced_tools_are_rewritten(settings,
     cards = {c["id"]: c for c in listing.json()["data"]}
     opus = cards["claude-opus-5-6"]
     assert opus["capabilities"]["thinking"]["types"]["disabled"]["supported"] is False
+
+
+@pytest.mark.asyncio
+async def test_structured_outputs_reach_anthropic_l6_as_output_config_format(
+    settings, monkeypatch
+):
+    """#2791: Messages and Chat Completions schemas egress as output_config.format."""
+    import httpx
+
+    from daari.router.frontier import FrontierExecutor
+
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.frontier.provider = "anthropic"
+    settings.frontier.model = "claude-sonnet-5-6"
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-5-6",
+                "content": [{"type": "text", "text": '{"ok": true}'}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 5, "output_tokens": 4},
+            },
+        )
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.ctx.router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-sonnet-5-6",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    application.state.ctx.router.frontier_enabled = True
+
+    local: list[InternalRequest] = []
+
+    async def short_local(request: InternalRequest, **kwargs) -> InternalResponse:
+        local.append(request)
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=1),
+        )
+
+    for tier in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        monkeypatch.setattr(getattr(application.state.ctx.router, tier), "execute", short_local)
+
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+    fmt = {"type": "json_schema", "schema": schema}
+    turns = [{"role": "user", "content": "is this ok?"}]
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        responses = [
+            await client.post(
+                "/v1/messages",
+                json={"model": "daari", "max_tokens": 64, "messages": turns, "output_format": fmt},
+                headers={"x-api-key": "k"},
+            ),
+            await client.post(
+                "/v1/messages",
+                json={
+                    "model": "daari",
+                    "max_tokens": 64,
+                    "messages": turns,
+                    "output_config": {"format": fmt},
+                },
+                headers={"x-api-key": "k"},
+            ),
+            await client.post(
+                "/v1/chat/completions",
+                json={
+                    "model": "daari",
+                    "messages": turns,
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {"name": "ok", "schema": schema},
+                    },
+                },
+            ),
+        ]
+
+    for response in responses:
+        assert response.status_code == 200, response.text
+    assert local and local[0].sampling.ollama_format() == schema
+    assert len(captured) == 3
+    for payload in captured:
+        assert "output_format" not in payload
+        assert payload["output_config"] == {"effort": "medium", "format": fmt}

@@ -969,11 +969,14 @@ def to_anthropic_payload(
     mapped_choice = openai_tool_choice_to_anthropic(request.sampling.tool_choice)
     if mapped_choice is not None:
         payload["tool_choice"] = mapped_choice
+    # Top-level output_format is deprecated and needs a legacy beta (#2791).
     if request.sampling.json_schema:
-        payload["output_format"] = {
-            "type": "json_schema",
-            "schema": request.sampling.json_schema,
-        }
+        output_config = payload.setdefault("output_config", {})
+        if not output_config.get("format"):
+            output_config["format"] = {
+                "type": "json_schema",
+                "schema": request.sampling.json_schema,
+            }
     thread = getattr(request.meta, "anthropic_thread", None)
     if isinstance(thread, dict) and thread.get("type") in {"create", "continue"}:
         payload["thread"] = dict(thread)
