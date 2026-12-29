@@ -890,7 +890,18 @@ def to_anthropic_payload(
             converted.append({"role": "user", "content": pending_results})
             pending_results = []
 
-    for message in request.messages:
+    in_place = (
+        _in_place_system_indices(request.messages)
+        if supports_mid_conversation_system(model)
+        else set()
+    )
+    for index, message in enumerate(request.messages):
+        if index in in_place:
+            inline = _in_place_system_message(message)
+            if inline is not None:
+                flush_results()
+                converted.append(inline)
+            continue
         if message.role == "system":
             if message.content:
                 block: dict[str, Any] = {"type": "text", "text": message.content}
@@ -1004,6 +1015,68 @@ def to_anthropic_payload(
         payload["cache_control"] = {"type": "ephemeral"}
         _record_auto_caching(metrics, "record_auto_caching_applied")
     return payload
+
+
+def supports_mid_conversation_system(model: str) -> bool:
+    """Opus 4.8+, Sonnet/Haiku 5.5+, and Fable/Mythos 5+ accept in-array system turns (#2789)."""
+    lowered = (model or "").lower().replace("_", "-")
+    if re.search(r"(fable|mythos)-(\d+)", lowered):
+        return True
+    match = _PRESERVED_FAMILY_VERSION.search(lowered)
+    if match is None:
+        return False
+    family = match.group(1)
+    major = int(match.group(2))
+    minor = int(match.group(3) or 0)
+    # A long trailing number is a snapshot date, not a minor version.
+    if minor > 99:
+        minor = 0
+    floor = (4, 8) if family == "opus" else (5, 5)
+    return (major, minor) >= floor
+
+
+def _in_place_system_indices(messages: list[Message]) -> set[int]:
+    """System groups that follow a user turn and end the array or precede an assistant turn."""
+    kept: set[int] = set()
+    index = 0
+    total = len(messages)
+    while index < total:
+        if messages[index].role != "system":
+            index += 1
+            continue
+        end = index
+        while end < total and messages[end].role == "system":
+            end += 1
+        if index > 0 and messages[index - 1].role in {"user", "tool"}:
+            if end == total or messages[end].role == "assistant":
+                kept.update(range(index, end))
+        index = end
+    return kept
+
+
+def _in_place_system_message(message: Message) -> dict[str, Any] | None:
+    extras = message.anthropic_system_extras or {}
+    before = copy.deepcopy(extras.get("before") or [])
+    after = copy.deepcopy(extras.get("after") or [])
+    cache_control = message.cache_control or extras.get("cache_control")
+    content: str | list[dict[str, Any]]
+    if message.content and not (before or after or cache_control):
+        content = message.content
+    else:
+        blocks = list(before)
+        if message.content:
+            block: dict[str, Any] = {"type": "text", "text": message.content}
+            if cache_control:
+                block["cache_control"] = _merge_cache_control(cache_control, ensure_ephemeral=False)
+            blocks.append(block)
+        blocks.extend(after)
+        if not blocks:
+            return None
+        content = blocks
+    out: dict[str, Any] = {"role": "system", "content": content}
+    if extras.get("clear_at"):
+        out["clear_at"] = extras["clear_at"]
+    return out
 
 
 def _record_auto_caching(metrics: Any | None, name: str) -> None:

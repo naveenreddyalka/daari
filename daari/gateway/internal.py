@@ -84,6 +84,9 @@ class Message(BaseModel):
     # Raw Anthropic tool_result carrying async ``status`` (running / complete),
     # replayed verbatim on L6 Messages egress (#2767). None on status-less results.
     anthropic_tool_result: dict[str, Any] | None = None
+    # Mid-conversation Anthropic ``clear_at`` and tool_addition/tool_removal
+    # blocks, replayed only on L6 Messages egress (#2789). None when absent.
+    anthropic_system_extras: dict[str, Any] | None = None
 
 
 class RequestMeta(BaseModel):

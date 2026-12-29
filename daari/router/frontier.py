@@ -390,6 +390,8 @@ class FrontierExecutor:
         as_developer = self._system_as_developer()
         messages: list[dict[str, Any]] = []
         for message in request.messages:
+            if message.anthropic_system_extras and message.content is None:
+                continue
             role = message.role
             if as_developer and role == "system":
                 role = "developer"

@@ -123,6 +123,46 @@ def collect_managed_agents_headers(request: Request) -> dict[str, str]:
 class AnthropicMessageIn(BaseModel):
     role: str
     content: str | list[dict[str, Any]] | None = None
+    clear_at: str | None = None
+
+
+_TOOL_CHANGE_BLOCK_TYPES = frozenset({"tool_addition", "tool_removal"})
+
+
+def _anthropic_system_to_internal(message: AnthropicMessageIn) -> list[Message]:
+    """Keep ``clear_at``, tool changes, and ``cache_control`` for L6 egress (#2789)."""
+    text: str | None
+    cache_control: dict[str, Any] | None = None
+    before: list[dict[str, Any]] = []
+    after: list[dict[str, Any]] = []
+    if isinstance(message.content, str):
+        text = content_to_text(message.content)
+    else:
+        parts: list[str] = []
+        for block in message.content or []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") in _TOOL_CHANGE_BLOCK_TYPES:
+                (after if parts else before).append(copy.deepcopy(block))
+                continue
+            piece = content_to_text([block])
+            if piece:
+                parts.append(piece)
+                if isinstance(block.get("cache_control"), dict):
+                    cache_control = dict(block["cache_control"])
+        text = "\n".join(parts) or None
+    if not text and not before:
+        return []
+    extras: dict[str, Any] = {}
+    if message.clear_at:
+        extras["clear_at"] = message.clear_at
+    if before:
+        extras["before"] = before
+    if after:
+        extras["after"] = after
+    if cache_control:
+        extras["cache_control"] = cache_control
+    return [Message(role="system", content=text, anthropic_system_extras=extras or None)]
 
 
 def anthropic_tools_to_openai(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -209,6 +249,8 @@ def anthropic_message_to_internal(
         return [Message(role="user", content="")]
     if message.content is None:
         return []
+    if message.role == "system":
+        return _anthropic_system_to_internal(message)
     if isinstance(message.content, str):
         text = content_to_text(message.content)
         return [Message(role=message.role, content=text)] if text else []

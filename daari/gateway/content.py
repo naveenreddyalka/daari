@@ -260,12 +260,15 @@ def sanitize_messages_for_ollama(messages: list[Message]) -> list[Message]:
             continue
         # Strip thinking_blocks: local models must not see signed Anthropic chain.
         # Keep audio for L6 replay; local executors ignore the field (#981).
+        # Streamed turns may escalate to L6 with this copy; keep in-message
+        # system extras, which local executors never emit (#2789).
         sanitized.append(
             Message(
                 role=message.role,
                 content=message.content,
                 images=list(message.images),
                 audio=list(message.audio),
+                anthropic_system_extras=message.anthropic_system_extras,
             )
         )
     return sanitized

@@ -344,7 +344,9 @@ class OllamaExecutor:
         ordered = hoist_system_messages(list(request.messages))
         messages: list[dict[str, Any]] = []
         for m in ordered:
-            data = m.model_dump(exclude_none=True, exclude={"images", "audio"})
+            data = m.model_dump(
+                exclude_none=True, exclude={"images", "audio", "anthropic_system_extras"}
+            )
             tool_calls = data.get("tool_calls")
             image_b64 = [img.as_base64() for img in m.images if img.as_base64()]
             if tool_calls:
@@ -7531,7 +7533,7 @@ class Router:
         kept = []
         seen_system: set[str] = set()
         for message in slimmed.messages:
-            if message.role == "system":
+            if message.role == "system" and not message.anthropic_system_extras:
                 content = (message.content or "").strip()
                 if content == NO_TOOLS_HINT.strip():
                     continue
