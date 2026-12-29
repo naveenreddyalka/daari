@@ -499,8 +499,10 @@ def anthropic_model_line(model_id: str) -> str | None:
 
 
 # Models that reject ``thinking: {type: "disabled"}`` with HTTP 400.
-# Sonnet 5.6 thinking is always on (#2739).
-_THINKING_DISABLED_UNSUPPORTED: frozenset[str] = frozenset({"claude-sonnet-5-6"})
+# Opus/Sonnet 5.6 thinking is always on (#2739, #2788).
+_THINKING_DISABLED_UNSUPPORTED: frozenset[str] = frozenset(
+    {"claude-sonnet-5-6", "claude-opus-5-6"}
+)
 
 
 def anthropic_thinking_disabled_supported(model_id: str) -> bool:
