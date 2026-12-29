@@ -3213,6 +3213,13 @@ class McpServerSettings(BaseModel):
             "Independent of key-family ``mcp`` TPM; both counters apply (#1620)."
         ),
     )
+    scrub_pii: bool | None = Field(
+        default=None,
+        description=(
+            "Per-server override of `integrations.mcp_egress.scrub_pii` (#2783). "
+            "Unset inherits the global value."
+        ),
+    )
     timeout_seconds: float = Field(
         default=0.0,
         ge=0,
@@ -3411,6 +3418,16 @@ class McpEgressSettings(BaseModel):
             "`integrations.mcp_servers` id; daari lists tools, runs egress "
             "`tools/call` on model tool rounds, and continues the turn (#1261). "
             "Default false fails closed with an honesty 400."
+        ),
+    )
+    scrub_pii: bool = Field(
+        default=False,
+        description=(
+            "When true, replace PII (emails, SSNs, card and phone numbers, IPs) in "
+            "string values of outbound MCP `tools/call` arguments with typed "
+            "placeholders before they leave the device (#2783). Placeholders match "
+            "the `frontier.scrub_pii` chat scrub in the same request. Default false; "
+            "`integrations.mcp_servers[].scrub_pii` overrides per server."
         ),
     )
     max_result_chars: int = Field(

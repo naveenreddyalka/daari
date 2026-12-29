@@ -136,6 +136,9 @@ def run_doctor(
     token_exchange_tip = _check_mcp_token_exchange(cfg)
     if token_exchange_tip is not None:
         results.append(token_exchange_tip)
+    scrub_pii_tip = _check_mcp_egress_scrub_pii(cfg)
+    if scrub_pii_tip is not None:
+        results.append(scrub_pii_tip)
     server_rate_tip = _check_mcp_server_rate_limits(cfg)
     if server_rate_tip is not None:
         results.append(server_rate_tip)
@@ -5536,6 +5539,31 @@ def _check_mcp_token_exchange(settings: Settings) -> CheckResult | None:
             f"integrations.mcp_servers auth_type=oauth2_token_exchange on [{ids}] "
             "exchanges the inbound Authorization bearer (RFC 8693) before egress; "
             "exchange endpoint is SSRF-checked; missing subject or exchange errors fail closed"
+        ),
+        optional=True,
+    )
+
+
+def _check_mcp_egress_scrub_pii(settings: Settings) -> CheckResult | None:
+    """Mention the MCP egress PII scrub knob when mcp_servers are configured (#2783)."""
+    servers = list(getattr(settings.integrations, "mcp_servers", None) or [])
+    if not servers:
+        return None
+    egress = getattr(settings.integrations, "mcp_egress", None)
+    default = bool(getattr(egress, "scrub_pii", False))
+    scrubbing = [
+        str(getattr(s, "id", "") or "unnamed")
+        for s in servers
+        if (default if getattr(s, "scrub_pii", None) is None else bool(s.scrub_pii))
+    ]
+    state = f"on for [{', '.join(scrubbing[:5])}]" if scrubbing else "off"
+    return CheckResult(
+        name="mcp_egress_scrub_pii",
+        ok=True,
+        detail=(
+            f"MCP egress PII scrub is {state}; set integrations.mcp_egress.scrub_pii "
+            "(or per-server integrations.mcp_servers[].scrub_pii) to replace PII in "
+            "outbound tools/call arguments"
         ),
         optional=True,
     )

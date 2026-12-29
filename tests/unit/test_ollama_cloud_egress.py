@@ -125,7 +125,7 @@ async def test_cloud_egress_scrubs_pii_when_enabled(settings, monkeypatch):
 
     mock_all_ollama_executors(monkeypatch, ctx.router, fake_execute)
 
-    def scrub(messages):
+    def scrub(messages, *, _seen=None):
         return [message.model_copy(update={"content": "scrubbed"}) for message in messages], {"email": 1}
 
     monkeypatch.setattr("daari.gateway.pii.scrub_messages", scrub)
@@ -153,7 +153,7 @@ async def test_plain_local_model_is_not_scrubbed_or_blocked(settings, monkeypatc
     mock_all_ollama_executors(monkeypatch, ctx.router, fake_execute)
     monkeypatch.setattr(
         "daari.gateway.pii.scrub_messages",
-        lambda messages: (_ for _ in ()).throw(AssertionError("local hop must not scrub")),
+        lambda messages, **_: (_ for _ in ()).throw(AssertionError("local hop must not scrub")),
     )
 
     response = await ctx.router.route(_request())

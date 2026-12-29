@@ -64,6 +64,13 @@ list failures log `mcp_aggregate_egress_list_failed` and skip that server
 without emptying the rest of the catalog. Default off keeps the first-party
 catalog only (core + local ProviderRegistry stubs).
 
+Opt-in PII scrub (`integrations.mcp_egress.scrub_pii: true`, overridable per
+server with `integrations.mcp_servers[].scrub_pii`) replaces emails, SSNs, card
+and phone numbers, and IPs in outbound `tools/call` arguments with the same
+placeholders the `frontier.scrub_pii` chat scrub uses. Counts appear in
+`mcp_egress_pii_scrubbed` on `/v1/daari/stats` and as an `mcp_egress_pii_scrub`
+trace step. Default off.
+
 Opt-in OBO token exchange per egress server (`auth_type: oauth2_token_exchange`)
 performs RFC 8693 token exchange before `tools/list` / `tools/call`: daari
 uses the inbound `Authorization` bearer as `subject_token`, posts to

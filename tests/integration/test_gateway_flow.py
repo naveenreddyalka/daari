@@ -8118,3 +8118,49 @@ async def test_transcription_and_rerank_model_discovery(settings):
     cards = {card["id"]: card for card in catalog.json()["data"]}
     assert "transcriptions" in cards["whisper-1"]["capabilities"]
     assert "rerank" in cards["rerank-v3.5"]["capabilities"]
+
+
+@pytest.mark.asyncio
+async def test_responses_mcp_scrubs_pii_with_chat_placeholders(settings, monkeypatch):
+    """#2783: server-side MCP arguments reuse the chat scrub's placeholders."""
+    settings.frontier.scrub_pii = True
+    settings.integrations.mcp_egress.scrub_pii = True
+    application, _ = _mcp_image_flow_app(settings, monkeypatch, vision=False)
+    router = application.state.ctx.router
+    fake_route = router.route
+    provider = application.state.ctx.providers.get("mcp:charts")
+    sent: list[dict] = []
+    post_json = provider._post_json
+
+    async def capture(payload, headers):
+        if payload.get("method") == "tools/call":
+            sent.append(payload["params"]["arguments"])
+        return await post_json(payload, headers)
+
+    async def route(request: InternalRequest) -> InternalResponse:
+        router._scrub_for_frontier(request)
+        result = await fake_route(request)
+        if result.tool_calls:
+            result.tool_calls[0]["function"]["arguments"] = json.dumps(
+                {"owner": {"email": "bob@example.com"}}
+            )
+        return result
+
+    monkeypatch.setattr(provider, "_post_json", capture)
+    router.route = route
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/responses",
+            json={
+                "model": "daari",
+                "input": "plot for alice@example.com and bob@example.com",
+                "tools": [{"type": "mcp", "server_label": "charts"}],
+            },
+        )
+        stats = await client.get("/v1/daari/stats")
+
+    assert response.status_code == 200, response.text
+    assert sent == [{"owner": {"email": "<email-2>"}}]
+    assert stats.json()["mcp_egress_pii_scrubbed"] == {"email": 1}

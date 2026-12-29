@@ -167,6 +167,7 @@ class McpServerConfig:
     rpm: int = 0
     tpm: int = 0
     timeout_seconds: float = 0.0
+    scrub_pii: bool | None = None
 
 
 WARNING_SERVER_RATE_LIMITED = "mcp_server_rate_limited"
@@ -862,6 +863,8 @@ class McpEgressProvider(HttpIntegrationProvider):
                 legacy=f"{self.id} call to {tool} blocked by guardrail {rule}.",
             )
             return self._guardrail_blocked(request, tool, rule, denial=denial)
+        if self._scrub_pii_enabled():
+            arguments = self._scrub_arguments(request, arguments)
         rpc_id = next(self._rpc_id_seq)
         payload = {
             "jsonrpc": "2.0",
@@ -893,6 +896,35 @@ class McpEgressProvider(HttpIntegrationProvider):
             self.breaker.record_failure()
             self._record_egress("error")
             return self._failure(request, exc)
+
+    def _scrub_pii_enabled(self) -> bool:
+        if self.server.scrub_pii is not None:
+            return bool(self.server.scrub_pii)
+        egress = getattr(getattr(self.settings, "integrations", None), "mcp_egress", None)
+        return bool(getattr(egress, "scrub_pii", False))
+
+    def _scrub_arguments(
+        self, request: InternalRequest, arguments: dict[str, Any]
+    ) -> dict[str, Any]:
+        from daari.gateway.pii import scrub_arguments
+        from daari.observability.trace import add_step, current_trace
+
+        state = request.pii_scrub
+        scrubbed, counts = scrub_arguments(arguments, _seen=state.seen)
+        if not counts:
+            return arguments
+        detail = {"server": self.server.id, **counts}
+        if current_trace() is not None:
+            add_step("mcp_egress_pii_scrub", **detail)
+        else:
+            # Server-side MCP rounds run between route() calls.
+            state.pending_steps.append(("mcp_egress_pii_scrub", detail))
+        if self.metrics is not None and hasattr(self.metrics, "record_mcp_egress_pii_scrub"):
+            try:
+                self.metrics.record_mcp_egress_pii_scrub(counts)
+            except Exception:  # noqa: BLE001
+                pass
+        return scrubbed
 
     def _max_result_chars(self) -> int:
         egress = getattr(getattr(self.settings, "integrations", None), "mcp_egress", None)
@@ -1135,6 +1167,7 @@ def build_mcp_providers(
                 rpm=max(0, int(_entry_get(entry, "rpm") or 0)),
                 tpm=max(0, int(_entry_get(entry, "tpm") or 0)),
                 timeout_seconds=max(0.0, float(_entry_get(entry, "timeout_seconds") or 0)),
+                scrub_pii=_entry_get(entry, "scrub_pii"),
             )
         if not cfg.id or not cfg.url:
             continue

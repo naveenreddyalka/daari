@@ -1371,6 +1371,7 @@ class Router:
         ultrafast_warning = self._gate_client_tiers(request)
         profile, reused = self._resolve_prompt_profile(request)
         trace = start_trace() if self.trace_store is not None else None
+        self._flush_pii_scrub_steps(request)
         if reused:
             add_step(
                 "classify_user_turn",
@@ -2913,6 +2914,7 @@ class Router:
         client_model = request.model or self.ollama_l3.default_model
         profile, reused = self._resolve_prompt_profile(request)
         trace = start_trace() if self.trace_store is not None else None
+        self._flush_pii_scrub_steps(request)
         self._open_spend_context(request, trace.trace_id if trace is not None else chunk_id)
         dropped = list(request.sampling.dropped_param_names())
         if dropped:
@@ -7648,6 +7650,12 @@ class Router:
         add_step("frontier_compressed", chars_before=chars_before, chars_after=chars_after)
         return result
 
+    def _flush_pii_scrub_steps(self, request: InternalRequest) -> None:
+        pending = request.pii_scrub.pending_steps
+        for step, detail in pending:
+            add_step(step, **detail)
+        pending.clear()
+
     def _scrub_for_frontier(self, request: InternalRequest) -> InternalRequest:
         """Trust PRD T5c: PII never leaves the device unless opted out."""
         if not self.frontier_scrub_pii:
@@ -7655,7 +7663,7 @@ class Router:
         try:
             from daari.gateway.pii import scrub_messages
 
-            scrubbed, counts = scrub_messages(request.messages)
+            scrubbed, counts = scrub_messages(request.messages, _seen=request.pii_scrub.seen)
         except Exception:
             return request
         if not counts:
