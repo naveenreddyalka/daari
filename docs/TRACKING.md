@@ -11668,6 +11668,15 @@ in-array system turns in `messages`, along with `clear_at`, `cache_control`, and
 local Ollama tiers still hoist them. Covered by `tests/unit/test_anthropic_hoist.py`
 and `tests/integration/test_gateway_flow.py`.
 
+### Transcription and rerank model discovery ([#2780](https://github.com/naveenreddyalka/daari/issues/2780))
+
+<!-- tracking:#2780 -->
+**Status:** Done (2026-12-29). `GET /v1/audio/transcriptions/models` and
+`GET /v1/rerank/models` list known or declared local and frontier models with
+modality metadata and the same auth and allowlist filtering as `GET /v1/models`,
+which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
+`tests/unit/test_asr_rerank_model_discovery.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

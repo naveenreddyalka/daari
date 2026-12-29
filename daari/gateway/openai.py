@@ -2182,6 +2182,30 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 team_patterns=team_patterns,
             )
 
+        def _modality_models(request: Request, modality: str) -> dict[str, Any]:
+            from daari.auth.model_access import patterns_from_claims
+            from daari.router.capabilities import modality_models_payload
+
+            ctx: AppContext = request.app.state.ctx
+            claims = getattr(request.state, "auth_claims", None)
+            catalog = getattr(ctx.settings, "model_groups", None) or {}
+            key_patterns, team_patterns = patterns_from_claims(claims, catalog)
+            return modality_models_payload(
+                ctx.settings,
+                modality,
+                lifecycle=list(request.query_params.getlist("lifecycle")) or None,
+                key_patterns=key_patterns,
+                team_patterns=team_patterns,
+            )
+
+        @router.get("/v1/audio/transcriptions/models")
+        async def list_transcription_models(request: Request) -> dict[str, Any]:
+            return _modality_models(request, "transcriptions")
+
+        @router.get("/v1/rerank/models")
+        async def list_rerank_models(request: Request) -> dict[str, Any]:
+            return _modality_models(request, "rerank")
+
         @router.get("/v1/models/{model_id}")
         async def retrieve_model(model_id: str, request: Request) -> dict[str, Any]:
             from daari.auth.model_access import model_permitted, patterns_from_claims

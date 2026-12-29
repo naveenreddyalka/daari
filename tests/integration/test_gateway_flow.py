@@ -7989,3 +7989,33 @@ async def test_messages_l6_keeps_mid_conversation_system_in_place(settings, monk
     payload = captured[0]
     assert [block["text"] for block in payload["system"]] == ["base system"]
     assert payload["messages"] == messages
+
+
+@pytest.mark.asyncio
+async def test_transcription_and_rerank_model_discovery(settings):
+    """#2780: ASR and rerank discovery doors match the /v1/models capability mirrors."""
+    from daari.config.settings import FrontierProviderConfig
+
+    settings.server.api_key = "master"
+    settings.asr.base_url = "http://127.0.0.1:8080/v1"
+    settings.asr.model = "whisper-1"
+    settings.frontier.enabled = True
+    settings.frontier.providers = [FrontierProviderConfig(id="cohere", model="rerank-v3.5")]
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    headers = {"Authorization": "Bearer master"}
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        assert (await client.get("/v1/rerank/models")).status_code == 401
+        asr = await client.get("/v1/audio/transcriptions/models", headers=headers)
+        rerank = await client.get("/v1/rerank/models", headers=headers)
+        catalog = await client.get("/v1/models", headers=headers)
+
+    assert [card["id"] for card in asr.json()["data"]] == ["whisper-1"]
+    assert asr.json()["data"][0]["modality"] == "transcriptions"
+    assert [card["id"] for card in rerank.json()["data"]] == ["rerank-v3.5"]
+    assert rerank.json()["data"][0]["modality"] == "rerank"
+    cards = {card["id"]: card for card in catalog.json()["data"]}
+    assert "transcriptions" in cards["whisper-1"]["capabilities"]
+    assert "rerank" in cards["rerank-v3.5"]["capabilities"]
