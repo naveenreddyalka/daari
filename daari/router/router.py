@@ -461,6 +461,7 @@ class OllamaExecutor:
             "pause_turn",
             "refusal",
             "schema_enforcement_failed",
+            "model_context_window_exceeded",
         }:
             finish_reason = done_reason
         else:
