@@ -11651,6 +11651,14 @@ display betas pass through, and `GET /v1/models` reports that Opus 5.6 cannot
 disable thinking. Covered by `tests/unit/test_frontier_param_compat.py`,
 `tests/unit/test_claude_5_6_pricing.py`, and `tests/integration/test_gateway_flow.py`.
 
+### Anthropic structured outputs as output_config.format ([#2791](https://github.com/naveenreddyalka/daari/issues/2791))
+
+<!-- tracking:#2791 -->
+**Status:** Done (2026-12-29). Anthropic L6 requests carry JSON schemas in
+`output_config.format` and no longer use the deprecated top-level
+`output_format`. Covered by `tests/unit/test_anthropic_output_config.py`,
+`tests/unit/test_frontier_tool_parity.py`, and `tests/integration/test_gateway_flow.py`.
+
 ### Mid-conversation system messages on Anthropic L6 ([#2789](https://github.com/naveenreddyalka/daari/issues/2789))
 
 <!-- tracking:#2789 -->

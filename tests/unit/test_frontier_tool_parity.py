@@ -37,14 +37,15 @@ def test_openai_tool_choice_maps_to_anthropic():
     ) == {"type": "tool", "name": "lookup"}
 
 
-def test_to_anthropic_payload_forwards_tool_choice_and_output_format():
+def test_to_anthropic_payload_forwards_tool_choice_and_output_config_format():
     request = _request(
         tool_choice="required",
         json_schema={"type": "object", "properties": {"x": {"type": "string"}}},
     )
     payload = to_anthropic_payload(request, model="claude", stream=False)
     assert payload["tool_choice"] == {"type": "any"}
-    assert payload["output_format"] == {
+    assert "output_format" not in payload
+    assert payload["output_config"]["format"] == {
         "type": "json_schema",
         "schema": {"type": "object", "properties": {"x": {"type": "string"}}},
     }
@@ -174,7 +175,8 @@ async def test_frontier_stream_forwards_anthropic_tool_blocks():
     def handler(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         assert payload["tool_choice"] == {"type": "any"}
-        assert payload["output_format"]["type"] == "json_schema"
+        assert "output_format" not in payload
+        assert payload["output_config"]["format"]["type"] == "json_schema"
         return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
 
     executor = FrontierExecutor(
