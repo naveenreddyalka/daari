@@ -8515,3 +8515,59 @@ async def test_main_port_metrics_admin_gate_and_scrape_token(settings, tmp_path)
     assert master.status_code == 200
     assert token_elsewhere.status_code == 401
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("partial", [False, True], ids=["first-event", "after-partial"])
+async def test_ollama_in_stream_error_chunk_reaches_client(app, monkeypatch, partial):
+    """An Ollama error chunk inside an HTTP 200 stream is surfaced verbatim (#2815)."""
+    import httpx
+
+    from daari.router.router import OllamaExecutor
+
+    events = [{"error": "CUDA error: out of memory"}]
+    if partial:
+        events.insert(0, {"message": {"role": "assistant", "content": "partial"}, "done": False})
+    ndjson = "".join(json.dumps(event) + "\n" for event in events).encode()
+
+    def handler(request):
+        if json.loads(request.content).get("stream"):
+            return httpx.Response(200, content=ndjson)
+        # /v1/messages retries a pre-output stream failure without streaming.
+        return httpx.Response(200, json={"message": {"content": MOCK_MODEL_CONTENT}})
+
+    transport = httpx.MockTransport(handler)
+    # Class-level so pool-bound executor copies use the mock too.
+    monkeypatch.setattr(
+        OllamaExecutor,
+        "_client",
+        lambda self: httpx.AsyncClient(base_url=self.base_url, transport=transport),
+    )
+
+    body = {"model": "daari", "stream": True, "messages": [{"role": "user", "content": "hi"}]}
+    headers = {"X-Daari-No-Cache": "true"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        chat = await client.post("/v1/chat/completions", json=body, headers=headers)
+        messages = await client.post(
+            "/v1/messages", json={**body, "max_tokens": 64}, headers=headers
+        )
+
+    for response in (chat, messages):
+        assert response.status_code == 200
+        frames = [
+            json.loads(line[6:])
+            for line in response.text.splitlines()
+            if line.startswith("data: ") and line != "data: [DONE]"
+        ]
+        errors = [frame["error"] for frame in frames if "error" in frame]
+        assert errors, response.text
+        assert "CUDA error: out of memory" in json.dumps(errors[-1])
+        if partial:
+            assert errors[-1]["type"] == "stream_incomplete"
+            assert "partial" in response.text
+        elif response is messages:
+            assert errors[-1]["type"] == "stream_error"
+            assert "stream_failed_fell_back_to_non_stream" in response.text
+    assert '"finish_reason": "stop"' not in chat.text
+    if partial:
+        assert '"stop_reason": "end_turn"' not in messages.text
