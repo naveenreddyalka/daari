@@ -62,6 +62,36 @@ Signed `thinking` and `redacted_thinking` blocks and other non-text blocks are
 left unchanged. A matching `allow` rule skips the rewrite. Cache keys are
 computed from the redacted request.
 
+## Output rules on streams
+
+Output rules apply to every text answer a stream returns, on
+`/v1/chat/completions`, `/v1/messages`, `/v1/responses`, and `/api/chat`.
+Besides freshly generated answers, that covers:
+
+- Cached answers: L0, org L0, L1, and a shared in-flight fill.
+- Deterministic answers: local tools, live fetch, L2 rules, and integrations.
+- Direct and fallback L6 answers: `web_search_options`, `multi_agent.enabled`,
+  and `routing.local_pool.frontier_fallback`.
+- Partial text flushed when the last tier fails mid-stream, ahead of the
+  `stream_incomplete` error frame.
+
+These answers are complete before they are sent, so they are scanned in full
+in both `buffered` and `incremental` modes, with the same `redact`, `block`,
+`warn`, and `kind: decision` behavior as a non-streamed request. Each hit is
+counted once in metrics and the trace, and blocks reach the audit ledger.
+
+A cache hit is scanned with the calling key's own rules or named profile. The
+stored entry is left as it is, so callers bound to different profiles can
+share one cache.
+
+`routing.stream_fallback_continue` is inactive while the caller has output
+rules, because a value split across the two hops could escape both scans. A
+failed tier then falls back from scratch, or ends with `stream_incomplete` on
+the last tier.
+
+Tool-call streams and structured `anthropic_content` blocks echoed on
+`/v1/messages` are outside this coverage.
+
 ## Decision-model checks
 
 Use a local decisions model (Ollama `/v1/systemone`, same catalog as
