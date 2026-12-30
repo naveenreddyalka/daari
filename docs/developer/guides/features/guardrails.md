@@ -85,6 +85,9 @@ The same `kind: "decision"` rules work on chat output and MCP
 `integrations.mcp_guardrails` argument/result scans. Hits surface like other
 guardrails (trace step, `Metrics.record_guardrail`, `daari_meta.warning`).
 
+Empty or whitespace-only text skips the decision model and increments the
+`guardrail_decision_skipped_no_text` soft-warning counter.
+
 ### Bring-your-own-policy with gpt-oss-safeguard
 
 [gpt-oss-safeguard](https://ollama.com/library/gpt-oss-safeguard) is an
