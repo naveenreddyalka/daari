@@ -957,6 +957,8 @@ def build_chat_completion_payload(
     # model_dump(exclude_none=True) would drop annotations=[] — force the field.
     try:
         dumped["choices"][0]["message"]["annotations"] = annotations
+        if getattr(response, "refusal", None):
+            dumped["choices"][0]["message"]["refusal"] = response.refusal
     except (KeyError, IndexError, TypeError):
         pass
     return dumped
@@ -974,6 +976,7 @@ def _openai_completion_body(
     reasoning_content: str | None = None,
     reasoning_exclude: bool = False,
     tool_calls: list[Any] | None = None,
+    refusal: str | None = None,
 ) -> dict[str, Any]:
     prompt_chars = sum(len(message.content or "") for message in body.messages)
     if usage is not None:
@@ -1013,7 +1016,10 @@ def _openai_completion_body(
         },
         daari_meta=meta if include_daari_meta else None,
     )
-    return payload.model_dump(exclude_none=True)
+    dumped = payload.model_dump(exclude_none=True)
+    if refusal:
+        dumped["choices"][0]["message"]["refusal"] = refusal
+    return dumped
 
 
 def _caller_team_id(request: Request) -> str | None:
@@ -1808,6 +1814,7 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                 reasoning_content=result.reasoning_content,
                 reasoning_exclude=bool(internal.sampling.reasoning_exclude),
                 tool_calls=result.tool_calls,
+                refusal=getattr(result, "refusal", None),
             )
             if idem_slot is not None:
                 idem_slot.complete(
