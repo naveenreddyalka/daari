@@ -314,6 +314,15 @@ class OllamaRequestError(RuntimeError):
         super().__init__(f"Ollama {status_code} at {url}: {self.body}")
 
 
+class OllamaStreamError(OllamaRequestError):
+    """Generation failure Ollama reports inside an HTTP 200 stream (#2815)."""
+
+    def __init__(self, detail: str):
+        # 500 is what Ollama returns for the same failure on a non-stream call.
+        super().__init__(500, "/api/chat", detail)
+        self.args = (f"Ollama stream error: {self.body}",)
+
+
 @dataclass
 class OllamaExecutor:
     base_url: str
@@ -517,7 +526,13 @@ class OllamaExecutor:
             async for line in aiter_with_ttft_deadline(response.aiter_lines()):
                 if not line:
                     continue
-                yield json.loads(line)
+                event = json.loads(line)
+                error = event.get("error") if isinstance(event, dict) else None
+                if error:
+                    detail = (error if isinstance(error, str) else json.dumps(error)).strip()
+                    if detail:
+                        raise OllamaStreamError(detail)
+                yield event
 
 
 @dataclass
