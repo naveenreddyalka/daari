@@ -8621,3 +8621,92 @@ async def test_ollama_in_stream_error_chunk_reaches_client(app, monkeypatch, par
     assert '"finish_reason": "stop"' not in chat.text
     if partial:
         assert '"stop_reason": "end_turn"' not in messages.text
+
+
+def _guarded_app(settings, action="redact"):
+    from daari.config.settings import GuardrailRuleSettings, GuardrailSettings
+
+    settings.guardrails = GuardrailSettings(
+        enabled=True,
+        block_message="Blocked by policy.",
+        output_rules=[GuardrailRuleSettings(name="secrets", kind="secret", action=action)],
+    )
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    return application
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/v1/chat/completions", "/v1/messages"])
+@pytest.mark.parametrize(
+    ("action", "expected"), [("redact", "<aws_key>"), ("block", "Blocked by policy.")]
+)
+async def test_streamed_cache_hit_applies_output_guardrails(
+    settings, monkeypatch, path, action, expected
+):
+    """A raw L0 entry written by a non-stream call is scanned on a streamed hit (#2821)."""
+    application = _guarded_app(settings, action)
+    router = application.state.ctx.router
+    secret = "AKIAIOSFODNN7EXAMPLE"
+    calls = []
+
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        calls.append("execute")
+        return InternalResponse(
+            content=f"{MOCK_MODEL_CONTENT} key {secret}",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    async def fake_stream(request: InternalRequest):
+        calls.append("stream")
+        yield {"message": {"content": "regenerated"}, "done": True}
+
+    mock_all_ollama_executors(monkeypatch, router, fake_execute)
+    for attr in ("ollama_l3", "ollama_l4", "ollama_l5"):
+        monkeypatch.setattr(getattr(router, attr), "stream", fake_stream)
+
+    body = {"model": "daari", "messages": [{"role": "user", "content": "give me the key"}]}
+    if path == "/v1/messages":
+        body["max_tokens"] = 256
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        first = await client.post(path, json=body, headers=META_HEADERS)
+        second = await client.post(path, json={**body, "stream": True}, headers=META_HEADERS)
+    assert first.status_code == 200 and expected in first.text
+    assert second.status_code == 200
+    assert calls == ["execute"], "second request must be served from cache"
+    assert secret not in second.text
+    assert expected in second.text
+    assert ("[DONE]" if path != "/v1/messages" else "message_stop") in second.text
+    assert sum(router.metrics.guardrails.values()) == 2
+
+
+@pytest.mark.asyncio
+async def test_streamed_web_search_applies_output_guardrails(settings):
+    """`web_search_options` cannot bypass output guardrails on a stream (#2821)."""
+    from tests.unit.test_stream_policy_parity import LEAKED_SECRET, _LeakyFrontier
+
+    application = _guarded_app(settings)
+    router = application.state.ctx.router
+    router.frontier = _LeakyFrontier()
+    router.frontier_enabled = True
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "daari",
+                "stream": True,
+                "messages": [{"role": "user", "content": "latest headlines?"}],
+                "web_search_options": {"search_context_size": "low"},
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
+    assert router.frontier.calls == 1
+    assert LEAKED_SECRET not in response.text
+    assert "<aws_key>" in response.text
+    assert "data: [DONE]" in response.text
