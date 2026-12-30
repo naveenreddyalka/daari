@@ -11726,6 +11726,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2805 -->
 **Status:** Done (2026-12-30). When a master key is set, main-port `GET /metrics` returns 403 for virtual keys; the master key and optional `observability.metrics_token` still scrape. The token cannot call other endpoints. Sidecar `metrics_port` stays auth-free. Refused tenant scrapes audit `auth.metrics_forbidden` and increment `daari_rejects_total{kind="metrics_forbidden"}`. Doctor tips `metrics_scrape` when key/team metrics and virtual keys are on without a scrape token. Covered by `tests/unit/test_metrics_auth.py` and `tests/integration/test_gateway_flow.py`.
 
+### Surface Ollama in-stream error chunks ([#2815](https://github.com/naveenreddyalka/daari/issues/2815))
+
+<!-- tracking:#2815 -->
+**Status:** Done (2026-12-30). `OllamaExecutor.stream()` raises `OllamaStreamError` (an `OllamaRequestError`) when an HTTP 200 stream carries a non-empty `error` field. Both stream consumers then record a host breaker failure, fail over with the real cause in `stream_attempt_failed`, return the stream-error frame on the last tier, and keep the Ollama error text on the mid-stream continue and `stream_incomplete` paths. Covered by `tests/unit/test_ollama_stream_error_chunk.py` and `tests/integration/test_gateway_flow.py`.
+
 ### Output guardrails on every stream exit ([#2821](https://github.com/naveenreddyalka/daari/issues/2821))
 
 <!-- tracking:#2821 -->
