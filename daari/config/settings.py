@@ -2817,6 +2817,19 @@ class ObservabilitySettings(RuntimeSettings):
     # prometheus=true, binds 127.0.0.1:<port> with GET /metrics and no API key.
     # Keep off public ingress; main-port /metrics auth is unchanged.
     metrics_port: int = Field(default=0, ge=0)
+    # Dedicated scrape credential for main-port GET /metrics (#2805). Empty
+    # (default) means only the master key may scrape when auth is on. Accepts
+    # ``secret://`` refs like other secrets. Cannot call any other endpoint.
+    metrics_token: str = Field(
+        default="",
+        description=(
+            "Dedicated Bearer token for GET /metrics on the main port (#2805). "
+            "When set, Authorization: Bearer <token> scrapes metrics only and "
+            "cannot call any other endpoint. Empty (default) leaves master-key "
+            "scrapes unchanged. Accepts secret:// refs. Env: "
+            "DAARI_OBSERVABILITY__METRICS_TOKEN."
+        ),
+    )
     # Opt-in ``team`` label on daari_requests_total / daari_errors_total (#1997).
     team_metrics: bool = Field(
         default=False,

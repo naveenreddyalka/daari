@@ -10,10 +10,16 @@ Enable exposition (see config `observability` / prometheus flags in reference). 
 curl -s http://127.0.0.1:11435/metrics | head
 ```
 
-When `server.api_key` is set, that scrape needs `Authorization: Bearer …`. For a
-private scrape network, set `observability.metrics_port` (e.g. `9090`) so daari
-also binds `127.0.0.1:<port>/metrics` **without** API key auth — keep that port
-off public ingress. Main-port `/metrics` auth is unchanged.
+When `server.api_key` is set, main-port `GET /metrics` is **admin-only**: the
+master key works, and a plain virtual key gets **403**. Set
+`observability.metrics_token` (`secret://` refs work) so Prometheus can send
+`Authorization: Bearer <token>` without putting the master key in scrape
+config. That token is accepted on `GET /metrics` only — it cannot call any
+other endpoint. Single-user installs with no master key and no virtual-key
+enforcement keep an open `/metrics`. For a private scrape network, set
+`observability.metrics_port` (e.g. `9090`) so daari also binds
+`127.0.0.1:<port>/metrics` **without** API key auth — keep that port off
+public ingress. The sidecar listener is unchanged.
 
 Import Grafana dashboard: `deploy/grafana/daari-dashboard.json`, or enable Helm
 `grafanaDashboard.enabled` so the chart ships the same JSON as a labeled
