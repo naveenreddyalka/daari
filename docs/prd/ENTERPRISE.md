@@ -11,39 +11,44 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-29 pm)
+## Where daari stands (verified in-tree, 2026-12-30)
 
-**Loop velocity.** No merges since the morning scan. Eligible
-`auto-dev` backlog **9** at scan (#2802/#2790/#2803/#2804/#2805/
-#2782 + regressions #2519/#2652/#2654) — **8–19 band → at most one
-real delta**. Filed **one**: request redaction that never reaches the
-model (566 → #2807, P1). Eligible after filing **10**. The port-aware
-egress allowlist (537 → #2781) is still open; its fix PR is green but
-conflicts with `main`. Keep the CI-pinned Sol promo cue
-(`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
+**Loop velocity.** Seven autodev PRs merged overnight (#2800,
+#2809–#2814), closing #2781/#2802/#2803/#2804/#2805/#2807/#2790 —
+rows 537 and 561–566 all **Shipped**. Eligible `auto-dev` backlog
+fell to **4** (#2782 + regressions #2519/#2652/#2654) — fourth and
+deepest <8 window → filed **five** (567–571, one P1). Eligible after
+filing **9** (8–19 band → next run ≤1 real delta). Keep the CI-pinned
+Sol promo cue (`test_sol_promo_end_date`: gpt-5.6 → baseline
+**2026-11-30**).
 
-**Outward.** Eighth consecutive flat window at every release bar:
-LiteLLM **1.115.1** stable / **1.108.35** LTS / 1.116.0-rc.1 hold;
-Ollama **0.40.26** (agent runtime still absent); vLLM **0.36.0**;
-llama.cpp b-tags only (GA stays **v1.2.0**); Kong 2.4.2; Portkey
-2.37.1; OptiLLM 0.4.2; semantic-router 1.6.0; Anthropic 12-22;
-OpenAI 12-21; OR changelog 12-03 / blog 12-21 / python-sdk 1.3.357;
-MCP blog 12-17; GPTCache/RouteLLM dormant. Setup note:
-`docs/setup/ollama.md` still says vLLM ≥ 0.35.0 while compare floors
-pin 0.36.0 — docs drift, fold into the next floor refresh.
+**Outward.** The rc hold ended: **LiteLLM 1.116.0 GA** (12-29) +
+**LTS 1.108.36** (12-30); **1.117.0-rc.1** is the new hold. 1.116.0
+daari-relevant items: `supported_endpoints` on `/v1/models` (→ 570),
+streamed-refusal keep (→ 568), Ollama stream-error raise (→ 567),
+native Ollama penalties (→ 569), guardrails on decisions/systemone
+(parity in tree #1476/#1589), `/key/regenerate` race grace (parity
+\#377), salt-key boot rotation (watch). All other bars flat (ninth
+window): Ollama 0.40.26 (agent runtime still absent); vLLM 0.36.0;
+llama.cpp b-tags (GA v1.2.0); Kong 2.4.2; Portkey 2.37.1; OptiLLM
+0.4.2; semantic-router 1.6.0; Anthropic 12-22; OpenAI 12-21; OR
+changelog 12-03 / python-sdk **1.3.358** (`private_providers`
+`extra_upstream_headers` — OR BYO-infra control plane, watch);
+GPTCache/RouteLLM dormant.
 
-**Inward (reproduced for the filing).** `input_rules` with
-`action: redact` compute a redacted string that `_apply_input_policy`
-discards, so a `/v1/chat/completions` prompt carrying an AWS key
-reaches the executor unchanged while the trace reports `redact`.
-Input `kind: pii` rules are ignored for every action. Both streaming
-paths copy the request before the policy gate and resync only agent
-flows. `frontier.scrub_pii` and `scan_tool_results` rewrite only
-`content`, so status-bearing `tool_result` blocks, interleaved
-thinking+text replay, and (for the PII scrub) `tool_calls` arguments
-carry the original values to L6 (566). Verified fine: Anthropic's
-12-22 nullable `model` in cost analytics does not break
-`analytics_reconcile`; those rows are skipped.
+**Inward (verified for the filings).** Ollama mid-stream
+`{"error": ...}` chunks are never read (`grep event.get("error")` →
+zero): the host breaker records **success**, non-last tiers fall back
+as `empty_response`, the last tier serves an empty clean `stop` (567).
+OpenAI `message.refusal` / `delta.refusal` are dropped on every parse
+path — `openai_executor.py` ~L141/L219, `frontier.py` ~L962 — and the
+facade never emits the field (568). `ollama_options()` remaps
+`frequency_penalty` into a synthesized `repeat_penalty` and drops
+`presence_penalty` with a false "no local equivalent" note — Ollama
+accepts both natively (569). Zero `supported_endpoints` in tree (570).
+Verified fine — never file: decisions/systemone guardrail screening
+exists (#1476/#1589); key rotation has a 24h grace overlap (#377);
+batches/traces have sqlite|postgres backends.
 
 ---
 
@@ -51,16 +56,21 @@ carry the original values to L6 (566). Verified fine: Anthropic's
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
-| 566 | **Request redaction never reaches the model**: input guardrail `redact` is discarded, input `kind: pii` is a no-op, plain streams keep a pre-policy copy, and replay fields plus `tool_calls` arguments bypass the PII scrub and tool-result redaction | 5 | 2 | [LiteLLM PII masking](https://docs.litellm.ai/docs/proxy/guardrails/pii_masking_v2) / [Kong AI Sanitizer](https://developer.konghq.com/plugins/ai-sanitizer/) | Redaction runs on the caller's machine before any byte leaves; one rewrite of every text-bearing field keeps local tiers, cache keys, and L6 consistent | Filed [#2807](https://github.com/naveenreddyalka/daari/issues/2807) |
-| 565 | **`/metrics` tenant gate**: the route has no role gate — any tenant virtual key scrapes every tenant's per-key/team budget, rate-limit, and key-expiry series; and the only external scrape credential is the master admin key itself. Gate to master key or a new dedicated `observability.metrics_token` | 4 | 2 | Portkey 2.37.0 `PROMETHEUS_BEARER_TOKEN` + metrics-off default | One route gate on-box, rendered from the same stores that enforce budgets — no control-plane RBAC service, and the admin key stays out of Prometheus config | Filed [#2805](https://github.com/naveenreddyalka/daari/issues/2805) |
-| 564 | Guardrail no-text honesty: `kind=decision` rules judge empty strings — image-only messages and no-argument MCP tool calls burn a local systemone call on `""`, and `on_error: block` blocks content that had nothing to scan; skip + mark skipped instead | 3 | 1 | Portkey 2.37.1 skipped-checks fix | The wasted judgment is a local inference queuing behind real L3–L5 traffic; skipping is cheaper and more honest on-box than any hosted guardrail chain | Filed [#2804](https://github.com/naveenreddyalka/daari/issues/2804) |
-| 563 | **`model_context_window_exceeded` collapse**: the stop maps to `"stop"` (preserve set misses it), `_INCOMPLETE_FINISH_REASONS` misses it, so the truncated turn is cached into L0/L1 and replayed as a clean stop | 4 | 1 | Anthropic Messages stop_reason enum / LiteLLM passes it through | Stop honesty is load-bearing for the local cache tiers: a hosted proxy lying wastes one request, daari caching the lie replays the truncated answer forever | Filed [#2802](https://github.com/naveenreddyalka/daari/issues/2802) |
-| 562 | Remaining dropped Messages features: `context_management`, on-demand `compaction`, `fallbacks` (+ cache `diagnostics`, which needs daari to stop re-minting message ids — still Watch); no refusal, no `dropped_params` today | 3 | 2 | Anthropic Messages API | Forward verbatim on L6, report in `dropped_params` when a local tier serves — only a local-first router has that second case to be honest about | Filed [#2803](https://github.com/naveenreddyalka/daari/issues/2803) |
+| 567 | **Ollama in-stream errors swallowed**: a 200-stream `{"error": ...}` chunk is skipped by both consumers — the host breaker records success, non-last tiers fall back as `empty_response`, the last tier serves an empty clean `stop`, and partial-output failures lose the real cause to `missing_finish_reason` | 4 | 1 | [LiteLLM 1.116.0 #58670](https://github.com/BerriAI/litellm/pull/58670) | The local tiers are the core path: per-host breakers and failover (#974) must see the real cause, and an empty fabricated `stop` must never be served or cached | Filed [#2815](https://github.com/naveenreddyalka/daari/issues/2815) |
+| 568 | OpenAI `refusal` content dropped: `message.refusal` / `delta.refusal` read nowhere (`openai_executor` ~L141/L219, `frontier` ~L962), facade never emits the field — a structured-outputs refusal surfaces as an empty completion with a clean stop | 4 | 2 | [LiteLLM 1.116.0 #58564](https://github.com/BerriAI/litellm/pull/58564) | Same honesty class as 563: a proxy dropping a refusal loses one response, daari caching the empty turn replays the lie; vLLM/llama-server local backends emit refusals too | Filed [#2816](https://github.com/naveenreddyalka/daari/issues/2816) |
+| 569 | Ollama penalties remapped/dropped: `frequency_penalty` lossy-converted to a synthesized `repeat_penalty`, `presence_penalty` dropped with a false "no local equivalent" note — Ollama's `options` accepts both natively | 3 | 1 | [LiteLLM 1.116.0 #59234](https://github.com/BerriAI/litellm/pull/59234) | param_compat honesty: silently different sampling on L3–L5 vs L6 poisons cascade comparisons and cache-vs-fresh diagnostics | Filed [#2817](https://github.com/naveenreddyalka/daari/issues/2817) |
+| 570 | Endpoint discovery: model cards carry rich capabilities but no `supported_endpoints`, so a client can't tell a decision model 400s on chat until the wrong door answers | 3 | 2 | [LiteLLM 1.116.0 #59859](https://github.com/BerriAI/litellm/pull/59859) | daari **is** the serving surface — the local catalog knows authoritatively which endpoints each model answers, no hosted discovery round-trip | Filed [#2818](https://github.com/naveenreddyalka/daari/issues/2818) |
+| 571 | Compare/setup floors: LiteLLM stable → **1.116.0 GA** + LTS → **1.108.36** (1.117.0-rc.1 = hold only), plus `setup/ollama.md` vLLM ≥ 0.35.0 drift (floors pin 0.36.0) | 3 | 1 | LiteLLM releases 12-29/12-30 | CI-pinned floor honesty for skip-LiteLLM buyers; hermetic pin suite guards the claims | Filed [#2819](https://github.com/naveenreddyalka/daari/issues/2819) |
+| 566 | **Request redaction never reaches the model**: input guardrail `redact` is discarded, input `kind: pii` is a no-op, plain streams keep a pre-policy copy, and replay fields plus `tool_calls` arguments bypass the PII scrub and tool-result redaction | 5 | 2 | [LiteLLM PII masking](https://docs.litellm.ai/docs/proxy/guardrails/pii_masking_v2) / [Kong AI Sanitizer](https://developer.konghq.com/plugins/ai-sanitizer/) | Redaction runs on the caller's machine before any byte leaves; one rewrite of every text-bearing field keeps local tiers, cache keys, and L6 consistent | **Shipped** (12-30) |
+| 565 | **`/metrics` tenant gate**: the route has no role gate — any tenant virtual key scrapes every tenant's per-key/team budget, rate-limit, and key-expiry series; and the only external scrape credential is the master admin key itself. Gate to master key or a new dedicated `observability.metrics_token` | 4 | 2 | Portkey 2.37.0 `PROMETHEUS_BEARER_TOKEN` + metrics-off default | One route gate on-box, rendered from the same stores that enforce budgets — no control-plane RBAC service, and the admin key stays out of Prometheus config | **Shipped** (12-30) |
+| 564 | Guardrail no-text honesty: `kind=decision` rules judge empty strings — image-only messages and no-argument MCP tool calls burn a local systemone call on `""`, and `on_error: block` blocks content that had nothing to scan; skip + mark skipped instead | 3 | 1 | Portkey 2.37.1 skipped-checks fix | The wasted judgment is a local inference queuing behind real L3–L5 traffic; skipping is cheaper and more honest on-box than any hosted guardrail chain | **Shipped** (12-29) |
+| 563 | **`model_context_window_exceeded` collapse**: the stop maps to `"stop"` (preserve set misses it), `_INCOMPLETE_FINISH_REASONS` misses it, so the truncated turn is cached into L0/L1 and replayed as a clean stop | 4 | 1 | Anthropic Messages stop_reason enum / LiteLLM passes it through | Stop honesty is load-bearing for the local cache tiers: a hosted proxy lying wastes one request, daari caching the lie replays the truncated answer forever | **Shipped** (12-29) |
+| 562 | Remaining dropped Messages features: `context_management`, on-demand `compaction`, `fallbacks` (+ cache `diagnostics`, which needs daari to stop re-minting message ids — still Watch); no refusal, no `dropped_params` today | 3 | 2 | Anthropic Messages API | Forward verbatim on L6, report in `dropped_params` when a local tier serves — only a local-first router has that second case to be honest about | **Shipped** (12-29) |
 | 557 | **Anthropic structured outputs on L6**: send `output_config.format` instead of the deprecated top-level `output_format` | 5 | 1 | Anthropic [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) | One schema dialect on-box: local Ollama `format` enforcement and a valid L6 shape from Messages or Chat Completions clients | **Shipped** (12-29) |
 | 558 | Claude 5.6 param_compat: always-on thinking, forced `tool_choice`, keep `thinking.display` (`summarized`/`updates`/`titles`) | 5 | 2 | Anthropic [Opus 5.6 migration](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide) | Per-model rules translated on-box, reported in `dropped_params` | **Shipped** (12-29) |
 | 559 | Mid-conversation system messages kept in place on L6 instead of hoisted to top-level `system` | 5 | 2 | Anthropic [mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) | Same history shaped per engine: hoisted for Ollama templates, append-only for Claude | **Shipped** (12-29) |
 | 560 | `inference_geo` residency passthrough + `usage.inference_geo` + US 1.1x uplift billing | 5 | 2 | Anthropic [data residency](https://platform.claude.com/docs/en/manage-claude/data-residency) | Fail-closed residency on the only leg that leaves the box, ledger matches the invoice | **Shipped** (12-29) |
-| 561 | Caller budget status: `GET /v1/budget` returns the calling key's windows; today only single-window headers and an admin inventory exist, and exceeded callers get 402 | 3 | 2 | [Kong AI Gateway 2.4.0](https://developer.konghq.com/ai-gateway/changelog/) `ai-budget-status` | Pre-flight headroom from the on-box ledger without a Konnect control plane | Filed [#2790](https://github.com/naveenreddyalka/daari/issues/2790) |
+| 561 | Caller budget status: `GET /v1/budget` returns the calling key's windows; today only single-window headers and an admin inventory exist, and exceeded callers get 402 | 3 | 2 | [Kong AI Gateway 2.4.0](https://developer.konghq.com/ai-gateway/changelog/) `ai-budget-status` | Pre-flight headroom from the on-box ledger without a Konnect control plane | **Shipped** (12-30) |
 | 555 | Claude 5.6 interleaved thinking signatures: keep written order of `thinking` vs `text` on Messages ingress + L6 replay (today replay is always thinking-prefix); return signed thinking blocks on L6 `/v1/messages` stream + non-stream so Claude Code can echo them. LiteLLM 1.115.1 patched this 400 class 12-25 | 5 | 3 | LiteLLM 1.115.1 / Anthropic preserved thinking | Claude Code talks to the local daemon; reordered or dropped signatures 400 the next L6 hop, and local tiers must still never see the signed chain | **Shipped** (12-26) |
 | 554 | Compare/setup floors refresh: LiteLLM stable → **1.115.1** + LTS → **1.108.35**; Ollama floor → **0.40.26 GA** (no agent-runtime claim); vLLM → **0.36.0 GA**; extend the hermetic pin suite | 3 | 1 | LiteLLM / Ollama / vLLM release notes | Honest, CI-pinned floor advice for skip-LiteLLM buyers and the local engines daari fronts | **Shipped** (12-25) |
 | 553 | Speech discovery `languages`: per-model language lists on speech cards in `GET /v1/models` (catalog-sourced, omitted when unknown; mirror in `capabilities.speech`) — OR discovery has had `SpeechOutputModality.languages` since 11-30 | 3 | 1 | OpenRouter models discovery 11-30 | Multilingual TTS clients pick a model from the **local** catalog, no hosted OR discovery round-trip | **Shipped** (12-24) |
@@ -79,7 +89,7 @@ carry the original values to L6 (566). Verified fine: Anthropic's
 | 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip, never cached as complete), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | **Shipped** (12-27) |
 | 535 | TEE routing door: honor `provider.tee` AND the new `:tee` model-slug suffix (encrypted inference, OR blog 12-21) on marketplace / OpenRouter legs; **defect**: `ProviderPreferences` has no `tee` field, so the constraint is silently dropped (no refusal, no `dropped_params`) | 4 | 2 | OpenRouter `:tee` launch 12-21 | Local tiers are the original "provider can't read your prompts" story; pass `tee` through on OR legs, refuse on non-TEE direct slots like `ZdrUnavailable` | **Shipped** (12-28) |
 | 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) + `decisions` input modality on discovery (SDK 1.3.320) | 3 | 2 | OpenRouter 12-01 discovery / SDK 1.3.320 | Local catalog honesty for ASR/rerank clients | **Shipped** (12-29) |
-| 537 | Portkey 2.36/2.37 egress parity: blocked non-HTTP ports + exact `host:port` allowlist entries + MCP OAuth-URL https floor + 2.37 MCP-OAuth sign-in hardening; Prometheus bearer token promoted to row 565; Decisions Gemini (watch) | 3 | 2 | Portkey 2.37.0 | daari already blocks IP-literal egress; allowlist is hostname-only today | Filed [#2781](https://github.com/naveenreddyalka/daari/issues/2781) (fix PR open) |
+| 537 | Portkey 2.36/2.37 egress parity: blocked non-HTTP ports + exact `host:port` allowlist entries + MCP OAuth-URL https floor + 2.37 MCP-OAuth sign-in hardening; Prometheus bearer token promoted to row 565; Decisions Gemini (watch) | 3 | 2 | Portkey 2.37.0 | daari already blocks IP-literal egress; allowlist is hostname-only today | **Shipped** (12-29) |
 | 538 | OR SCIM-group guardrail assignments + capacity policies | 2 | 3 | OpenRouter Guardrails 12-03 | Demand-triggered cloud IdP / capacity plane | Watch (cap) |
 | 528–534, 539–540 | Pre-auth spend silence; batch image schemas; Carbon/Argon pin; LiteLLM 1.115.0 + LTS 1.108.21–34, Ollama 0.40.25, vLLM 0.35.0 floors; 11-29→12-01 fence | 2–4 | 1–2 | LiteLLM / OR / Ollama / vLLM | Ledger honesty + compare freshness | **Shipped** (12-16→12-23); fence #2567 drained 12-27 |
 | 523–527 | BYOK `is_required`; Safety Retention google/other; `tool_search_call`; cancelled Responses bill; 11-28→11-29 fence | 2–4 | 1–2 | OR / LiteLLM | Triad + retention + wire-shape | Retention google/other + `tool_search_call` + cancelled-Responses **Shipped** (12-14→12-15); `is_required` **Shipped** (12-13); fence drained 12-27 |
@@ -105,26 +115,24 @@ carry the original values to L6 (566). Verified fine: Anthropic's
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (backlog 9 — one filing: 566): open watch row
+Watch rows (backlog 4 — five filings: 567–571): open watch row
 **538**; cache `diagnostics` honesty (needs stable message ids —
-remainder of 562); Kong **2.2.4** LTS-line MCP/A2A +
-stream-terminator fixes + **2.4.2** rate-limit counter compat
-(`output_file_id` repeat-read metering verified N/A — daari meters
-at drain, not on file reads); **Ollama native agent runtime**
-(`ollama agent`, rc1 PR 20443) — not in the 0.40.26 GA notes;
-LiteLLM **1.114.x** remainder (spend reconciliation vs provider
-bills, `/v1/messages` for chat-mode deployments, `scheduled_
-pricing`, `stream_ttft_timeout`, `latest`-alias governance) +
-**1.115.x** parity beyond #2144 IP allowlists; **1.116.0-rc.1**
-hold until GA; OR SDK batch/image `web_fetch_requests`,
+remainder of 562); LiteLLM **1.116.0** remainder (salt-key boot
+rotation, spend-queue accounting default, exhausted-keys-after-
+spend-reset class) + **1.114.x** remainder (spend reconciliation
+vs provider bills, `scheduled_pricing`, `stream_ttft_timeout`,
+`latest`-alias governance); **1.117.0-rc.1** hold until GA; Kong
+**2.2.4** LTS-line MCP/A2A + **2.4.2** rate-limit counter compat;
+**Ollama native agent runtime** (`ollama agent`, rc1 PR 20443) —
+still not GA; OR SDK **1.3.358** `private_providers`
+`extra_upstream_headers` (BYO-infra control plane) +
 `pricing.overrides[].min_unit_index`, `allow_uncapped_native`,
 `allowed_passthrough_parameters[]`; vLLM `/v1/realtime` +
-`/render`; **OptiLLM 0.4.2** and semantic-router library plane
-(never file without a daari defect); OpenAI gpt-6.2-cyber +
-gpt-live-1.2 catalog (live is demand row 8) + GET `/models`
-pagination churn; Google Cloud Opus `speed:"fast"`; Astra/Sol for
-Law + Rosalind; Kong Cedar / Token Vault / A2A / SCIM / Web IQ —
-demand-triggered.
+`/render`; OptiLLM / semantic-router library plane (never file
+without a daari defect); OpenAI gpt-6.2-cyber + gpt-live-1.2
+catalog (live is demand row 8); Google Cloud Opus `speed:"fast"`;
+Astra/Sol for Law + Rosalind; Kong Cedar / Token Vault / A2A /
+SCIM / Web IQ — demand-triggered.
 Shipped bands: compact-to-fit + MCP grant + BYOK triad + speech
 batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 `tool_search_call` + cancelled-Responses + TEE + batch billing.
@@ -133,33 +141,52 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 
 ## Path to enterprise-grade — next 5 milestones
 
-1. **Claude L6 fidelity** — the whole 12-28 defect wave **Shipped**
-   overnight: structured outputs (557), 5.6 param_compat (558),
-   append-only system messages (559). **Filed**: `model_context_
-   window_exceeded` cache/stop honesty (563 → #2802, P1) and the
-   `context_management`/`compaction`/`fallbacks` passthrough
-   (562 → #2803). Cache `diagnostics` stays on watch.
-2. **Multi-tenant trust** — `inference_geo` residency (560) and the
-   MCP egress PII scrub (556) **Shipped**. **Filed**: request
-   redaction integrity (566 → #2807, P1), `/metrics`
-   tenant gate + dedicated scrape token (565 → #2805), guardrail
-   no-text skip (564 → #2804); port-aware egress allowlist
-   (537 → #2781) has its fix PR open.
+1. **Local-tier serving honesty** — the Claude L6 wave (557–560),
+   stop honesty (563), and Messages passthrough (562) all
+   **Shipped**. **Filed**: Ollama in-stream error surfacing
+   (567 → #2815, P1), OpenAI `refusal` passthrough (568 → #2816),
+   native Ollama penalties (569 → #2817). Cache `diagnostics`
+   stays on watch.
+2. **Multi-tenant trust** — the whole wave **Shipped**: request
+   redaction integrity (566), `/metrics` tenant gate + scrape
+   token (565), guardrail no-text skip (564), port-aware egress
+   allowlist + OAuth https floor (537), MCP egress PII scrub
+   (556), `inference_geo` residency (560). Watch: LiteLLM-style
+   salt-key boot rotation for the key store.
 3. **FinOps that matches the invoice** — batch-rate billing (545)
-   **Shipped**; Kong repeat-read metering verified N/A on daari's
-   drain-time model. **Filed**: caller budget status (561 → #2790).
+   and caller budget status (561 → `GET /v1/budget`) **Shipped**.
+   Watch: spend reconciliation vs provider bills (LiteLLM 1.114.x).
 4. **Local decisions + discovery** — decision models (546), keyed
-   decisions map (543), and ASR/rerank discovery doors (536)
-   **Shipped**. **Filed**: shadow routing onto local tiers
-   (549 → #2782). Watch 544 engine doors and Ollama's agent runtime.
-5. **Hermetic gates + demand row 8** — fence the 12-28 → 12-29 wave
-   once 562–566 land; regressions #2519/#2652/#2654 still open. OR
-   SCIM/capacity (538) and DCR / A2A / Realtime / FIPS / BAA only on
-   buyer pull.
+   decisions map (543), ASR/rerank doors (536) **Shipped**.
+   **Filed**: `supported_endpoints` on model cards (570 → #2818).
+   Open: shadow routing onto local tiers (549 → #2782). Watch 544
+   engine doors and Ollama's agent runtime.
+5. **Compare floors + demand row 8** — **Filed**: LiteLLM 1.116.0
+   GA + 1.108.36 LTS floors + vLLM setup drift (571 → #2819).
+   Regressions #2519/#2652/#2654 still open. OR SCIM/capacity (538)
+   and DCR / A2A / Realtime / FIPS / BAA only on buyer pull.
 
 ---
 
 ## Changelog
+
+- **2026-12-30 (LiteLLM 1.116.0 GA; overnight drain to 4 → five
+  filings, one P1)** — Inward: seven autodev PRs merged overnight
+  (#2800, #2809–#2814) — rows 537/561/562/563/564/565/566 all
+  **Shipped**; eligible fell to **4** (deepest <8 window). Filed
+  **five**, all verified in-tree and all LiteLLM 1.116.0-GA parity:
+  Ollama in-stream error chunks swallowed — breaker records success,
+  empty clean `stop` served on the last tier (new 567 → #2815, P1);
+  OpenAI `refusal` content dropped on every parse path (new 568 →
+  #2816); Ollama penalties lossy-remapped/dropped with a false
+  dropped_params note (new 569 → #2817); no `supported_endpoints`
+  on model cards (new 570 → #2818); compare floors → 1.116.0 GA +
+  1.108.36 LTS + vLLM setup drift (new 571 → #2819). Outward:
+  LiteLLM **1.116.0 GA** ends the rc hold (+ LTS **1.108.36**,
+  new hold 1.117.0-rc.1); OR SDK 1.3.358 `extra_upstream_headers`
+  on private providers (watch); all other bars flat. Verified fine:
+  decisions/systemone guardrails (#1476/#1589), rotation grace
+  (#377).
 
 - **2026-12-29 pm (flat window; one P1 redaction defect)** —
   Inward: no merges since the morning scan. Eligible **9** (8–19
