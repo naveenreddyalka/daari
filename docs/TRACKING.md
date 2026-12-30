@@ -11711,6 +11711,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2804 -->
 **Status:** Done (2026-12-29). `kind: decision` rules skip empty or whitespace-only input and output without calling the decision backend, and count `guardrail_decision_skipped_no_text` in soft warnings. Covered by `tests/unit/test_guardrails_decision.py` and `tests/integration/test_gateway_flow.py`.
 
+### Request redaction reaches every model-bound field ([#2807](https://github.com/naveenreddyalka/daari/issues/2807))
+
+<!-- tracking:#2807 -->
+**Status:** Done (2026-12-29). Input guardrail `redact` rewrites request messages, `kind: pii` works on input, streams send the redacted request, and `frontier.scrub_pii` covers tool-call arguments. Every rewrite also covers Anthropic replay text and status-bearing `tool_result` blocks. Covered by `tests/unit/test_guardrails.py`, `tests/unit/test_budget_client_ux.py`, and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

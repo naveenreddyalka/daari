@@ -646,6 +646,14 @@ frontier:
   slim_prompts: true
 ```
 
+`scrub_pii` replaces emails, SSNs, card numbers, phone numbers, and IP
+addresses with typed placeholders such as `<email-1>` on the copy sent to the
+frontier. Local tiers and system messages keep the original text. The scrub
+covers message `content`, string values in `tool_calls[].function.arguments`
+(JSON arguments stay valid JSON), text blocks kept for Anthropic replay, and
+the text content of Anthropic `tool_result` blocks that carry `status`. Signed
+`thinking` and `redacted_thinking` blocks are left unchanged.
+
 ## Verify
 
 Force L6 only in a test env with a tiny budget; confirm soft warning then block in traces/`daari_meta`.
