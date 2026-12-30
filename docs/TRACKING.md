@@ -11736,6 +11736,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2821 -->
 **Status:** Done (2026-12-30). Streamed cache hits (L0, org L0, L1, singleflight), `web_search_options`, `multi_agent.enabled`, deterministic tiers, `local_pool.frontier_fallback`, and partial text from failed streams now pass through the caller's output guardrails before any text is sent. Stored cache entries stay unchanged, and `stream_fallback_continue` is inactive while output rules apply. The OpenAI stream pool-fallback path also no longer crashes on invalid `usage_chunk` and `metrics.record` arguments. Covered by `tests/unit/test_stream_policy_parity.py` and `tests/integration/test_gateway_flow.py`.
 
+### supported_endpoints on /v1/models cards ([#2818](https://github.com/naveenreddyalka/daari/issues/2818))
+
+<!-- tracking:#2818 -->
+**Status:** Done (2026-12-30). Model cards now list the daari routes each model serves, derived from the capability catalog and the decision, extraction, embedding, speech, transcription, and rerank model tables. The field is omitted when no route is known.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
