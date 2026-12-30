@@ -2408,6 +2408,56 @@ async def test_end_user_inventory_paginates_and_is_admin_gated(settings, tmp_pat
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["local", "frontier"])
+async def test_openai_refusal_passthrough_on_chat_and_messages(settings, monkeypatch, source):
+    """Upstream `refusal` text reaches chat and Messages clients (#2816)."""
+    from tests.unit.test_refusal_passthrough import (
+        PARTS,
+        REFUSAL,
+        _anthropic,
+        _deltas,
+        _finish_reasons,
+        _frontier,
+        _local,
+    )
+    from tests.unit.test_stream_frontier_finish_reason import _LocalIdk
+
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    router = application.state.ctx.router
+    executor = _local() if source == "local" else _LocalIdk()
+    mock_all_ollama_executors(monkeypatch, router, executor.execute)
+    for attr in ("ollama_l3", "ollama_l4", "ollama_l5"):
+        monkeypatch.setattr(getattr(router, attr), "stream", executor.stream)
+    if source == "frontier":
+        router.frontier = _frontier()
+        router.frontier_enabled = True
+        router.confidence_threshold = 0.99
+
+    body = {"model": "daari", "messages": [{"role": "user", "content": "explain tides"}]}
+    messages = {**body, "max_tokens": 64}
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        chat = await client.post("/v1/chat/completions", json=body)
+        chat_stream = await client.post("/v1/chat/completions", json={**body, "stream": True})
+        msg = await client.post("/v1/messages", json=messages)
+        msg_stream = await client.post("/v1/messages", json={**messages, "stream": True})
+
+    assert chat.status_code == 200, chat.text
+    choice = chat.json()["choices"][0]
+    assert choice["message"]["refusal"] == REFUSAL
+    assert choice["finish_reason"] == "stop"
+    assert _deltas(chat_stream.text, "refusal") == PARTS
+    assert _finish_reasons(chat_stream.text) == ["stop"]
+    assert msg.json()["stop_reason"] == "refusal"
+    assert msg.json()["content"][-1]["text"] == REFUSAL
+    assert _anthropic(msg_stream.text) == (REFUSAL, ["refusal"])
+
+
+@pytest.mark.asyncio
 async def test_budget_headers_count_down_and_402_carries_contract(settings, tmp_path):
     app, ledger, headers = _budgeted_app(settings, tmp_path, daily_usd=1.0)
     transport = ASGITransport(app=app)
@@ -8571,53 +8621,3 @@ async def test_ollama_in_stream_error_chunk_reaches_client(app, monkeypatch, par
     assert '"finish_reason": "stop"' not in chat.text
     if partial:
         assert '"stop_reason": "end_turn"' not in messages.text
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("source", ["local", "frontier"])
-async def test_openai_refusal_passthrough_on_chat_and_messages(settings, monkeypatch, source):
-    """Upstream `refusal` text reaches chat and Messages clients (#2816)."""
-    from tests.unit.test_refusal_passthrough import (
-        PARTS,
-        REFUSAL,
-        _anthropic,
-        _deltas,
-        _finish_reasons,
-        _frontier,
-        _local,
-    )
-    from tests.unit.test_stream_frontier_finish_reason import _LocalIdk
-
-    settings.cache.l0.enabled = False
-    settings.cache.l1.enabled = False
-    application = create_app(settings)
-    application.state.ctx = AppContext.from_settings(settings)
-    router = application.state.ctx.router
-    executor = _local() if source == "local" else _LocalIdk()
-    mock_all_ollama_executors(monkeypatch, router, executor.execute)
-    for attr in ("ollama_l3", "ollama_l4", "ollama_l5"):
-        monkeypatch.setattr(getattr(router, attr), "stream", executor.stream)
-    if source == "frontier":
-        router.frontier = _frontier()
-        router.frontier_enabled = True
-        router.confidence_threshold = 0.99
-
-    body = {"model": "daari", "messages": [{"role": "user", "content": "explain tides"}]}
-    messages = {**body, "max_tokens": 64}
-    async with AsyncClient(
-        transport=ASGITransport(app=application), base_url="http://test"
-    ) as client:
-        chat = await client.post("/v1/chat/completions", json=body)
-        chat_stream = await client.post("/v1/chat/completions", json={**body, "stream": True})
-        msg = await client.post("/v1/messages", json=messages)
-        msg_stream = await client.post("/v1/messages", json={**messages, "stream": True})
-
-    assert chat.status_code == 200, chat.text
-    choice = chat.json()["choices"][0]
-    assert choice["message"]["refusal"] == REFUSAL
-    assert choice["finish_reason"] == "stop"
-    assert _deltas(chat_stream.text, "refusal") == PARTS
-    assert _finish_reasons(chat_stream.text) == ["stop"]
-    assert msg.json()["stop_reason"] == "refusal"
-    assert msg.json()["content"][-1]["text"] == REFUSAL
-    assert _anthropic(msg_stream.text) == (REFUSAL, ["refusal"])
