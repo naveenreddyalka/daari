@@ -202,7 +202,7 @@ Add `serviceMonitor.labels` when your operator selects monitors by release label
 
 | Mode | Values | ServiceMonitor target | Auth |
 |------|--------|----------------------|------|
-| API port (default) | `observability.metricsPort: 0` | Service port `http` | Bearer via `serviceMonitor.bearerTokenSecret` when `server.api_key` protects `/metrics` |
+| API port (default) | `observability.metricsPort: 0` | Service port `http` | Bearer via `serviceMonitor.bearerTokenSecret`. Prefer `observability.metrics_token` over the master key; virtual keys cannot scrape main-port `/metrics` |
 | Private metrics port | `observability.metricsPort: 9090` (example) | Service port `metrics` | None — scrape-only listener; keep off public ingress |
 
 ```yaml
@@ -216,9 +216,11 @@ serviceMonitor:
 ```
 
 ```yaml
-# API-port scrape with Bearer (metricsPort left at 0):
+# API-port scrape with Bearer (metricsPort left at 0).
+# Prefer observability.metrics_token (DAARI_OBSERVABILITY__METRICS_TOKEN)
+# over the master key so Prometheus never holds admin credentials.
 # kubectl create secret generic daari-metrics-token \
-#   --from-literal=token="$DAARI_SERVER__API_KEY"
+#   --from-literal=token="$DAARI_OBSERVABILITY__METRICS_TOKEN"
 serviceMonitor:
   enabled: true
   bearerTokenSecret:
@@ -271,7 +273,9 @@ local tiers can fall through to a shared Ollama/vLLM pool before frontier.
 `helm install` NOTES echo the same when `orgPool.enabled=true` (including
 `baseUrl`). When `serviceMonitor.enabled=true`, NOTES also remind operators that
 Prometheus scrapes Service `/metrics` and that `bearerTokenSecret` is needed if
-the API key protects metrics on the API port.
+the master key protects metrics on the API port. Point that secret at
+`observability.metrics_token` when you have one; Grafana still reads the same
+`/metrics` series.
 
 ### Master key, rate limits, and frontier
 

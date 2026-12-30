@@ -11721,6 +11721,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2790 -->
 **Status:** Done (2026-12-29). `GET /v1/budget` returns the calling key's key, team, and app-group budget windows with spend, remaining headroom, reset time, and state. It stays open after a budget is exceeded and consumes no quota. Covered by `tests/unit/test_budget_status_endpoint.py` and `tests/integration/test_gateway_flow.py`.
 
+### Admin-gate main-port GET /metrics and dedicated scrape token ([#2805](https://github.com/naveenreddyalka/daari/issues/2805))
+
+<!-- tracking:#2805 -->
+**Status:** Done (2026-12-30). When a master key is set, main-port `GET /metrics` returns 403 for virtual keys; the master key and optional `observability.metrics_token` still scrape. The token cannot call other endpoints. Sidecar `metrics_port` stays auth-free. Refused tenant scrapes audit `auth.metrics_forbidden` and increment `daari_rejects_total{kind="metrics_forbidden"}`. Doctor tips `metrics_scrape` when key/team metrics and virtual keys are on without a scrape token. Covered by `tests/unit/test_metrics_auth.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

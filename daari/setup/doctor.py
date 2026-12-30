@@ -163,6 +163,9 @@ def run_doctor(
     team_metrics_tip = _check_team_metrics(cfg)
     if team_metrics_tip is not None:
         results.append(team_metrics_tip)
+    metrics_scrape_tip = _check_metrics_scrape(cfg)
+    if metrics_scrape_tip is not None:
+        results.append(metrics_scrape_tip)
     results.append(_check_request_deadline(cfg))
     results.append(_check_tls_exposure(cfg))
     results.append(_check_postgres_tls(cfg, strict=strict))
@@ -5775,6 +5778,44 @@ def _check_team_metrics(settings: Settings) -> CheckResult | None:
             "zero teams; every request/error series collapses to team=\"-\" until "
             "you create a team and attach keys (daari keys team-create / "
             "daari keys create --team)"
+        ),
+        optional=True,
+    )
+
+
+def _check_metrics_scrape(settings: Settings) -> CheckResult | None:
+    """Tip when tenant-labeled metrics are on and virtual keys exist (#2805).
+
+    Quiet when key_metrics and team_metrics are both off, when no virtual keys
+    exist, or when observability.metrics_token is already set.
+    """
+    obs = getattr(settings, "observability", None)
+    if obs is None:
+        return None
+    if not (
+        bool(getattr(obs, "key_metrics", False)) or bool(getattr(obs, "team_metrics", False))
+    ):
+        return None
+    token = str(getattr(obs, "metrics_token", "") or "").strip()
+    if token:
+        return None
+    try:
+        from daari.auth.postgres_virtual_keys import virtual_key_store_from_settings
+
+        store = virtual_key_store_from_settings(settings)
+        keys = store.list() if hasattr(store, "list") else []
+        if not keys:
+            return None
+    except Exception:
+        return None
+    return CheckResult(
+        name="metrics_scrape",
+        ok=True,
+        detail=(
+            "observability.key_metrics or team_metrics is on and virtual keys "
+            "exist; main-port GET /metrics is master-key only. Set "
+            "observability.metrics_token so Prometheus can scrape without the "
+            "admin key, or bind observability.metrics_port to localhost"
         ),
         optional=True,
     )

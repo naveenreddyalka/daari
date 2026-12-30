@@ -37,6 +37,46 @@ def _mark_preauth(request: Request) -> None:
     mark_preauth_refusal(request)
 
 
+def _metrics_token_matches(supplied: str, settings: Settings) -> bool:
+    if not supplied:
+        return False
+    raw = getattr(getattr(settings, "observability", None), "metrics_token", "") or ""
+    if not raw:
+        return False
+    from daari.security.secret_refs import current_secret
+    from daari.server.auth import master_key_matches
+
+    token = current_secret(str(raw)) or ""
+    return bool(token) and master_key_matches(supplied, token)
+
+
+def _refuse_tenant_metrics_scrape(request: Request, settings: Settings, claims) -> JSONResponse:
+    from daari.enterprise.postgres_audit import audit_log_from_settings
+
+    audit_log_from_settings(settings).record(
+        actor=claims.client_id or claims.key_id or "unknown",
+        role="key",
+        action="auth.metrics_forbidden",
+        detail={"key_id": claims.key_id, "path": request.url.path},
+    )
+    metrics = getattr(getattr(request.app.state, "ctx", None), "metrics", None)
+    if metrics is not None and hasattr(metrics, "record_reject"):
+        metrics.record_reject("metrics_forbidden")
+    return JSONResponse(
+        status_code=403,
+        content={
+            "error": {
+                "type": "authorization_error",
+                "code": "metrics_forbidden",
+                "message": (
+                    "GET /metrics requires the master key or "
+                    "observability.metrics_token."
+                ),
+            }
+        },
+    )
+
+
 def _notify_key_locked(
     settings: Settings,
     *,
@@ -401,6 +441,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return await call_next(request)
 
             supplied = extract_api_key(request.headers)
+            if (
+                request.method == "GET"
+                and request.url.path == "/metrics"
+                and _metrics_token_matches(supplied, resolved)
+            ):
+                return await call_next(request)
             from daari.server.auth import master_key_matches
 
             grace_ttl = float(getattr(resolved.auth, "resolve_grace_ttl_s", 0.0) or 0.0)
@@ -654,6 +700,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         }
                     },
                 )
+            if (
+                claims.kind == "virtual"
+                and request.method == "GET"
+                and request.url.path == "/metrics"
+            ):
+                return _refuse_tenant_metrics_scrape(request, resolved, claims)
             budget_response_headers: dict[str, str] = {}
             member_alert: dict | None = None
             # Optional X-Daari-Team selection with membership enforcement (#1107).

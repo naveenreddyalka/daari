@@ -8475,3 +8475,43 @@ async def test_redaction_reaches_anthropic_replay_fields_upstream(settings, monk
     assert egress["status"] == "running" and egress["tool_use_id"] == "toolu_job"
     assert egress["content"][0]["text"] == f"got {placeholder}"
 
+
+@pytest.mark.asyncio
+async def test_main_port_metrics_admin_gate_and_scrape_token(settings, tmp_path):
+    from daari.auth.virtual_keys import VirtualKeyStore
+
+    settings.server.api_key = "master"
+    settings.server.virtual_keys.path = str(tmp_path / "vk.sqlite3")
+    settings.observability.prometheus = True
+    settings.observability.metrics_token = "scrape-sekret"
+    store = VirtualKeyStore(settings.virtual_keys_path)
+    created = store.create("tenant", client_id="tenant")
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.virtual_key_store = store
+    application.state.ctx.virtual_key_store = store
+
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        vk = await client.get(
+            "/metrics",
+            headers={"Authorization": f"Bearer {created.plaintext}"},
+        )
+        token = await client.get(
+            "/metrics",
+            headers={"Authorization": "Bearer scrape-sekret"},
+        )
+        master = await client.get(
+            "/metrics",
+            headers={"Authorization": "Bearer master"},
+        )
+        token_elsewhere = await client.get(
+            "/v1/models",
+            headers={"Authorization": "Bearer scrape-sekret"},
+        )
+    assert vk.status_code == 403
+    assert token.status_code == 200
+    assert master.status_code == 200
+    assert token_elsewhere.status_code == 401
+

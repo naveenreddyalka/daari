@@ -2319,9 +2319,11 @@ class OpenAIGatewayAdapter(GatewayAdapter):
         @router.get("/metrics")
         async def prometheus_metrics(request: Request):
             """Prometheus exposition (issue #107). Disabled via
-            observability.prometheus=false. Auth follows server.api_key —
-            open when unset, required otherwise (middleware). Optional
-            observability.metrics_port serves the same body without auth (#594)."""
+            observability.prometheus=false. Open when server.api_key is unset.
+            When a master key is set, only the master key or
+            observability.metrics_token may scrape (#2805); virtual keys get
+            403. Optional observability.metrics_port serves the same body
+            without auth (#594)."""
             from fastapi.responses import PlainTextResponse
 
             from daari.observability.metrics_listen import prometheus_text_for_app
