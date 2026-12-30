@@ -373,6 +373,7 @@ async def handle_proxy(request: Request, body: dict[str, Any]) -> JSONResponse:
         audit=audit_log_from_settings(settings),
         claims=getattr(request.state, "auth_claims", None),
         transport="mcp_proxy",
+        metrics=getattr(ctx, "metrics", None),
     )
     input_result = guardrails.check_arguments(name, arguments)
     if input_result.blocked:

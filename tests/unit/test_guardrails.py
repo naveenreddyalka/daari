@@ -550,3 +550,172 @@ class TestPerRuleDenialMessage:
         result = await router.route(_request("this is banned content"))
         assert result.content == "Custom chat denial."
         assert result.daari_meta.tier == "guardrail"
+
+
+async def _check_input(engine: GuardrailEngine, request: InternalRequest, use_async: bool):
+    if use_async:
+        return await engine.check_input_async(request)
+    return engine.check_input(request)
+
+
+def _replay_turn(text: str) -> Message:
+    thinking = {"type": "thinking", "thinking": "plan", "signature": "sig"}
+    return Message(
+        role="assistant",
+        content=f"{text}\nlater",
+        thinking_blocks=[thinking],
+        anthropic_replay_blocks=[
+            {"type": "text", "text": text},
+            dict(thinking),
+            {"type": "redacted_thinking", "data": "opaque"},
+            {"type": "text", "text": "later"},
+        ],
+    )
+
+
+def _status_tool_turn(text: str) -> Message:
+    return Message(
+        role="tool",
+        content=text,
+        tool_call_id="toolu_1",
+        anthropic_tool_result={
+            "type": "tool_result",
+            "tool_use_id": "toolu_1",
+            "status": "running",
+            "content": [{"type": "text", "text": text}, {"type": "image", "source": {}}],
+        },
+    )
+
+
+class TestInputRedactionWriteBack:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("use_async", [False, True])
+    @pytest.mark.parametrize(
+        ("rule", "value", "placeholder"),
+        [
+            (GuardrailRule(name="secrets", kind="secret", action="redact"), LEAKED_AWS, "<aws_key>"),
+            (GuardrailRule(name="code", pattern="proj-x", action="redact"), "proj-x", "<redacted>"),
+            (GuardrailRule(name="pii", kind="pii", action="redact"), "a@b.com", "<email-1>"),
+        ],
+    )
+    async def test_redact_rewrites_each_message(self, use_async, rule, value, placeholder):
+        engine = GuardrailEngine(enabled=True, input_rules=[rule])
+        request = InternalRequest(
+            model="daari",
+            messages=[
+                Message(role="system", content=f"sys {value}"),
+                Message(role="user", content=f"one {value}"),
+                Message(role="assistant", content=f"two {value}"),
+            ],
+        )
+        result = await _check_input(engine, request, use_async)
+        assert len(result.hits) == 1
+        assert request.messages[0].content == f"sys {value}"
+        assert request.messages[1].content == f"one {placeholder}"
+        assert request.messages[2].content == f"two {placeholder}"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("use_async", [False, True])
+    async def test_allow_leaves_text_untouched(self, use_async):
+        engine = GuardrailEngine(
+            enabled=True,
+            input_rules=[
+                GuardrailRule(name="ok", pattern="trusted", kind="allow"),
+                GuardrailRule(name="secrets", kind="secret", action="redact"),
+            ],
+        )
+        request = InternalRequest(
+            model="daari",
+            messages=[
+                Message(role="user", content="trusted"),
+                Message(role="user", content=LEAKED_AWS),
+            ],
+        )
+        await _check_input(engine, request, use_async)
+        assert request.messages[1].content == LEAKED_AWS
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("use_async", [False, True])
+    async def test_decision_rule_runs_once(self, use_async, monkeypatch):
+        engine = GuardrailEngine(
+            enabled=True,
+            input_rules=[
+                GuardrailRule(name="secrets", kind="secret", action="redact"),
+                GuardrailRule(name="judge", kind="decision", statement="x"),
+            ],
+        )
+        calls: list[str] = []
+
+        def judge(text, rule, *, stage):
+            calls.append(text)
+
+        async def judge_async(text, rule, *, stage):
+            calls.append(text)
+
+        monkeypatch.setattr(engine, "_apply_decision_rule", judge)
+        monkeypatch.setattr(engine, "_apply_decision_rule_async", judge_async)
+        request = InternalRequest(
+            model="daari",
+            messages=[Message(role="user", content=LEAKED_AWS), Message(role="user", content="b")],
+        )
+        await _check_input(engine, request, use_async)
+        assert len(calls) == 1
+        assert request.messages[0].content == "<aws_key>"
+
+    @pytest.mark.parametrize("action", ["block", "warn", "redact"])
+    def test_input_pii_rule_honors_action(self, action):
+        engine = GuardrailEngine(
+            enabled=True, input_rules=[GuardrailRule(name="pii", kind="pii", action=action)]
+        )
+        request = _request("mail a@b.com")
+        result = engine.check_input(request)
+        assert [(h.kind, h.action, h.detail) for h in result.hits] == [("pii", action, "email:1")]
+        assert result.blocked is (action == "block")
+        if action == "warn":
+            assert result.warning == "guardrail:pii"
+            assert request.messages[0].content == "mail a@b.com"
+        if action == "redact":
+            assert request.messages[0].content == "mail <email-1>"
+
+    def test_input_redact_rewrites_replay_fields(self):
+        engine = GuardrailEngine(
+            enabled=True,
+            input_rules=[GuardrailRule(name="secrets", kind="secret", action="redact")],
+        )
+        replay = _replay_turn(LEAKED_AWS)
+        request = InternalRequest(model="daari", messages=[replay, _status_tool_turn(LEAKED_AWS)])
+        result = engine.check_input(request)
+        assert len(result.hits) == 1
+        blocks = request.messages[0].anthropic_replay_blocks
+        assert blocks[0] == {"type": "text", "text": "<aws_key>"}
+        assert blocks[1:] == replay.anthropic_replay_blocks[1:]
+        tool = request.messages[1].anthropic_tool_result
+        assert tool["status"] == "running" and tool["tool_use_id"] == "toolu_1"
+        assert tool["content"] == [
+            {"type": "text", "text": "<aws_key>"},
+            {"type": "image", "source": {}},
+        ]
+
+    def test_tool_result_redact_rewrites_status_block(self):
+        engine = GuardrailEngine(
+            enabled=True,
+            scan_tool_results=True,
+            output_rules=[GuardrailRule(name="secrets", kind="secret", action="redact")],
+        )
+        request = InternalRequest(model="daari", messages=[_status_tool_turn(LEAKED_AWS)])
+        result = engine.check_tool_results(request)
+        assert len(result.hits) == 1
+        assert request.messages[0].anthropic_tool_result["content"][0]["text"] == "<aws_key>"
+
+    @pytest.mark.asyncio
+    async def test_cache_key_uses_redacted_request(self, tmp_path):
+        engine = GuardrailEngine(
+            enabled=True,
+            input_rules=[GuardrailRule(name="secrets", kind="secret", action="redact")],
+        )
+        router = _router(tmp_path, engine)
+        router.cache = ExactCache(str(tmp_path / "l0b"), enabled=True)
+        result = await router.route(_request(f"key {LEAKED_AWS}"))
+        assert result.content == "You said: key <aws_key>"
+        assert router.cache.get(_request("key <aws_key>")) is not None
+        assert router.cache.get(_request(f"key {LEAKED_AWS}")) is None

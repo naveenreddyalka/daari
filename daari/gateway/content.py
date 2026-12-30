@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from daari.gateway.internal import ContentAudio, ContentImage, Message
@@ -281,3 +282,52 @@ def sanitize_messages_for_ollama(messages: list[Message]) -> list[Message]:
             )
         )
     return sanitized
+
+
+def _rewrite_text_blocks(blocks: list[Any], rewrite: Callable[[str], str]) -> list[Any]:
+    out: list[Any] = []
+    for block in blocks:
+        if (
+            isinstance(block, dict)
+            and block.get("type") in _TEXT_BLOCK_TYPES
+            and isinstance(block.get("text"), str)
+            and block["text"]
+        ):
+            text = rewrite(block["text"])
+            if text != block["text"]:
+                block = {**block, "text": text}
+        out.append(block)
+    return out
+
+
+def rewrite_message_text(
+    message: Message,
+    rewrite: Callable[[str], str],
+    *,
+    rewrite_replay: Callable[[str], str] | None = None,
+) -> Message:
+    """Apply ``rewrite`` to ``content`` and the Anthropic replay copies of it (#2807).
+
+    Returns ``message`` itself when nothing changed; never mutates the input.
+    """
+    replay = rewrite_replay or rewrite
+    update: dict[str, Any] = {}
+    if message.content:
+        content = rewrite(message.content)
+        if content != message.content:
+            update["content"] = content
+    if message.anthropic_replay_blocks:
+        blocks = _rewrite_text_blocks(message.anthropic_replay_blocks, replay)
+        if blocks != message.anthropic_replay_blocks:
+            update["anthropic_replay_blocks"] = blocks
+    result = message.anthropic_tool_result
+    if isinstance(result, dict):
+        raw = result.get("content")
+        new: Any = raw
+        if isinstance(raw, str) and raw:
+            new = replay(raw)
+        elif isinstance(raw, list):
+            new = _rewrite_text_blocks(raw, replay)
+        if new != raw:
+            update["anthropic_tool_result"] = {**result, "content": new}
+    return message.model_copy(update=update) if update else message

@@ -410,3 +410,42 @@ class TestDecisionGuardrailDataPlane:
         text = render_prometheus(metrics)
         assert 'daari_guardrail_trips_total{action="block",kind="decision"} 1' in text
         assert 'daari_guardrail_trips_total{action="warn",kind="deny"} 1' in text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["", "  \n\t"])
+async def test_decision_rules_skip_empty_text(text):
+    calls: list[float] = []
+    engine = _engine_with_decision(on_error="block", client=_mock_client(error=True, calls=calls))
+    engine.output_rules = list(engine.input_rules)
+    engine.metrics = Metrics()
+
+    results = [
+        engine.check_input_text(text),
+        await engine.check_input_text_async(text),
+        engine.check_output_text(text)[1],
+        (await engine.check_output_text_async(text))[1],
+    ]
+    request = InternalRequest(model="daari", messages=[Message(role="user", content=text)])
+    results.append(await engine.check_input_async(request))
+
+    assert calls == []
+    assert all(not r.blocked and not r.hits and r.warning is None for r in results)
+    assert engine.metrics.soft_warnings["guardrail_decision_skipped_no_text"] == 5
+
+
+def test_empty_text_keeps_other_rules():
+    engine = _engine_with_decision(client=_mock_client(0.95))
+    engine.input_rules.append(GuardrailRule(name="blank", pattern=r"^\s*$", action="block"))
+    result = engine.check_input_text(" ")
+    assert result.blocked
+    assert [h.rule for h in result.hits] == ["blank"]
+    assert engine.check_input_text("real text").hits[0].rule == "injection_judge"
+
+
+@pytest.mark.parametrize("arguments", [None, {}, {"q": ""}])
+def test_mcp_call_without_arguments_skips_decision(arguments):
+    from daari.gateway.mcp_guardrails import McpGuardrails
+
+    engine = _engine_with_decision(on_error="block", client=_mock_client(error=True))
+    assert not McpGuardrails(engine=engine).check_arguments("tool", arguments).blocked

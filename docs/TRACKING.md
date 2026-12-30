@@ -11706,6 +11706,16 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2803 -->
 **Status:** Done (2026-12-29). `/v1/messages` forwards `context_management`, `compaction`, and `fallbacks` verbatim on Anthropic L6, returns `compaction` blocks and context-management results, and reports the fields in `dropped_params` on local tiers. Turns with `compaction` blocks are never cached. Covered by `tests/unit/test_anthropic_messages.py` and `tests/integration/test_gateway_flow.py`.
 
+### Skip decision guardrails on empty text ([#2804](https://github.com/naveenreddyalka/daari/issues/2804))
+
+<!-- tracking:#2804 -->
+**Status:** Done (2026-12-29). `kind: decision` rules skip empty or whitespace-only input and output without calling the decision backend, and count `guardrail_decision_skipped_no_text` in soft warnings. Covered by `tests/unit/test_guardrails_decision.py` and `tests/integration/test_gateway_flow.py`.
+
+### Request redaction reaches every model-bound field ([#2807](https://github.com/naveenreddyalka/daari/issues/2807))
+
+<!-- tracking:#2807 -->
+**Status:** Done (2026-12-29). Input guardrail `redact` rewrites request messages, `kind: pii` works on input, streams send the redacted request, and `frontier.scrub_pii` covers tool-call arguments. Every rewrite also covers Anthropic replay text and status-bearing `tool_result` blocks. Covered by `tests/unit/test_guardrails.py`, `tests/unit/test_budget_client_ux.py`, and `tests/integration/test_gateway_flow.py`.
+
 ### Caller-scoped budget status endpoint ([#2790](https://github.com/naveenreddyalka/daari/issues/2790))
 
 <!-- tracking:#2790 -->

@@ -676,7 +676,11 @@ class _Governance:
         self._ctx = ctx
         self._audit = audit_log_from_settings(ctx.settings)
         self.guardrails = McpGuardrails.from_settings(
-            ctx.settings, audit=self._audit, claims=self.claims, transport=transport
+            ctx.settings,
+            audit=self._audit,
+            claims=self.claims,
+            transport=transport,
+            metrics=getattr(ctx, "metrics", None),
         )
         # MCP 2026-07-28 lets infrastructure route/limit on these without
         # parsing JSON-RPC; when a client sends them they govern too.
