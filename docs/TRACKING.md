@@ -11726,6 +11726,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2805 -->
 **Status:** Done (2026-12-30). When a master key is set, main-port `GET /metrics` returns 403 for virtual keys; the master key and optional `observability.metrics_token` still scrape. The token cannot call other endpoints. Sidecar `metrics_port` stays auth-free. Refused tenant scrapes audit `auth.metrics_forbidden` and increment `daari_rejects_total{kind="metrics_forbidden"}`. Doctor tips `metrics_scrape` when key/team metrics and virtual keys are on without a scrape token. Covered by `tests/unit/test_metrics_auth.py` and `tests/integration/test_gateway_flow.py`.
 
+### LiteLLM 1.116.0 / 1.108.36 comparison floors ([#2819](https://github.com/naveenreddyalka/daari/issues/2819))
+
+<!-- tracking:#2819 -->
+**Status:** Done (2026-12-30). Promoted LiteLLM 1.116.0 GA and 1.108.36 LTS in the compare docs, kept 1.115.1 / 1.108.35 as history, named 1.117.0-rc.1 as a hold, and moved the vLLM reference in docs/setup/ollama.md to ≥ 0.36.0.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

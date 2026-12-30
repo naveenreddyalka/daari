@@ -70,8 +70,9 @@ LiteLLM [v1.106.0](https://github.com/BerriAI/litellm/releases/tag/v1.106.0)
 27 Oct 2026 and
 [1.106.4](https://github.com/BerriAI/litellm/releases/tag/v1.106.4) on
 25 Oct 2026; also backported as 1.103.9 / 1.104.7 / 1.105.5). The **current
-stable comparison floor** is **[1.115.1](https://github.com/BerriAI/litellm/releases/tag/v1.115.1)**
-(2026-12-25); prior floors **[1.115.0](https://github.com/BerriAI/litellm/releases/tag/v1.115.0)**
+stable comparison floor** is **[1.116.0](https://github.com/BerriAI/litellm/releases/tag/v1.116.0)**
+(2026-12-29); prior floors **[1.115.1](https://github.com/BerriAI/litellm/releases/tag/v1.115.1)**
+(2026-12-25), **[1.115.0](https://github.com/BerriAI/litellm/releases/tag/v1.115.0)**
 (2026-12-22) and **[1.111.0](https://github.com/BerriAI/litellm/releases/tag/v1.111.0)**
 (2026-11-25) are history — see below. The 1.106 cut includes a native
 [decision-model guardrail](https://docs.litellm.ai/docs/proxy/guardrails/decision_model)
@@ -106,8 +107,8 @@ PyPI quarantined the version; the Docker image was removed from Docker Hub /
 GHCR. Indicators include `/tmp/.pc_once_*` and `/tmp/remote_code_loader.lock`.
 
 **Do not** `pip install litellm==1.107.0` or pull `litellm/litellm:1.107.0`.
-Stay on LiteLLM **1.115.1** GA or **1.108.35** LTS (prior floors **1.115.0**
-/ **1.111.0** GA / patch **1.111.1** and LTS **1.108.34** / **1.108.21** stay
+Stay on LiteLLM **1.116.0** GA or **1.108.36** LTS (prior floors **1.115.1** / **1.115.0**
+/ **1.111.0** GA / patch **1.111.1** and LTS **1.108.35** / **1.108.34** / **1.108.21** stay
 history; or skip LiteLLM entirely). Treat 1.107.0 as
 unsafe / do-not-install — not a feature comparison bar. Do **not** advertise
 compromised 1.107 watchables as safe.
@@ -127,11 +128,15 @@ LTS GA cut was
 **[v1.108.0](https://github.com/BerriAI/litellm/releases/tag/v1.108.0)**
 (2026-11-04); **1.108.2** was the fixes-only LTS patch (including spend/key
 401s while Postgres restarts). The **live LTS patch** is now
+**[v1.108.36](https://github.com/BerriAI/litellm/releases/tag/v1.108.36)**
+(2026-12-30; fixes the Opus/Sonnet 5.6 double-thinking-block 400, the
+`lite login` / Claude Code sign-in timeout, and the PgBouncer
+passwordless-collector failure). Prior LTS patches retained for history:
 **[v1.108.35](https://github.com/BerriAI/litellm/releases/tag/v1.108.35)**
 (2026-12-23; fixes two regressions 1.108.34 itself introduced — guardrails
 400-ing Claude Code on `/v1/messages`, and pass-through requests missing
 from spend logs — and bundles PgBouncer 1.26.2, which **refuses empty DB
-passwords**). Prior LTS patches retained for history:
+passwords**),
 **[v1.108.34](https://github.com/BerriAI/litellm/releases/tag/v1.108.34)**
 (2026-12-23; SSO/JWT first sign-ins link by exact email only —
 `LITELLM_EMAIL_FALLBACK_LINKS_ANY_USER` is the escape hatch;
@@ -172,13 +177,20 @@ hygiene), and
 fixes onto the 1.108 train — not a feature ship — and is superseded by the
 stable tags. **1.106.7** remains the final 1.106.x patch; do **not** treat
 compromised **1.107.0** as a support window. The **stable comparison floor**
-moved to **[1.115.1](https://github.com/BerriAI/litellm/releases/tag/v1.115.1)**
-(see below); prior floors **1.115.0** / **1.111.0** are history. Keep **1.108.35** for
-LTS-pin buyers (**1.108.34** / **1.108.21** are history). **1.116.0-rc.1** is a
-**prerelease hold**, not a promoted floor (**1.112** and **1.113** were
-earlier pre-release holds).
+moved to **[1.116.0](https://github.com/BerriAI/litellm/releases/tag/v1.116.0)**
+(see below); prior floors **1.115.1** / **1.115.0** / **1.111.0** are history. Keep **1.108.36** for
+LTS-pin buyers (**1.108.35** / **1.108.34** / **1.108.21** are history). **1.117.0-rc.1** is a
+**prerelease hold**, not a promoted floor (**1.112**, **1.113**, and
+**1.116.0-rc.1** were earlier pre-release holds).
 
-**1.108.35 LTS highlights:** LiteLLM repairs two regressions 1.108.34
+**1.108.36 LTS highlights:** LiteLLM fixes the 400 raised when Opus or
+Sonnet 5.6 returns a double thinking block, the sign-in timeout in
+`lite login` and Claude Code, and the failure of passwordless spend-log
+collectors behind PgBouncer. daari's Messages bridge keeps interleaved
+signed thinking blocks on the L6 hop (#2749); the default ledger is local
+SQLite with no PgBouncer sidecar.
+
+**1.108.35 LTS highlights (history):** LiteLLM repairs two regressions 1.108.34
 itself introduced: guardrails on `/v1/messages` 400 Claude Code because
 of its billing header (broken since 1.108.34), and some pass-through
 requests go missing from spend logs when prompts are stored. Bundled
@@ -345,9 +357,9 @@ against.
 LiteLLM
 **[v1.109.1](https://github.com/BerriAI/litellm/releases/tag/v1.109.1)**
 (2026-11-12) is **GA** and was the stable comparison floor until 1.110.0 /
-1.111.0 / **1.115.0** / **1.115.1** shipped (emergency credential-field hygiene; see
+1.111.0 / **1.115.0** / **1.115.1** / **1.116.0** shipped (emergency credential-field hygiene; see
 [#51254](https://github.com/BerriAI/litellm/pull/51254)). The stable
-comparison floor is now **1.115.1** (see below); **1.115.0** / **1.111.0** is history. Prior
+comparison floor is now **1.116.0** (see below); **1.115.1** / **1.115.0** / **1.111.0** is history. Prior
 **[v1.109.0](https://github.com/BerriAI/litellm/releases/tag/v1.109.0)**
 (2026-11-11) and earlier
 [v1.109.0-rc.1](https://github.com/BerriAI/litellm/releases/tag/v1.109.0-rc.1),
@@ -355,8 +367,8 @@ comparison floor is now **1.115.1** (see below); **1.115.0** / **1.111.0** is hi
 and
 [v1.109.0-dev.1](https://github.com/BerriAI/litellm/releases/tag/v1.109.0-dev.1)
 builds are superseded. The live LTS patch on the prior line is
-**[1.108.35](https://github.com/BerriAI/litellm/releases/tag/v1.108.35)**
-(2026-12-23; prior **1.108.34** / **1.108.21** / **1.108.20** / **1.108.17** retained in history). Feature notes and daari's stance:
+**[1.108.36](https://github.com/BerriAI/litellm/releases/tag/v1.108.36)**
+(2026-12-30; prior **1.108.35** / **1.108.34** / **1.108.21** / **1.108.20** / **1.108.17** retained in history). Feature notes and daari's stance:
 
 - **Client credential-field hygiene** — LiteLLM #51254 blocked client bodies
   from overriding admin deployment credential fields (`tenant_id`,
@@ -480,8 +492,8 @@ factual packaging difference, not a claim that LiteLLM cannot cache.
 LiteLLM
 **[v1.110.0](https://github.com/BerriAI/litellm/releases/tag/v1.110.0)**
 (2026-11-18 01:36 UTC) shipped **stable** hours after this doc promoted
-1.109.x, and was the comparison floor until 1.111.0 / **1.115.0** / **1.115.1** GA; the
-stable comparison floor is now **1.115.1** (see below); **1.115.0** / **1.111.0** is
+1.109.x, and was the comparison floor until 1.111.0 / **1.115.0** / **1.115.1** / **1.116.0** GA; the
+stable comparison floor is now **1.116.0** (see below); **1.115.1** / **1.115.0** / **1.111.0** is
 history. The earlier
 [v1.110.0-dev.1](https://github.com/BerriAI/litellm/releases/tag/v1.110.0-dev.1)
 (2026-11-07; provider-reported `usage.cost`, tenant session affinity,
@@ -523,13 +535,13 @@ largest architectural cut of the year; daari's stance, stated factually:
 
 LiteLLM promoted
 **[v1.111.0](https://github.com/BerriAI/litellm/releases/tag/v1.111.0)** to
-**stable** on 2026-11-25; it is **GA** and was the current **stable comparison floor** until **1.115.0** / **1.115.1** shipped. **1.112** and **1.113** were pre-release holds then; they later GA'd and are superseded by 1.115.1. Patch
+**stable** on 2026-11-25; it is **GA** and was the current **stable comparison floor** until **1.115.0** / **1.115.1** / **1.116.0** shipped. **1.112** and **1.113** were pre-release holds then; they later GA'd and are superseded by 1.115.1. Patch
 **[v1.111.1](https://github.com/BerriAI/litellm/releases/tag/v1.111.1)**
 (2026-11-29) carries the same FinOps fix as LTS **1.108.21**: failed /
 pre-auth requests no longer write zero-cost spend-log and daily-usage rows.
 The live LTS patch is now
-**[1.108.35](https://github.com/BerriAI/litellm/releases/tag/v1.108.35)**
-(prior **1.108.34** / **1.108.21** / **1.108.20** / **1.108.17** in history — see the 1.108 LTS
+**[1.108.36](https://github.com/BerriAI/litellm/releases/tag/v1.108.36)**
+(prior **1.108.35** / **1.108.34** / **1.108.21** / **1.108.20** / **1.108.17** in history — see the 1.108 LTS
 section). daari already skips usage and spend rows for pre-authentication
 refusals (`tests/unit/test_preauth_spend_skip.py`). The earlier
 [v1.111.0-rc.1](https://docs.litellm.ai/release_notes/v1.111.0rc1/v1-111-0-rc-1)
@@ -685,10 +697,11 @@ Ollama `/api/chat` and `/v1/decisions` are unchanged. Hermetic fence:
 LiteLLM
 **[v1.115.0](https://github.com/BerriAI/litellm/releases/tag/v1.115.0)**
 went **stable** on 2026-12-22, ending the rc hold; it is **GA** and was
-the **stable comparison floor** until **1.115.1** shipped. **1.116.0-rc.1** stays a
-**prerelease hold**, not a promoted floor. Prior floor **1.111.0** is
+the **stable comparison floor** until **1.115.1** shipped; the floor is now
+**1.116.0**. **1.116.0-rc.1** was a **prerelease hold** then and is superseded
+by that GA. Prior floor **1.111.0** is
 history (see above). The live LTS patch is now
-**[1.108.35](https://github.com/BerriAI/litellm/releases/tag/v1.108.35)**.
+**[1.108.36](https://github.com/BerriAI/litellm/releases/tag/v1.108.36)**.
 Interim stable lines **1.112–1.114** shipped scheduled pricing
 (`scheduled_pricing`), ITPM/OTPM + LDAP sync, spend-reconciliation flags,
 `stream_ttft_timeout`, and the MCP/OAuth SSRF wave — context, not a
@@ -724,15 +737,15 @@ separate floor. Feature set mapped to daari parity / non-goals:
   **not** ship Antigravity as an L6 slot unless an operator already
   points a generic OpenAI-compat backend at it.
 
-## LiteLLM 1.115.1 GA (stable comparison floor)
+## LiteLLM 1.115.1 GA (history)
 
 LiteLLM
 **[v1.115.1](https://github.com/BerriAI/litellm/releases/tag/v1.115.1)**
-went **stable** on 2026-12-25, patching the 1.115.0 floor; it is **GA** and the
-current **stable comparison floor**. **1.116.0-rc.1** stays a
-**prerelease hold**, not a promoted floor. Prior floor **1.115.0** is
-history (see above). The live LTS patch is
-**[1.108.35](https://github.com/BerriAI/litellm/releases/tag/v1.108.35)**.
+went **stable** on 2026-12-25, patching the 1.115.0 floor; it is **GA** and was the
+**stable comparison floor** until **1.116.0** shipped. **1.116.0-rc.1** was a
+**prerelease hold** then and is superseded by that GA. Prior floor **1.115.0** is
+history (see above). The live LTS patch is now
+**[1.108.36](https://github.com/BerriAI/litellm/releases/tag/v1.108.36)** (prior **1.108.35** in history).
 Sibling patch train **[1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)**
 landed the same night — context, not a separate floor. Feature set
 mapped to daari parity / non-goals:
@@ -754,5 +767,38 @@ mapped to daari parity / non-goals:
 - **Entra SCIM `attribute_mapping.userName: user_id`** so Entra SCIM
   updates stop hitting `DuplicateTargetEntries`. daari maps IdP claims
   via `enterprise.sso`; hosted SCIM directory sync is a watch row.
+
+## LiteLLM 1.116.0 GA (stable comparison floor)
+
+LiteLLM
+**[v1.116.0](https://github.com/BerriAI/litellm/releases/tag/v1.116.0)**
+went **stable** on 2026-12-29, ending the rc hold; it is **GA** and the
+current **stable comparison floor**. **1.117.0-rc.1** stays a
+**prerelease hold**, not a promoted floor. Prior floors **1.115.1** /
+**1.115.0** are history (see above). The live LTS patch is
+**[1.108.36](https://github.com/BerriAI/litellm/releases/tag/v1.108.36)**.
+Feature set mapped to daari parity / non-goals:
+
+- **Guardrails on `/v1/systemone` and `/v1/decisions`.** daari already
+  screens input and answer text on both routes through its input and
+  output guardrails ([#1476](https://github.com/naveenreddyalka/daari/issues/1476)) and ships `kind: decision` rules
+  ([#1589](https://github.com/naveenreddyalka/daari/issues/1589)).
+- **`/key/regenerate` race grace period.** daari already rotates a virtual
+  key's secret under the same identity with an overlap window, 24h by
+  default ([#377](https://github.com/naveenreddyalka/daari/issues/377)). Per-key / team `allowed_ips` remains in place
+  ([#2144](https://github.com/naveenreddyalka/daari/issues/2144)).
+- **`supported_endpoints` on `GET /v1/models`**
+  ([#59859](https://github.com/BerriAI/litellm/pull/59859)). daari tracks the same field on its model cards in
+  [#2818](https://github.com/naveenreddyalka/daari/issues/2818).
+- **Streamed refusals kept**
+  ([#58564](https://github.com/BerriAI/litellm/pull/58564)). daari tracks `refusal` passthrough in [#2816](https://github.com/naveenreddyalka/daari/issues/2816).
+- **Ollama in-stream errors raised**
+  ([#58670](https://github.com/BerriAI/litellm/pull/58670)). daari tracks raising on Ollama `error` chunks in [#2815](https://github.com/naveenreddyalka/daari/issues/2815).
+- **Native Ollama penalties**
+  ([#59234](https://github.com/BerriAI/litellm/pull/59234)). daari tracks forwarding `frequency_penalty` and
+  `presence_penalty` natively in [#2817](https://github.com/naveenreddyalka/daari/issues/2817).
+- **`LITELLM_SALT_KEY` rotation at boot** and **spend-queue accounting by
+  default** are LiteLLM control-plane changes. Both stay watch rows for
+  daari.
 
 Measured on the same Ollama corpus: [benchmark vs LiteLLM](benchmark-vs-litellm.md). Short matrix: [compare](compare.md).

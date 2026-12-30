@@ -1,4 +1,4 @@
-"""Hermetic pin: LiteLLM 1.115.1 / 1.108.35, Ollama 0.40.26, vLLM 0.36.0 (#2745)."""
+"""Hermetic pin: LiteLLM 1.115.1 / 1.108.35 history, Ollama 0.40.26, vLLM 0.36.0 (#2745, #2819)."""
 
 from __future__ import annotations
 
@@ -21,14 +21,15 @@ def _markdown_section(text: str, heading_prefix: str) -> str:
     return text[start:] if nxt < 0 else text[start : start + len(heading_prefix) + nxt]
 
 
-def test_compare_litellm_promotes_1151_stable_floor() -> None:
+def test_compare_litellm_keeps_1151_as_history() -> None:
     text = COMPARE.read_text(encoding="utf-8")
     section = _markdown_section(text, "## LiteLLM 1.115.1")
     lower = section.lower()
     assert "1.115.1" in section
     assert "releases/tag/v1.115.1" in text
     assert "2026-12-25" in section
-    assert "ga" in lower or "stable" in lower
+    assert "history" in lower
+    assert "1.116.0" in section
     assert "stable comparison floor" in lower
     assert "thinking block" in lower or "invalid signature" in lower
     assert "/ui" in section and "404" in section
@@ -41,7 +42,7 @@ def test_compare_litellm_promotes_1151_stable_floor() -> None:
     assert "1.115.1" in older
 
 
-def test_compare_litellm_promotes_lts_floor_to_10835() -> None:
+def test_compare_litellm_keeps_lts_10835_as_history() -> None:
     text = COMPARE.read_text(encoding="utf-8")
     section = _markdown_section(text, "## LiteLLM 1.108")
     lower = section.lower()
