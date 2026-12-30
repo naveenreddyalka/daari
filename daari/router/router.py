@@ -1380,6 +1380,41 @@ class Router:
             response.daari_meta.warning = outbound.warning
         return response
 
+    def _output_guardrails_active(self, request: InternalRequest | None) -> bool:
+        engine = self._guardrails_for(request)
+        return (
+            engine is not None
+            and bool(getattr(engine, "enabled", False))
+            and bool(getattr(engine, "output_rules", None))
+        )
+
+    async def _apply_stream_output_policy(
+        self, response: InternalResponse, request: InternalRequest
+    ) -> InternalResponse:
+        """Output guardrails for complete answers on early stream exits (#2821).
+
+        Cached and shared answers may be raw, so every exit scans with the
+        caller's own rules. The copy keeps the stored entry untouched.
+        """
+        if not self._output_guardrails_active(request):
+            return response
+        return await self._apply_output_policy_async(
+            response.model_copy(deep=True), request=request
+        )
+
+    async def _scan_stream_text(
+        self, text: str, request: InternalRequest, *, tier: str, model: str | None = None
+    ) -> str:
+        if not text.strip() or not self._output_guardrails_active(request):
+            return text
+        response = InternalResponse(
+            content=text,
+            model=model or request.model or "daari",
+            daari_meta=DaariMeta(tier=tier, executor="ollama" if tier != "L6" else "frontier"),
+        )
+        scanned = await self._apply_output_policy_async(response, request=request)
+        return scanned.content
+
     async def route(self, request: InternalRequest) -> InternalResponse:
         from daari.router.deadline import (
             bind_request_deadline,
@@ -3114,6 +3149,7 @@ class Router:
             add_step("escalate", to="L6", reason="web_search_required")
             log_gateway_event("web_search_required", {"to": "L6", "stream": True})
             served = await self._serve_web_search_frontier(stream_request, started)
+            served = await self._apply_stream_output_policy(served, request)
             outcome.note("L6", draft=False)
             if served.daari_meta.dropped_params:
                 outcome.dropped_params = list(served.daari_meta.dropped_params)
@@ -3130,6 +3166,7 @@ class Router:
             add_step("escalate", to="L6", reason="multi_agent_required")
             log_gateway_event("multi_agent_required", {"to": "L6", "stream": True})
             served = await self._serve_multi_agent_frontier(stream_request, started)
+            served = await self._apply_stream_output_policy(served, request)
             outcome.note("L6", draft=False)
             if served.daari_meta.dropped_params:
                 outcome.dropped_params = list(served.daari_meta.dropped_params)
@@ -3153,7 +3190,8 @@ class Router:
                     "stream_deterministic_tier", {"tier": tier, "model": client_model}
                 )
                 outcome.note(tier, cache_hit=deterministic.daari_meta.cache_hit)
-                for chunk in terminal_stream(deterministic.content):
+                guarded = await self._apply_stream_output_policy(deterministic, request)
+                for chunk in terminal_stream(guarded.content):
                     yield chunk
                 latency_ms = int((time.perf_counter() - started) * 1000)
                 if self.usage_ledger is not None:
@@ -3190,8 +3228,9 @@ class Router:
                     )
                 log_gateway_event("stream_cache_hit", {"tier": "L0", "model": client_model})
                 outcome.note("L0", cache_hit=True)
+                guarded = await self._apply_stream_output_policy(cached, request)
                 yield f"data: {json.dumps(chunk_payload(delta={'role': 'assistant'}))}\n\n"
-                yield f"data: {json.dumps(chunk_payload(delta={'content': cached.content}))}\n\n"
+                yield f"data: {json.dumps(chunk_payload(delta={'content': guarded.content}))}\n\n"
                 yield f"data: {json.dumps(chunk_payload(delta={}, finish_reason='stop'))}\n\n"
                 yield usage_chunk(len(cached.content), stream_tier="L0")
                 yield "data: [DONE]\n\n"
@@ -3219,8 +3258,9 @@ class Router:
                         )
                     log_gateway_event("stream_cache_hit", {"tier": "L0-org", "model": client_model})
                     outcome.note("L0-org", cache_hit=True)
+                    guarded = await self._apply_stream_output_policy(org_l0_hit, request)
                     yield f"data: {json.dumps(chunk_payload(delta={'role': 'assistant'}))}\n\n"
-                    yield f"data: {json.dumps(chunk_payload(delta={'content': org_l0_hit.content}))}\n\n"
+                    yield f"data: {json.dumps(chunk_payload(delta={'content': guarded.content}))}\n\n"
                     yield f"data: {json.dumps(chunk_payload(delta={}, finish_reason='stop'))}\n\n"
                     yield usage_chunk(len(org_l0_hit.content), stream_tier="L0-org")
                     yield "data: [DONE]\n\n"
@@ -3271,8 +3311,9 @@ class Router:
                         )
                     log_gateway_event("stream_cache_hit", {"tier": "L1", "model": client_model})
                     outcome.note("L1", cache_hit=True)
+                    guarded = await self._apply_stream_output_policy(nearest_response, request)
                     yield f"data: {json.dumps(chunk_payload(delta={'role': 'assistant'}))}\n\n"
-                    yield f"data: {json.dumps(chunk_payload(delta={'content': nearest_response.content}))}\n\n"
+                    yield f"data: {json.dumps(chunk_payload(delta={'content': guarded.content}))}\n\n"
                     yield f"data: {json.dumps(chunk_payload(delta={}, finish_reason='stop'))}\n\n"
                     yield usage_chunk(len(nearest_response.content), stream_tier="L1")
                     yield "data: [DONE]\n\n"
@@ -3330,8 +3371,9 @@ class Router:
                         {"tier": "L0", "model": client_model, "singleflight": True},
                     )
                     outcome.note("L0", cache_hit=True)
+                    guarded = await self._apply_stream_output_policy(shared, request)
                     yield f"data: {json.dumps(chunk_payload(delta={'role': 'assistant'}))}\n\n"
-                    yield f"data: {json.dumps(chunk_payload(delta={'content': shared.content}))}\n\n"
+                    yield f"data: {json.dumps(chunk_payload(delta={'content': guarded.content}))}\n\n"
                     yield f"data: {json.dumps(chunk_payload(delta={}, finish_reason='stop'))}\n\n"
                     yield usage_chunk(len(shared.content), stream_tier="L0")
                     yield "data: [DONE]\n\n"
@@ -3416,6 +3458,7 @@ class Router:
                             if fallback is None:
                                 raise
                             # Buffered L6 answer when no local host can stream.
+                            fallback = await self._apply_stream_output_policy(fallback, request)
                             yield f"data: {json.dumps(chunk_payload(delta={'role': 'assistant'}))}\n\n"
                             if fallback.content:
                                 yield f"data: {json.dumps(chunk_payload(delta={'content': fallback.content}))}\n\n"
@@ -3427,9 +3470,10 @@ class Router:
                                 fallback, prompt_chars
                             )
                             yield usage_chunk(
-                                prompt_tokens=stream_in,
-                                completion_tokens=stream_out,
-                                estimated=usage_estimated,
+                                len(fallback.content),
+                                tokens=None if usage_estimated else (stream_in, stream_out),
+                                stream_tier="L6",
+                                served=fallback,
                             )
                             yield "data: [DONE]\n\n"
                             latency_ms = int((time.perf_counter() - started) * 1000)
@@ -3437,7 +3481,6 @@ class Router:
                                 "L6",
                                 cache_hit=False,
                                 latency_ms=latency_ms,
-                                model=fallback.daari_meta.model or fallback.model,
                             )
                             if self.usage_ledger is not None:
                                 self._settle_stream_inference_geo(request, fallback)
@@ -3609,10 +3652,12 @@ class Router:
                         # Text-only midstream continue (#2003). After any
                         # tool_calls delta, refuse continue and fail closed
                         # like last-tier incomplete (LiteLLM #51683 / #2303).
+                        # Off under output rules: a value split at the seam escapes (#2821).
                         can_midstream_continue = (
                             content_sent
                             and not tool_calls_sent
                             and getattr(self, "stream_fallback_continue", False)
+                            and not self._output_guardrails_active(request)
                             and (
                                 tier_index < len(tier_chain) - 1
                                 or self._can_stream_continue_frontier(stream_request)
@@ -3674,6 +3719,16 @@ class Router:
                         elif refuse_after_tool_calls or (
                             content_sent and tier_index >= len(tier_chain) - 1
                         ):
+                            partial = "".join(tier_text_parts)
+                            if not tool_calls_sent:
+                                guarded_text = await self._scan_stream_text(
+                                    partial, request, tier=tier, model=ollama_model
+                                )
+                                if guarded_text != partial:
+                                    pending_chunks = [
+                                        role_chunk,
+                                        f"data: {json.dumps(chunk_payload(delta={'content': guarded_text}))}\n\n",
+                                    ]
                             for chunk in pending_chunks:
                                 yield chunk
                             log_gateway_event(
@@ -4435,6 +4490,8 @@ class Router:
         """True when mid-stream continue may hop to L6 (#2003)."""
         if not getattr(self, "stream_fallback_continue", False):
             return False
+        if self._output_guardrails_active(request):
+            return False
         if not self.frontier_enabled or self.frontier is None:
             return False
         if getattr(request.meta, "no_frontier", False):
@@ -4479,6 +4536,7 @@ class Router:
 
         relayed: list[str] = []
         relayed_finish: str | None = None
+        hold_for_scan = self._output_guardrails_active(request)
         try:
             guard_upstream("L6")
             l6_request = await self._frontier_request(request)
@@ -4494,8 +4552,12 @@ class Router:
                 if not delta:
                     continue
                 relayed.append(delta)
-                yield f"data: {json.dumps(chunk_payload(delta={'content': delta}))}\n\n"
+                if not hold_for_scan:
+                    yield f"data: {json.dumps(chunk_payload(delta={'content': delta}))}\n\n"
         except Exception as exc:
+            if hold_for_scan and relayed:
+                held = await self._scan_stream_text("".join(relayed), request, tier="L6")
+                yield f"data: {json.dumps(chunk_payload(delta={'content': held}))}\n\n"
             log_gateway_event(
                 "stream_incomplete",
                 {
@@ -4527,6 +4589,9 @@ class Router:
             return
 
         relayed_text = "".join(relayed)
+        if hold_for_scan and relayed_text:
+            relayed_text = await self._scan_stream_text(relayed_text, request, tier="L6")
+            yield f"data: {json.dumps(chunk_payload(delta={'content': relayed_text}))}\n\n"
         from daari.router.stream_terminal import resolve_stream_finish_reason
 
         finish_reason = resolve_stream_finish_reason(relayed_finish)
@@ -5026,7 +5091,8 @@ class Router:
                 tier = deterministic.daari_meta.tier
                 log_gateway_event("anthropic_stream_deterministic_tier", {"tier": tier})
                 outcome.note(tier, cache_hit=deterministic.daari_meta.cache_hit)
-                for event in terminal_events(deterministic.content, tier):
+                guarded = await self._apply_stream_output_policy(deterministic, request)
+                for event in terminal_events(guarded.content, tier):
                     yield event
                 if self.usage_ledger is not None:
                     self.usage_ledger.record(
@@ -5062,7 +5128,8 @@ class Router:
                     )
                 log_gateway_event("anthropic_stream_cache_hit", {"tier": "L0"})
                 outcome.note("L0", cache_hit=True)
-                for event in terminal_events(cached.content, "L0"):
+                guarded = await self._apply_stream_output_policy(cached, request)
+                for event in terminal_events(guarded.content, "L0"):
                     yield event
                 return
 
@@ -5086,7 +5153,8 @@ class Router:
                         )
                     log_gateway_event("anthropic_stream_cache_hit", {"tier": "L0-org"})
                     outcome.note("L0-org", cache_hit=True)
-                    for event in terminal_events(org_l0_hit.content, "L0-org"):
+                    guarded = await self._apply_stream_output_policy(org_l0_hit, request)
+                    for event in terminal_events(guarded.content, "L0-org"):
                         yield event
                     return
 
@@ -5158,6 +5226,7 @@ class Router:
                                 user_id=request.meta.user,
                             )
                         outcome.note("L6")
+                        fallback = await self._apply_stream_output_policy(fallback, request)
                         for event in terminal_events(
                             fallback.content,
                             "L6",
@@ -5460,6 +5529,28 @@ class Router:
                     elif tier_index < len(tier_chain) - 1:
                         pass
                     elif any_output:
+                        partial = "".join(tier_text_parts)
+                        if not tool_use_sent:
+                            guarded_text = await self._scan_stream_text(
+                                partial, request, tier=tier, model=model_name
+                            )
+                            if guarded_text != partial:
+                                pending = [
+                                    message_start,
+                                    text_block_start(0),
+                                    sse(
+                                        "content_block_delta",
+                                        {
+                                            "type": "content_block_delta",
+                                            "index": 0,
+                                            "delta": {"type": "text_delta", "text": guarded_text},
+                                            "daari_meta": meta,
+                                        },
+                                    ),
+                                ]
+                                block_index = 0
+                                thinking_block_open = False
+                                text_block_open = True
                         for event in pending:
                             yield event
                         if thinking_block_open:

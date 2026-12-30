@@ -11731,6 +11731,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2815 -->
 **Status:** Done (2026-12-30). `OllamaExecutor.stream()` raises `OllamaStreamError` (an `OllamaRequestError`) when an HTTP 200 stream carries a non-empty `error` field. Both stream consumers then record a host breaker failure, fail over with the real cause in `stream_attempt_failed`, return the stream-error frame on the last tier, and keep the Ollama error text on the mid-stream continue and `stream_incomplete` paths. Covered by `tests/unit/test_ollama_stream_error_chunk.py` and `tests/integration/test_gateway_flow.py`.
 
+### Output guardrails on every stream exit ([#2821](https://github.com/naveenreddyalka/daari/issues/2821))
+
+<!-- tracking:#2821 -->
+**Status:** Done (2026-12-30). Streamed cache hits (L0, org L0, L1, singleflight), `web_search_options`, `multi_agent.enabled`, deterministic tiers, `local_pool.frontier_fallback`, and partial text from failed streams now pass through the caller's output guardrails before any text is sent. Stored cache entries stay unchanged, and `stream_fallback_continue` is inactive while output rules apply. The OpenAI stream pool-fallback path also no longer crashes on invalid `usage_chunk` and `metrics.record` arguments. Covered by `tests/unit/test_stream_policy_parity.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
