@@ -22,7 +22,7 @@ def test_dropped_param_names_stable_order():
         n=3,
         presence_penalty=0.5,
     ).dropped_param_names()
-    assert names == ["presence_penalty", "n", "logprobs", "store"]
+    assert names == ["n", "logprobs", "store"]
 
 
 def test_dropped_param_names_empty_when_nothing_unsupported():

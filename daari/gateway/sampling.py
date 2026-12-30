@@ -9,8 +9,8 @@ Three rules shape this module:
 
 - **Unset means absent.** Sending `None` for a parameter the client omitted would
   override the backend's own default, so unset keys never appear in a payload.
-- **What cannot be honored is reported.** Ollama has no `presence_penalty` and
-  returns one choice, so those become a `daari_meta.warning` rather than silence.
+- **What cannot be honored is reported.** Ollama returns one choice and has no
+  `logit_bias`, so those become a `daari_meta.warning` rather than silence.
 - **Only honored parameters split the cache.** A parameter that changed nothing
   about the answer must not fragment the cache; one that did must never collide.
 """
@@ -22,12 +22,6 @@ import json
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
-
-# OpenAI centres frequency_penalty on 0 over [-2, 2]; Ollama centres
-# repeat_penalty on 1.0. Neither documents an exact correspondence, so this is a
-# deliberate approximation: same direction, same "no penalty" point.
-_REPEAT_PENALTY_CENTRE = 1.0
-_REPEAT_PENALTY_SCALE = 0.5
 
 
 def _tool_function_name(entry: Any) -> str | None:
@@ -880,11 +874,11 @@ class SamplingParams(BaseModel):
             options["stop"] = list(self.stop)
         if self.seed is not None:
             options["seed"] = self.seed
+        # Native Ollama options on the same scale as OpenAI (#2817).
         if self.frequency_penalty is not None:
-            options["repeat_penalty"] = max(
-                0.0,
-                _REPEAT_PENALTY_CENTRE + self.frequency_penalty * _REPEAT_PENALTY_SCALE,
-            )
+            options["frequency_penalty"] = self.frequency_penalty
+        if self.presence_penalty is not None:
+            options["presence_penalty"] = self.presence_penalty
         return options
 
     def ollama_format(self) -> str | dict[str, Any] | None:
@@ -988,10 +982,14 @@ class SamplingParams(BaseModel):
             names.append("response_compaction")
         return names
 
-    def unsupported_locally(self) -> list[str]:
-        """Human-readable notes for parameters a local model cannot honor."""
+    def unsupported_locally(self, *, ollama: bool = True) -> list[str]:
+        """Human-readable notes for parameters a local model cannot honor.
+
+        ``ollama=False`` keeps the earlier `presence_penalty` report for MLX
+        and OpenAI-compat local backends (#2817).
+        """
         notes: list[str] = []
-        if self.presence_penalty is not None:
+        if not ollama and self.presence_penalty is not None:
             notes.append("presence_penalty has no local equivalent and was ignored")
         if self.n is not None and self.n > 1:
             notes.append(f"n {self.n} requested; daari returns a single choice")
@@ -1051,10 +1049,10 @@ class SamplingParams(BaseModel):
             notes.append("response_compaction requires an Ollama hop and was ignored")
         return notes
 
-    def dropped_param_names(self) -> list[str]:
+    def dropped_param_names(self, *, ollama: bool = True) -> list[str]:
         """Stable, comma-header-ready names for knobs local tiers cannot honor (#1013)."""
         names: list[str] = []
-        if self.presence_penalty is not None:
+        if not ollama and self.presence_penalty is not None:
             names.append("presence_penalty")
         if self.n is not None and self.n > 1:
             names.append("n")
@@ -1109,6 +1107,7 @@ class SamplingParams(BaseModel):
             "top_k",
             "seed",
             "frequency_penalty",
+            "presence_penalty",
             "reasoning_effort",
             "service_tier",
             "speed",

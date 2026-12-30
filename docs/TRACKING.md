@@ -11726,6 +11726,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2805 -->
 **Status:** Done (2026-12-30). When a master key is set, main-port `GET /metrics` returns 403 for virtual keys; the master key and optional `observability.metrics_token` still scrape. The token cannot call other endpoints. Sidecar `metrics_port` stays auth-free. Refused tenant scrapes audit `auth.metrics_forbidden` and increment `daari_rejects_total{kind="metrics_forbidden"}`. Doctor tips `metrics_scrape` when key/team metrics and virtual keys are on without a scrape token. Covered by `tests/unit/test_metrics_auth.py` and `tests/integration/test_gateway_flow.py`.
 
+### Native Ollama frequency and presence penalties ([#2817](https://github.com/naveenreddyalka/daari/issues/2817))
+
+<!-- tracking:#2817 -->
+**Status:** Done (2026-12-30). `SamplingParams.ollama_options()` sends `frequency_penalty` and `presence_penalty` to Ollama under their own names and no longer synthesizes `repeat_penalty`. `presence_penalty` is not reported as dropped on Ollama turns and now splits the cache key. MLX and OpenAI-compat local tiers keep their earlier behavior. Covered by `tests/unit/test_sampling_params.py`, `tests/unit/test_sampling_end_to_end.py`, and `tests/unit/test_dropped_params.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

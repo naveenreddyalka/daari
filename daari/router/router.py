@@ -1448,8 +1448,11 @@ class Router:
         # and that is exactly when a client most needs to know what else was
         # dropped.
         if response.daari_meta.tier != "L6":
-            unsupported = request.sampling.unsupported_locally()
-            dropped = list(request.sampling.dropped_param_names())
+            on_ollama = request.sampling.presence_penalty is None or self._served_by_ollama(
+                response
+            )
+            unsupported = request.sampling.unsupported_locally(ollama=on_ollama)
+            dropped = list(request.sampling.dropped_param_names(ollama=on_ollama))
             if getattr(request.meta, "compact_to_fit", None) is not None:
                 # compaction_trigger was honored on-box via compact_to_fit (#2514).
                 dropped = [name for name in dropped if name != "compaction_trigger"]
@@ -2973,6 +2976,12 @@ class Router:
 
         await self._refresh_warm_models()
         tier_chain = self._stream_tier_chain(request, profile)
+        if (
+            request.sampling.presence_penalty is not None
+            and tier_chain
+            and not self._tier_is_ollama(tier_chain[0])
+        ):
+            outcome.dropped_params = list(request.sampling.dropped_param_names(ollama=False))
         # Agent flows (tools passed through by the gateway, or tool history)
         # keep the full tool protocol; Ask flows get plain-text sanitization.
         agent_flow = bool(request.tools) or request.has_tool_calls_in_history
@@ -6252,6 +6261,24 @@ class Router:
         if tier == "L5":
             return self.ollama_l5
         return self.ollama_l3
+
+    def _tier_is_ollama(self, tier: str) -> bool:
+        """False when a local tier is served by MLX or an OpenAI-compat backend."""
+        from daari.router.openai_executor import OpenAICompatExecutor
+
+        if isinstance(self._executor_for_tier(tier), (MLXExecutor, OpenAICompatExecutor)):
+            return False
+        slots = self.local_pool.slots_for(tier) if self.local_pool is not None else []
+        return not (slots and all(slot.kind == "openai" for slot in slots))
+
+    def _served_by_ollama(self, response: InternalResponse) -> bool:
+        executor = response.daari_meta.executor
+        if executor == "ollama":
+            return True
+        if executor in {"mlx", "openai"}:
+            return False
+        # Cache hits and other non-model tiers follow the configured backend.
+        return self._tier_is_ollama(response.daari_meta.tier or "L3")
 
     _TIER_ORDER = ("L3", "L4", "L5")
 
