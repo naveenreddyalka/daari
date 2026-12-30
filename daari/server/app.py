@@ -800,7 +800,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 request.method == "GET"
                 and (
                     _budget_path
-                    in {"/v1/models", "/v1/audio/transcriptions/models", "/v1/rerank/models"}
+                    in {
+                        "/v1/models",
+                        "/v1/audio/transcriptions/models",
+                        "/v1/rerank/models",
+                        "/v1/budget",
+                    }
                     or _budget_path.startswith("/v1/models/")
                 )
             ) or (
@@ -1051,6 +1056,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                     "limit": float(key.user_daily_usd_cap),
                                 }
             request.state.auth_claims = claims
+            request.state.budget_statuses = statuses
+            request.state.budget_soft_ratio = float(
+                getattr(resolved.frontier, "soft_budget_ratio", 0.8) or 0.0
+            )
             # Throttled last_used_at stamp for virtual keys (#1545).
             from daari.observability.preauth_spend import is_preauth_refusal
 

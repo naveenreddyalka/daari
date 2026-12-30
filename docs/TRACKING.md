@@ -11716,6 +11716,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2807 -->
 **Status:** Done (2026-12-29). Input guardrail `redact` rewrites request messages, `kind: pii` works on input, streams send the redacted request, and `frontier.scrub_pii` covers tool-call arguments. Every rewrite also covers Anthropic replay text and status-bearing `tool_result` blocks. Covered by `tests/unit/test_guardrails.py`, `tests/unit/test_budget_client_ux.py`, and `tests/integration/test_gateway_flow.py`.
 
+### Caller-scoped budget status endpoint ([#2790](https://github.com/naveenreddyalka/daari/issues/2790))
+
+<!-- tracking:#2790 -->
+**Status:** Done (2026-12-29). `GET /v1/budget` returns the calling key's key, team, and app-group budget windows with spend, remaining headroom, reset time, and state. It stays open after a budget is exceeded and consumes no quota. Covered by `tests/unit/test_budget_status_endpoint.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

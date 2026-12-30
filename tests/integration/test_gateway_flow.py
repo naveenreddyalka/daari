@@ -8305,6 +8305,30 @@ async def test_messages_context_fields_pass_through_l6_and_are_dropped_locally(
 
 
 @pytest.mark.asyncio
+async def test_budget_status_endpoint_reports_caller_windows(settings, tmp_path):
+    """#2790: GET /v1/budget exposes the caller's windows and stays open when exceeded."""
+    from tests.unit.test_exhausted_key_discovery import _app_with_keys, _spend
+
+    application, store, ledger = _app_with_keys(settings, tmp_path)
+    key = store.create("caller", client_id="caller", daily_budget_usd=4.0)
+    _spend(ledger, "caller", 4.0)
+    headers = {"Authorization": f"Bearer {key.plaintext}"}
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        anonymous = await client.get("/v1/budget")
+        status = await client.get("/v1/budget", headers=headers)
+        chat = await client.post(
+            "/v1/chat/completions",
+            json={"model": "daari", "messages": [{"role": "user", "content": "hi"}]},
+            headers=headers,
+        )
+    assert anonymous.status_code == 401
+    assert status.status_code == 200, status.text
+    (row,) = status.json()["windows"]
+    assert row["state"] == "exceeded" and row["limit"] == 4.0
+    assert chat.status_code == 402
+
+
+@pytest.mark.asyncio
 async def test_image_only_messages_skips_decision_guardrail(settings, monkeypatch):
     """#2804: no-text requests pass decision guardrails even when the backend is down."""
     from daari.config.settings import GuardrailRuleSettings, GuardrailSettings

@@ -207,6 +207,17 @@ def render_api_reference() -> str:
             "return **501**. `daari events list` reads the same store (`--team`, `--kind`, "
             "`--limit`, `--cursor`).",
             "",
+            "## Caller budget status",
+            "",
+            "`GET /v1/budget` returns the calling key's enforced budget windows as "
+            "`{\"windows\": [...]}`. Each row has `window`, `quota` (`usd` or `requests`), "
+            "`scope` (`key`, `team`, or `app_group`), `spend`, `limit`, `remaining`, "
+            "`reset_at` (ISO 8601 UTC; `null` for lifetime windows), and `state` "
+            "(`ok`, `soft` past `frontier.soft_budget_ratio`, or `exceeded`). "
+            "The route stays available after a budget is exceeded, consumes no request "
+            "quota, and writes no usage row. Callers without windows get an empty list. "
+            "A degraded ledger adds `degraded: true` and `degrade_mode`.",
+            "",
             "## Key lockouts",
             "",
             "`GET /v1/daari/lockouts` (analyst / admin / master) lists currently locked "
