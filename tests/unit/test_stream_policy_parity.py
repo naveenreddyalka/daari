@@ -435,3 +435,341 @@ async def test_stream_does_not_escalate_when_confident(tmp_path):
     body = await _collect(router.stream_openai_chunks(_request("explain quantum decoherence")))
     assert frontier.calls == 0
     assert LOCAL_TEXT in _openai_text(body)
+
+
+# --- output guardrails on every stream exit (#2821) --------------------------
+
+LEAKY = f"the access key is {LEAKED_SECRET} keep it safe and sound for later"
+REDACTED = LEAKY.replace(LEAKED_SECRET, "<aws_key>")
+MODES = ["buffered", "incremental"]
+BOTH = ["openai", "anthropic"]
+EXITS = [
+    (surface, exit_)
+    for surface in BOTH
+    for exit_ in ("l0", "org_l0", "deterministic", "pool_fallback")
+] + [("openai", exit_) for exit_ in ("l1", "singleflight", "web_search", "multi_agent")]
+EXIT_IDS = [f"{surface}-{exit_}" for surface, exit_ in EXITS]
+
+
+def _output_engine(action="redact", mode="buffered", **rule) -> GuardrailEngine:
+    return GuardrailEngine(
+        enabled=True,
+        output_rules=[GuardrailRule(name="secrets", kind="secret", action=action, **rule)],
+        block_message="Blocked by policy.",
+        stream_mode=mode,
+    )
+
+
+def _answer(text=LEAKY, tier="L3") -> InternalResponse:
+    return InternalResponse(
+        content=text,
+        model="llama3.2:3b",
+        daari_meta=DaariMeta(tier=tier, executor="ollama", provider_id="ollama"),
+    )
+
+
+class _LeakyFrontier(_Frontier):
+    def __init__(self, text=LEAKY) -> None:
+        super().__init__()
+        self.text = text
+        self.stream_calls = 0
+
+    async def execute(self, request, escalated_from=None, local_confidence=None):
+        self.calls += 1
+        return _answer(self.text, "L6")
+
+    async def stream(self, request, escalated_from=None, local_confidence=None):
+        self.stream_calls += 1
+        yield self.text
+
+
+class _OrgCache:
+    def __init__(self, hit) -> None:
+        self.hit = hit
+
+    async def get_l0(self, request):
+        return self.hit
+
+    def __getattr__(self, name):
+        async def noop(*args, **kwargs):
+            return None
+
+        return noop
+
+
+class _Dying(_Executor):
+    async def stream(self, request, **kwargs):  # type: ignore[override]
+        self.stream_calls += 1
+        yield {"message": {"content": self.text}}
+        raise RuntimeError("died mid-stream")
+
+
+async def _stream(router, surface, request):
+    from daari.gateway.cost_headers import StreamOutcome
+
+    outcome = StreamOutcome()
+    if surface == "openai":
+        body = await _collect(router.stream_openai_chunks(request, outcome=outcome))
+        assert body.rstrip().endswith("data: [DONE]")
+        return _openai_text(body), body, outcome
+    body = await _collect(router.stream_anthropic_events(request, outcome=outcome))
+    assert _last_event(body) == "message_stop"
+    return _anthropic_text(body), body, outcome
+
+
+def _arm_exit(tmp_path, monkeypatch, exit_, **kwargs):
+    """Router wired so `request` leaves through `exit_` carrying LEAKY."""
+    from daari.router.local_pool import LocalBackendPool, LocalBackendSlot
+
+    executor = _Executor()
+    stored = _answer()
+    request = _request("explain quantum decoherence")
+    if exit_ == "deterministic":
+        request = _request("fetch https://example.com/page")
+    if exit_ in ("pool_fallback", "web_search", "multi_agent"):
+        stored = _answer(tier="L6")
+        frontier = _LeakyFrontier()
+
+        async def execute(req, escalated_from=None, local_confidence=None):
+            frontier.calls += 1
+            return stored
+
+        frontier.execute = execute
+        kwargs.update(frontier=frontier, frontier_enabled=True)
+    if exit_ == "pool_fallback":
+        slot = LocalBackendSlot(id="a", base_url="http://a", model="m", healthy=False)
+        kwargs.update(local_pool=LocalBackendPool(slots=[slot]), local_pool_frontier_fallback=True)
+    if exit_ == "org_l0":
+        kwargs["org_cache_client"] = _OrgCache(stored)
+    router = _router(tmp_path, executor, l0_enabled=True, **kwargs)
+    if exit_ == "l0":
+        router.cache.put(request, stored)
+        monkeypatch.setattr(router.cache, "get", lambda *a, **k: stored)
+    elif exit_ == "l1":
+
+        async def nearest(*a, **k):
+            return stored, 1.0, "explain quantum decoherence"
+
+        monkeypatch.setattr(router.semantic_cache, "nearest_with_source", nearest)
+    elif exit_ == "singleflight":
+        import asyncio
+
+        fut = asyncio.get_running_loop().create_future()
+        fut.set_result(stored)
+        monkeypatch.setattr(router._l0_singleflight, "begin", lambda key: (fut, False))
+    elif exit_ == "deterministic":
+
+        async def fetch(*a, **k):
+            return stored
+
+        monkeypatch.setattr(router, "_run_live_fetch", fetch)
+    elif exit_ == "web_search":
+        request.sampling.web_search_options = {"search_context_size": "low"}
+    elif exit_ == "multi_agent":
+        request.sampling.multi_agent = {"enabled": True}
+    return router, request, stored, executor
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize(("surface", "exit_"), EXITS, ids=EXIT_IDS)
+async def test_stream_exit_redacts(tmp_path, monkeypatch, surface, exit_, mode):
+    router, request, stored, executor = _arm_exit(
+        tmp_path, monkeypatch, exit_, guardrails=_output_engine(mode=mode)
+    )
+    text, body, _ = await _stream(router, surface, request)
+    assert executor.stream_calls == 0
+    assert text == REDACTED
+    assert LEAKED_SECRET not in body
+    assert stored.content == LEAKY
+    assert sum(router.metrics.guardrails.values()) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("surface", "exit_"), EXITS, ids=EXIT_IDS)
+async def test_stream_exit_unchanged_without_output_rules(tmp_path, monkeypatch, surface, exit_):
+    engine = GuardrailEngine(
+        enabled=True, input_rules=[GuardrailRule(name="x", pattern="nope", action="block")]
+    )
+    router, request, _, executor = _arm_exit(tmp_path, monkeypatch, exit_, guardrails=engine)
+    text, _, _ = await _stream(router, surface, request)
+    assert executor.stream_calls == 0
+    assert text == LEAKY
+    assert not router.metrics.guardrails
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize(("surface", "exit_"), EXITS, ids=EXIT_IDS)
+@pytest.mark.parametrize("kind", ["block", "warn", "decision"])
+async def test_stream_exit_matches_route_actions(
+    tmp_path, monkeypatch, surface, exit_, mode, kind
+):
+    from daari.enterprise.audit import AuditLog
+    from tests.unit.test_guardrails_decision import _engine_with_decision, _mock_client
+
+    steps: list[str] = []
+    monkeypatch.setattr("daari.router.router.add_step", lambda step, **k: steps.append(step))
+    if kind == "decision":
+        engine = _engine_with_decision(client=_mock_client(0.95))
+        engine.output_rules, engine.input_rules = engine.input_rules, []
+        engine.block_message = "Denied by judge."
+        engine.stream_mode = mode
+        expected, action = "Denied by judge.", "block"
+    elif kind == "block":
+        engine = _output_engine("block", mode, message="Custom denial.")
+        expected, action = "Custom denial.", "block"
+    else:
+        engine = _output_engine("warn", mode)
+        expected, action = LEAKY, "warn"
+    audit = AuditLog(tmp_path / "audit.db")
+    router, request, stored, _ = _arm_exit(
+        tmp_path, monkeypatch, exit_, guardrails=engine, audit=audit
+    )
+    text, _, _ = await _stream(router, surface, request)
+    assert text == expected
+    assert stored.content == LEAKY
+    assert stored.daari_meta.warning != "guardrail:secrets"
+    assert [(k.split(":")[0], v) for k, v in router.metrics.guardrails.items()] == [(action, 1)]
+    assert steps.count("guardrail") == 1
+    if action == "warn":
+        assert steps.count("guardrail_warning") == 1
+    rows = [r for r in audit.list() if r["action"] == "guardrail.blocked"]
+    assert len(rows) == (1 if action == "block" else 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("surface", BOTH)
+@pytest.mark.parametrize("action", ["redact", "block"])
+async def test_stream_after_non_stream_never_leaks(tmp_path, surface, action):
+    executor = _Executor(text=LEAKY)
+    router = _router(tmp_path, executor, l0_enabled=True, guardrails=_output_engine(action))
+    first = await router.route(_request("give me the key"))
+    assert LEAKED_SECRET not in first.content
+    assert router.cache.get(_request("give me the key")).content == LEAKY
+    text, _, outcome = await _stream(router, surface, _request("give me the key"))
+    assert outcome.tier == "L0" and executor.stream_calls == 0
+    assert text == first.content
+    assert router.cache.get(_request("give me the key")).content == LEAKY
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("surface", BOTH)
+async def test_stream_cache_hit_applies_caller_profile(tmp_path, surface):
+    executor = _Executor(text=LEAKY)
+    router = _router(
+        tmp_path,
+        executor,
+        l0_enabled=True,
+        guardrail_profiles={"strict": _output_engine("block")},
+    )
+    first = await router.route(_request("give me the key"))
+    assert first.content == LEAKY
+    strict = _request("give me the key", guardrail_profile="strict")
+    text, _, outcome = await _stream(router, surface, strict)
+    assert outcome.tier == "L0"
+    assert text == "Blocked by policy."
+    text, _, outcome = await _stream(router, surface, _request("give me the key"))
+    assert outcome.tier == "L0" and text == LEAKY
+
+
+@pytest.mark.asyncio
+async def test_pool_fallback_publishes_scanned_singleflight_result(tmp_path, monkeypatch):
+    router, request, _, _ = _arm_exit(
+        tmp_path, monkeypatch, "pool_fallback", guardrails=_output_engine()
+    )
+    published = []
+    finish = router._l0_singleflight.finish
+
+    def spy(key, fut, **kwargs):
+        published.append(kwargs.get("result"))
+        return finish(key, fut, **kwargs)
+
+    monkeypatch.setattr(router._l0_singleflight, "finish", spy)
+    await _stream(router, "openai", request)
+    assert [r.content for r in published] == [REDACTED]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("surface", BOTH)
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [("redact", REDACTED), ("block", "Blocked by policy."), ("warn", LEAKY)],
+    ids=["redact", "block", "warn"],
+)
+async def test_failed_stream_partial_is_scanned(tmp_path, surface, mode, action, expected):
+    router = _router(tmp_path, _Dying(LEAKY), guardrails=_output_engine(action, mode))
+    text, body, _ = await _stream(router, surface, _request("give me the key"))
+    assert text == expected
+    assert "stream_incomplete" in body and "died mid-stream" in body
+    assert sum(router.metrics.guardrails.values()) == 1
+    if surface == "anthropic":
+        assert body.count("event: content_block_start") == body.count(
+            "event: content_block_stop"
+        ) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("hop", ["local", "frontier"])
+async def test_stream_continue_never_leaks_under_output_rules(tmp_path, mode, hop):
+    dying = _Dying(LEAKY)
+    frontier = _LeakyFrontier()
+    kwargs = {"frontier": frontier, "frontier_enabled": True} if hop == "frontier" else {}
+    router = _router(
+        tmp_path,
+        dying,
+        guardrails=_output_engine(mode=mode),
+        stream_fallback_continue=True,
+        **kwargs,
+    )
+    if hop == "local":
+        router.ollama_l3 = _Executor(LEAKY)
+    tier = "L4" if hop == "local" else "L3"
+    text, body, _ = await _stream(
+        router, "openai", _request("explain quantum decoherence", tier_override=tier)
+    )
+    assert LEAKED_SECRET not in body
+    assert text == REDACTED
+    assert frontier.stream_calls == 0
+    assert sum(router.metrics.guardrails.values()) == 1
+
+
+@pytest.mark.asyncio
+async def test_frontier_continue_hop_scans_when_reached(tmp_path):
+    frontier = _LeakyFrontier()
+    router = _router(
+        tmp_path,
+        _Dying("partial "),
+        guardrails=_output_engine(),
+        stream_fallback_continue=True,
+        frontier=frontier,
+        frontier_enabled=True,
+    )
+    from daari.gateway.cost_headers import StreamOutcome
+
+    body = await _collect(
+        router._stream_openai_frontier_continue(
+            _request("hello"),
+            chunk_payload=lambda **k: {"choices": [k]},
+            usage_chunk=lambda *a, **k: "",
+            outcome=StreamOutcome(),
+            started=0.0,
+            draft_used=False,
+            finish_trace=lambda tier: None,
+            from_tier="L3",
+        )
+    )
+    assert _openai_text(body) == REDACTED
+    assert body.endswith("data: [DONE]\n\n")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("surface", BOTH)
+async def test_main_stream_path_scans_once(tmp_path, surface, mode):
+    router = _router(tmp_path, _Executor(LEAKY), l0_enabled=True, guardrails=_output_engine("warn", mode))
+    text, _, _ = await _stream(router, surface, _request("give me the key"))
+    assert text == LEAKY
+    assert sum(router.metrics.guardrails.values()) == 1
