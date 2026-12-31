@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import random
 import re
 import time
 import uuid
+from fnmatch import fnmatchcase
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -596,6 +598,7 @@ class Router:
         tier_shadow_sample_rate: float = 0.0,
         tier_shadow_compare_tier: str = "",
         tier_shadow_daily_usd: float = 0.0,
+        shadow_rules: list[Any] | None = None,
         latency_budget_ms: int = 0,
         request_deadline_seconds: float | None = None,
         ttft_aware: bool = False,
@@ -737,6 +740,7 @@ class Router:
         self.tier_shadow_compare_tier = (tier_shadow_compare_tier or "").upper()
         self.tier_shadow_daily_usd = max(0.0, float(tier_shadow_daily_usd))
         self._tier_shadow_spend: tuple[str, float] = ("", 0.0)
+        self.shadow_rules = self._normalize_shadow_rules(shadow_rules)
         self.l1_draft_threshold = l1_draft_threshold
         self.context_optimizer_enabled = context_optimizer_enabled
         self.context_max_history = context_max_history
@@ -1597,6 +1601,7 @@ class Router:
             response.daari_meta.tee_enforced = "on_box" if on_box else "frontier"
             if on_box:
                 add_step("tee_on_box", tier=response.daari_meta.tier)
+        self._maybe_shadow_rules(request, profile, response)
         add_step(
             "served",
             tier=response.daari_meta.tier,
@@ -2444,6 +2449,207 @@ class Router:
                 agreed=agreed,
             )
             self.metrics.record_tier_shadow(agreed=agreed)
+        except Exception:
+            pass
+
+    # --- Shadow routing rules (#2782) ---------------------------------------
+
+    @staticmethod
+    def _normalize_shadow_rules(rules: list[Any] | None) -> list[dict[str, Any]]:
+        normalized: list[dict[str, Any]] = []
+        for raw in rules or []:
+            if hasattr(raw, "model_dump"):
+                item = raw.model_dump()
+            elif isinstance(raw, dict):
+                item = dict(raw)
+            else:
+                continue
+            source = str(item.get("source") or "").strip()
+            target = str(item.get("target") or "").strip()
+            if not source or not target:
+                continue
+            upper = target.upper()
+            if upper in {"L3", "L4", "L5", "L6"}:
+                target = upper
+            rule_id = str(item.get("id") or "").strip() or f"{source}->{target}"
+            try:
+                sample = float(item.get("sample_percent") or 0.0)
+            except (TypeError, ValueError):
+                sample = 0.0
+            normalized.append(
+                {
+                    "id": rule_id,
+                    "source": source,
+                    "target": target,
+                    "sample_percent": max(0.0, min(100.0, sample)),
+                }
+            )
+        return normalized
+
+    @staticmethod
+    def _shadow_rule_bucket(session_id: str, rule_id: str) -> int:
+        digest = hashlib.sha256(f"{rule_id}\0{session_id}".encode()).digest()
+        return int.from_bytes(digest[:4], "big") % 100
+
+    def _shadow_rule_session_id(self, request: InternalRequest) -> str:
+        session_id = str(getattr(request.meta, "session_id", None) or "").strip()
+        if session_id:
+            return session_id
+        user = str(getattr(request.meta, "user", None) or "").strip()
+        if user:
+            return user
+        first = next(
+            (message.content or "" for message in request.messages if message.role == "user"),
+            "",
+        )
+        return hashlib.sha256(first.encode()).hexdigest()[:16]
+
+    def _shadow_rule_source_names(
+        self, request: InternalRequest, response: InternalResponse
+    ) -> list[str]:
+        names = [
+            request.model or "",
+            response.model or "",
+            getattr(response.daari_meta, "model", None) or "",
+        ]
+        return [name for name in names if name]
+
+    def _select_shadow_rule(
+        self, request: InternalRequest, response: InternalResponse
+    ) -> dict[str, Any] | None:
+        if not self.shadow_rules:
+            return None
+        meta = response.daari_meta
+        if meta.cache_hit or request.tools or not (response.content or "").strip():
+            return None
+        names = self._shadow_rule_source_names(request, response)
+        session_id = self._shadow_rule_session_id(request)
+        for rule in self.shadow_rules:
+            pattern = rule["source"].lower()
+            if not any(fnmatchcase(name.lower(), pattern) for name in names):
+                continue
+            if self._shadow_rule_bucket(session_id, rule["id"]) >= rule["sample_percent"]:
+                continue
+            if not self._shadow_rule_target_ready(rule["target"], meta):
+                continue
+            return rule
+        return None
+
+    def _shadow_rule_target_ready(self, target: str, meta: DaariMeta) -> bool:
+        served_model = (meta.model or "").strip()
+        if target == "L6":
+            if self.tier_shadow_daily_usd <= 0 or self.frontier is None:
+                return False
+            if not getattr(self.frontier, "api_key", None):
+                return False
+            if self.tier_shadow_spend_usd >= self.tier_shadow_daily_usd:
+                return False
+            return meta.tier != "L6"
+        if target in self._LOCAL_TIERS:
+            executor = self._executor_for_tier(target)
+            if served_model and executor.default_model == served_model:
+                return False
+            return True
+        if served_model and target == served_model:
+            return False
+        return True
+
+    def _maybe_shadow_rules(
+        self,
+        request: InternalRequest,
+        profile: PromptProfile | None,
+        response: InternalResponse,
+    ) -> None:
+        """Copy a session-bucketed sample to the rule target; never block serving."""
+        rule = self._select_shadow_rule(request, response)
+        if rule is None:
+            return
+        add_step("shadow_rule", rule=rule["id"], target=rule["target"])
+        category = (
+            profile.category if profile is not None else build_prompt_profile(request).category
+        )
+        try:
+            task = asyncio.create_task(
+                self._shadow_rule_check(
+                    request,
+                    response.content,
+                    response.daari_meta.tier,
+                    rule,
+                    category,
+                )
+            )
+        except RuntimeError:
+            return
+        self._shadow_tasks.add(task)
+        task.add_done_callback(self._shadow_tasks.discard)
+
+    def _executor_for_shadow_target(self, target: str) -> tuple[Any, str, str]:
+        if target in self._LOCAL_TIERS:
+            executor = self._executor_for_tier(target)
+            return executor, target, executor.default_model
+        for tier in self._LOCAL_TIERS:
+            executor = self._executor_for_tier(tier)
+            if executor.default_model == target:
+                return executor, tier, target
+        executor = self.ollama_l5
+        return executor, "L5", target
+
+    async def _shadow_rule_check(
+        self,
+        request: InternalRequest,
+        served_content: str,
+        served_tier: str,
+        rule: dict[str, Any],
+        category: str,
+    ) -> None:
+        """Executor-only copy: no cache write, no ledger row, no caller billing."""
+        try:
+            target = rule["target"]
+            replay = request.model_copy(deep=True)
+            if target == "L6":
+                if (
+                    self.tier_shadow_daily_usd <= 0
+                    or self.frontier is None
+                    or self.tier_shadow_spend_usd >= self.tier_shadow_daily_usd
+                ):
+                    return
+                l6_request = await self._frontier_request(replay)
+                shadow = await self.frontier.execute(
+                    l6_request, escalated_from=served_tier, local_confidence=1.0
+                )
+                prompt_chars = sum(len(m.content or "") for m in l6_request.messages)
+                tokens_in, tokens_out, _ = response_token_usage(shadow, prompt_chars)
+                self._add_tier_shadow_spend(
+                    cost_usd(
+                        shadow.daari_meta.model or shadow.model,
+                        tokens_in,
+                        tokens_out,
+                        self.pricing,
+                        fallback_per_1k=self.frontier_price_per_1k_tokens,
+                    )
+                )
+            else:
+                executor, _tier, model = self._executor_for_shadow_target(target)
+                replay.model = model
+                shadow = await executor.execute(replay)
+            if not shadow.content.strip():
+                return
+            embedder = self.semantic_cache.embedder
+            served_vec = await embedder.embed(served_content)
+            shadow_vec = await embedder.embed(shadow.content)
+            if served_vec is None or shadow_vec is None:
+                return
+            similarity = cosine_similarity(served_vec, shadow_vec)
+            agreed = similarity >= self._SHADOW_AGREE_SIMILARITY
+            self.metrics.record_shadow_rule(rule_id=rule["id"], agreed=agreed)
+            if self.feedback_store is not None:
+                self.feedback_store.record_tier_shadow(
+                    category=category,
+                    served_tier=served_tier or "",
+                    compare_tier=target,
+                    similarity=similarity,
+                    agreed=agreed,
+                )
         except Exception:
             pass
 
@@ -4489,6 +4695,7 @@ class Router:
                     if not served.daari_meta.tier:
                         served.daari_meta.tier = tier
                     self._maybe_tier_shadow(request, profile, served)
+                    self._maybe_shadow_rules(request, profile, served)
                 if (
                     self.example_store is not None
                     and not tool_calls_sent
@@ -9193,6 +9400,7 @@ class AppContext:
             tier_shadow_sample_rate=settings.routing.shadow_sample_rate,
             tier_shadow_compare_tier=settings.routing.shadow_compare_tier,
             tier_shadow_daily_usd=settings.routing.shadow_daily_usd,
+            shadow_rules=list(settings.routing.shadow_rules or []),
             model_profile_store=model_profile_store,
             warm_tracker=warm_tracker,
             learned_router=learned_router,

@@ -11756,6 +11756,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2819 -->
 **Status:** Done (2026-12-30). Promoted LiteLLM 1.116.0 GA and 1.108.36 LTS in the compare docs, kept 1.115.1 / 1.108.35 as history, named 1.117.0-rc.1 as a hold, and moved the vLLM reference in docs/setup/ollama.md to ≥ 0.36.0.
 
+### Shadow routing rules ([#2782](https://github.com/naveenreddyalka/daari/issues/2782))
+
+<!-- tracking:#2782 -->
+**Status:** Done (2026-12-31). `routing.shadow_rules` copies a session-bucketed sample of a source model's traffic to a local tier or exact local model. Copies never change the client response or bill the caller's key; L6 targets honor `shadow_daily_usd`. Per-rule divergence lands in `daari stats` and traces mark copied requests. Covered by `tests/unit/test_shadow_rules.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

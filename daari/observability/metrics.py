@@ -350,6 +350,8 @@ class Metrics:
     upstream_retries: int = 0
     backends: dict[str, int] = field(default_factory=dict)
     tier_shadow: dict[str, int] = field(default_factory=dict)
+    # rule id → {samples, agree, disagree} for routing.shadow_rules (#2782).
+    shadow_rules: dict[str, dict[str, int]] = field(default_factory=dict)
     budget_alerts: dict[str, int] = field(default_factory=dict)
     # kind → count of performance-spike webhooks newly fired (#2360).
     performance_alerts: dict[str, int] = field(default_factory=dict)
@@ -621,6 +623,16 @@ class Metrics:
         key = "agree" if agreed else "disagree"
         with self._lock:
             self.tier_shadow[key] = self.tier_shadow.get(key, 0) + 1
+
+    def record_shadow_rule(self, *, rule_id: str, agreed: bool) -> None:
+        """A shadow_rules copy finished; counters are per rule (#2782)."""
+        key = (rule_id or "").strip() or "unnamed"
+        with self._lock:
+            row = self.shadow_rules.setdefault(
+                key, {"samples": 0, "agree": 0, "disagree": 0}
+            )
+            row["samples"] += 1
+            row["agree" if agreed else "disagree"] += 1
 
     def record_performance_alert(self, kind: str) -> None:
         """A newly fired spend/traffic/latency/error spike (#2360)."""
@@ -1123,6 +1135,9 @@ class Metrics:
                 "http_5xx_failover": dict(sorted(self.http_5xx_failover.items())),
                 "backends": dict(self.backends),
                 "tier_shadow": dict(self.tier_shadow),
+                "shadow_rules": {
+                    rule_id: dict(row) for rule_id, row in self.shadow_rules.items()
+                },
                 "budget_alerts": dict(self.budget_alerts),
                 "performance_alerts": dict(sorted(self.performance_alerts.items())),
                 "responses_webhooks": dict(self.responses_webhooks),

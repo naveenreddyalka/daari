@@ -2615,6 +2615,54 @@ async def test_shadow_sampled_tier_decision_records_divergence(app, monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_shadow_rules_copy_session_sample_without_changing_response(app, monkeypatch):
+    """Issue #2782: a matching session is copied to the rule target in the background."""
+    class AnswerEmbedder:
+        async def embed(self, text: str) -> list[float] | None:
+            return [1.0, 0.0] if "small-model" in text else [0.0, 1.0]
+
+    router = app.state.ctx.router
+    router.semantic_cache.embedder = AnswerEmbedder()
+    router.shadow_rules = [
+        {
+            "id": "cutover-local",
+            "source": "*",
+            "target": "L5",
+            "sample_percent": 100,
+        }
+    ]
+    seen_models: list[str] = []
+
+    async def by_model(request: InternalRequest) -> InternalResponse:
+        seen_models.append(request.model)
+        content = "small-model answer" if request.model == "llama3.2:3b" else "big-model answer"
+        return InternalResponse(
+            content=content,
+            model=request.model,
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=2),
+        )
+
+    mock_all_ollama_executors(monkeypatch, router, by_model)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        served = await client.post(
+            "/v1/chat/completions",
+            json={"model": "daari", "messages": [{"role": "user", "content": "Define a mutex"}]},
+            headers={**META_HEADERS, "X-Daari-Session": "sess-cutover"},
+        )
+        assert served.json()["daari_meta"]["tier"] == "L3"
+        assert served.json()["choices"][0]["message"]["content"] == "small-model answer"
+        await asyncio.gather(*router._shadow_tasks)
+        stats = await client.get("/v1/daari/stats")
+        trace = await client.get(f"/v1/daari/traces/{served.json()['daari_meta']['trace_id']}")
+
+    assert "llama3.1:70b" in seen_models
+    assert stats.json()["shadow_rules"]["cutover-local"]["samples"] == 1
+    assert any(step.get("step") == "shadow_rule" for step in trace.json()["steps"])
+
+
+@pytest.mark.asyncio
 async def test_openai_stream_emits_keepalive_before_first_chunk(keepalive_app, monkeypatch):
     async def delayed_chunks(_request: InternalRequest, *, outcome=None):
         await asyncio.sleep(KEEPALIVE_DELAY)
