@@ -11761,6 +11761,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2782 -->
 **Status:** Done (2026-12-31). `routing.shadow_rules` copies a session-bucketed sample of a source model's traffic to a local tier or exact local model. Copies never change the client response or bill the caller's key; L6 targets honor `shadow_daily_usd`. Per-rule divergence lands in `daari stats` and traces mark copied requests. Covered by `tests/unit/test_shadow_rules.py` and `tests/integration/test_gateway_flow.py`.
 
+### Enforce output rules on echoed Anthropic content blocks ([#2830](https://github.com/naveenreddyalka/daari/issues/2830))
+
+<!-- tracking:#2830 -->
+**Status:** Done (2026-12-31). Output guardrails rewrite L6 `/v1/messages` `anthropic_content` text, compaction summaries, and `incomplete_content` before delivery, on non-stream and stream in both `buffered` and `incremental` modes. A rewrite of signed thinking drops the block; a block returns the denial with no echoed provider text. Unchanged turns keep provider blocks byte-identical for replay. Covered by `tests/unit/test_anthropic_block_guardrails.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

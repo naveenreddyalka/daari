@@ -6148,7 +6148,11 @@ class Router:
                         record_served(served, latency_ms)
                         return
                 scanner = self._incremental_output_scanner(request)
-                if scanner is not None and served.content == streamed_text:
+                structured = bool(
+                    getattr(served, "anthropic_content", None)
+                    or getattr(served, "incomplete_content", None)
+                )
+                if scanner is not None and served.content == streamed_text and not structured:
                     # Replay local deltas through the holdback scanner.
                     out_events: list[str] = [message_start, text_block_start(0)]
                     for part in tier_text_parts:
@@ -6233,7 +6237,11 @@ class Router:
                         },
                     )
                     return
-                if scanner is not None:
+                structured = bool(
+                    getattr(served, "anthropic_content", None)
+                    or getattr(served, "incomplete_content", None)
+                )
+                if scanner is not None and not structured:
                     scanner.push(served.content)
                     if not scanner.blocked:
                         scanner.flush()
