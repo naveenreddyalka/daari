@@ -88,6 +88,35 @@ class TestParametersReachOllama:
         assert options["stop"] == ["STOP"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("stream", [False, True])
+    async def test_penalties_reach_the_wire_natively(
+        self, settings, tmp_path, monkeypatch, stream
+    ):
+        import json
+
+        from daari.gateway.cost_headers import DROPPED_PARAMS_HEADER
+
+        bodies: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            bodies.append(json.loads(request.content))
+            event = {"message": {"content": MOCK_MODEL_CONTENT}, "done": True}
+            return httpx.Response(200, content=(json.dumps(event) + "\n").encode())
+
+        _patch_transport(monkeypatch, httpx.MockTransport(handler))
+        response = await _post(
+            _app(settings, tmp_path),
+            {**BASE, "stream": stream, "frequency_penalty": 0.4, "presence_penalty": -0.6},
+        )
+        assert response.status_code == 200
+        assert bodies[0]["stream"] is stream
+        options = bodies[0]["options"]
+        assert options["frequency_penalty"] == 0.4
+        assert options["presence_penalty"] == -0.6
+        assert "repeat_penalty" not in options
+        assert DROPPED_PARAMS_HEADER not in response.headers
+
+    @pytest.mark.asyncio
     async def test_num_ctx_is_still_ours_to_set(self, settings, tmp_path, monkeypatch):
         """Sizing the context window is daari's job, not the client's."""
         transport, bodies = _recording_transport()
@@ -216,13 +245,20 @@ class TestOtherGatewaysCarryParameters:
 
 class TestWarningsSurfaceToTheClient:
     @pytest.mark.asyncio
-    async def test_presence_penalty_produces_a_warning(self, settings, tmp_path, monkeypatch):
-        transport, _ = _recording_transport()
+    async def test_presence_penalty_is_not_reported_dropped(
+        self, settings, tmp_path, monkeypatch
+    ):
+        from daari.gateway.cost_headers import DROPPED_PARAMS_HEADER
+
+        transport, _ = _recording_transport(content=MOCK_MODEL_CONTENT)
         _patch_transport(monkeypatch, transport)
         response = await _post(_app(settings, tmp_path), {**BASE, "presence_penalty": 1.0})
 
         assert response.status_code == 200
-        assert "presence_penalty" in response.json()["daari_meta"]["warning"]
+        meta = response.json()["daari_meta"]
+        assert "presence_penalty" not in (meta.get("warning") or "")
+        assert "presence_penalty" not in (meta.get("dropped_params") or [])
+        assert DROPPED_PARAMS_HEADER not in response.headers
 
     @pytest.mark.asyncio
     async def test_multiple_choices_produce_a_warning(self, settings, tmp_path, monkeypatch):
@@ -326,3 +362,65 @@ class TestCacheKeying:
             model="daari", messages=[Message(role="user", content="same question")]
         )
         assert cache_key(plain) == cache_key(self._request())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["mlx", "openai"])
+@pytest.mark.parametrize("stream", [False, True])
+async def test_non_ollama_local_backends_keep_penalty_behavior(tmp_path, kind, stream):
+    """MLX and OpenAI-compat tiers send and report penalties as before (#2817)."""
+    import json
+
+    from daari.cache.exact import ExactCache
+    from daari.cache.semantic import SemanticCache
+    from daari.gateway.cost_headers import StreamOutcome
+    from daari.observability.metrics import Metrics
+    from daari.router.mlx_executor import MLXExecutor
+    from daari.router.openai_executor import OpenAICompatExecutor
+    from daari.router.router import Router
+    from tests.conftest import NoopEmbedder
+
+    bodies: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("stream"):
+            chunk = {
+                "choices": [
+                    {"delta": {"content": MOCK_MODEL_CONTENT}, "finish_reason": "stop"}
+                ]
+            }
+            return httpx.Response(200, content=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
+        choice = {"message": {"content": MOCK_MODEL_CONTENT}, "finish_reason": "stop"}
+        return httpx.Response(200, json={"choices": [choice]})
+
+    cls = MLXExecutor if kind == "mlx" else OpenAICompatExecutor
+    executor = cls(base_url="http://local.test", default_model="m")
+    executor._http = httpx.AsyncClient(
+        base_url="http://local.test", transport=httpx.MockTransport(handler)
+    )
+    router = Router(
+        cache=ExactCache(str(tmp_path / "l0"), enabled=False),
+        semantic_cache=SemanticCache(str(tmp_path / "l1"), NoopEmbedder(), enabled=False),
+        ollama=executor,
+        ollama_l3=executor,
+        ollama_l4=executor,
+        ollama_l5=executor,
+        metrics=Metrics(),
+    )
+    request = InternalRequest(
+        messages=[Message(role="user", content="hello there")],
+        model="daari",
+        sampling=SamplingParams(frequency_penalty=0.4, presence_penalty=0.6),
+    )
+    if stream:
+        outcome = StreamOutcome()
+        _ = [chunk async for chunk in router.stream_openai_chunks(request, outcome=outcome)]
+        assert outcome.dropped_params == ["presence_penalty"]
+    else:
+        response = await router.route(request)
+        assert response.daari_meta.dropped_params == ["presence_penalty"]
+        assert "presence_penalty" in response.daari_meta.warning
+    assert bodies[0]["frequency_penalty"] == 0.4
+    assert bodies[0]["presence_penalty"] == 0.6

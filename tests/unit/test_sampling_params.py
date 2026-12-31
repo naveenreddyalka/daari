@@ -27,11 +27,14 @@ class TestOllamaMapping:
         """Sending nulls would override Ollama's own defaults."""
         assert SamplingParams().ollama_options() == {}
 
-    def test_frequency_penalty_is_translated_to_repeat_penalty(self):
-        """The scales differ: OpenAI centres on 0, Ollama on 1.0."""
-        assert SamplingParams(frequency_penalty=0.0).ollama_options()["repeat_penalty"] == 1.0
-        assert SamplingParams(frequency_penalty=2.0).ollama_options()["repeat_penalty"] == 2.0
-        assert SamplingParams(frequency_penalty=-2.0).ollama_options()["repeat_penalty"] == 0.0
+    @pytest.mark.parametrize("value", [0.0, 2.0, -2.0, 0.3])
+    def test_penalties_pass_through_under_their_own_names(self, value):
+        """Ollama accepts both natively; no repeat_penalty is synthesized (#2817)."""
+        params = SamplingParams(frequency_penalty=value, presence_penalty=value)
+        assert params.ollama_options() == {
+            "frequency_penalty": value,
+            "presence_penalty": value,
+        }
 
     def test_json_response_format_becomes_the_format_field_not_an_option(self):
         params = SamplingParams(response_format_json=True)
@@ -109,10 +112,16 @@ class TestReasoningEffort:
 
 
 class TestWarnings:
-    def test_presence_penalty_warns_on_a_local_model(self):
-        """Ollama has no presence_penalty, so silence would be a lie."""
-        warnings = SamplingParams(presence_penalty=0.7).unsupported_locally()
-        assert any("presence_penalty" in warning for warning in warnings)
+    def test_presence_penalty_is_honored_on_ollama(self):
+        params = SamplingParams(presence_penalty=0.7)
+        assert params.unsupported_locally() == []
+        assert params.dropped_param_names() == []
+
+    def test_presence_penalty_still_reported_on_non_ollama_backends(self):
+        params = SamplingParams(presence_penalty=0.7, n=3)
+        warnings = params.unsupported_locally(ollama=False)
+        assert "presence_penalty" in warnings[0]
+        assert params.dropped_param_names(ollama=False) == ["presence_penalty", "n"]
 
     def test_multiple_choices_warn(self):
         assert any("n" == w.split()[0] for w in SamplingParams(n=3).unsupported_locally())
@@ -154,6 +163,12 @@ class TestCacheFingerprint:
     def test_empty_params_fingerprint_is_stable_and_empty(self):
         """Requests that ask for nothing must keep hitting pre-#161 entries."""
         assert SamplingParams().cache_fingerprint() == ""
+
+    def test_presence_penalty_splits_the_fingerprint(self):
+        assert (
+            SamplingParams(presence_penalty=0.5).cache_fingerprint()
+            != SamplingParams(presence_penalty=1.0).cache_fingerprint()
+        )
 
     def test_parameters_that_cannot_be_honored_stay_out_of_the_fingerprint(self):
         """A dropped parameter did not change the answer, so it must not split the cache."""

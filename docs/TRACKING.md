@@ -11746,6 +11746,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2816 -->
 **Status:** Done (2026-12-30). `message.refusal` and `delta.refusal` from frontier and local OpenAI-compatible backends are carried on `InternalResponse.refusal` and emitted to chat clients with the upstream `finish_reason`, on both the relay and buffered stream paths. Refusal turns are not escalated or cached, output guardrails scan the refusal text, and `/v1/messages` returns it as text with `stop_reason: "refusal"`. Covered by `tests/unit/test_refusal_passthrough.py` and `tests/integration/test_gateway_flow.py`.
 
+### Native Ollama frequency and presence penalties ([#2817](https://github.com/naveenreddyalka/daari/issues/2817))
+
+<!-- tracking:#2817 -->
+**Status:** Done (2026-12-30). `SamplingParams.ollama_options()` sends `frequency_penalty` and `presence_penalty` to Ollama under their own names and no longer synthesizes `repeat_penalty`. `presence_penalty` is not reported as dropped on Ollama turns and now splits the cache key. MLX and OpenAI-compat local tiers keep their earlier behavior. Covered by `tests/unit/test_sampling_params.py`, `tests/unit/test_sampling_end_to_end.py`, and `tests/unit/test_dropped_params.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
