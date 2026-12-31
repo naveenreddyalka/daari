@@ -8758,3 +8758,149 @@ async def test_streamed_web_search_applies_output_guardrails(settings):
     assert LEAKED_SECRET not in response.text
     assert "<aws_key>" in response.text
     assert "data: [DONE]" in response.text
+
+
+_THINKING_LEAK = "AKIAIOSFODNN7EXAMPLE"
+
+
+def _l6_thinking_app(settings, monkeypatch, *, action="redact", stream_mode="buffered", **payload):
+    """L6 Anthropic /v1/messages with signed thinking and a secret in text (#2830)."""
+    import httpx
+
+    from daari.config.settings import GuardrailRuleSettings, GuardrailSettings
+    from daari.router.frontier import FrontierExecutor
+
+    settings.guardrails = GuardrailSettings(
+        enabled=True,
+        block_message="Blocked by policy.",
+        stream_mode=stream_mode,
+        output_rules=[GuardrailRuleSettings(name="secrets", kind="secret", action=action)],
+    )
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.frontier.provider = "anthropic"
+    settings.frontier.model = "claude-sonnet-5-6"
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    settings.server.sse_keepalive_seconds = 0
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    content = payload.get(
+        "content",
+        [
+            {"type": "thinking", "thinking": "plan a", "signature": "sig_a"},
+            {"type": "text", "text": f"here is {_THINKING_LEAK}"},
+        ],
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-sonnet-5-6",
+            "content": content,
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 5, "output_tokens": 7},
+        }
+        body.update({k: v for k, v in payload.items() if k != "content"})
+        if b'"stream": true' in request.content or b'"stream":true' in request.content:
+            # Escalation uses non-stream execute(); keep a JSON body if stream is asked.
+            pass
+        return httpx.Response(200, json=body)
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.ctx.router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-sonnet-5-6",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    application.state.ctx.router.frontier_enabled = True
+
+    async def short_local(request: InternalRequest, **kwargs) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=1),
+        )
+
+    async def short_stream(request: InternalRequest, **kwargs):
+        yield {"message": {"content": "no"}}
+        yield {"done": True, "done_reason": "stop"}
+
+    for tier in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        exe = getattr(application.state.ctx.router, tier)
+        monkeypatch.setattr(exe, "execute", short_local)
+        monkeypatch.setattr(exe, "stream", short_stream)
+    return application
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("stream_mode", ["buffered", "incremental"])
+@pytest.mark.parametrize(
+    ("action", "needle"),
+    [("redact", "<aws_key>"), ("block", "Blocked by policy.")],
+)
+async def test_l6_messages_thinking_blocks_honor_output_guardrails(
+    settings, monkeypatch, stream, stream_mode, action, needle
+):
+    """Echoed L6 thinking responses must deliver rewritten text, not the raw secret (#2830)."""
+    application = _l6_thinking_app(
+        settings, monkeypatch, action=action, stream_mode=stream_mode
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/messages",
+            json={
+                "model": "daari",
+                "max_tokens": 64,
+                "stream": stream,
+                "messages": [{"role": "user", "content": "give me the key"}],
+            },
+            headers={"anthropic-version": "2023-06-01", "x-api-key": "test", **META_HEADERS},
+        )
+    assert response.status_code == 200, response.text
+    assert _THINKING_LEAK not in response.text
+    assert needle in response.text
+    if action == "block":
+        assert "sig_a" not in response.text
+        assert "plan a" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_l6_messages_scans_incomplete_and_compaction_output(settings, monkeypatch):
+    """incomplete_content and compaction summaries pass through output rules (#2830)."""
+    application = _l6_thinking_app(
+        settings,
+        monkeypatch,
+        content=[
+            {"type": "compaction", "content": f"summary {_THINKING_LEAK}"},
+            {"type": "text", "text": "done"},
+        ],
+        incomplete_content=[{"type": "incomplete_text", "text": f"partial {_THINKING_LEAK}"}],
+        stop_reason="server_timeout",
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/messages",
+            json={
+                "model": "daari",
+                "max_tokens": 64,
+                "messages": [{"role": "user", "content": "continue"}],
+            },
+            headers={"anthropic-version": "2023-06-01", "x-api-key": "test", **META_HEADERS},
+        )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert _THINKING_LEAK not in response.text
+    assert "<aws_key>" in str(body.get("content"))
+    incomplete = body.get("incomplete_content") or []
+    assert "<aws_key>" in str(incomplete)

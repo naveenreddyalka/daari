@@ -716,18 +716,211 @@ class GuardrailEngine:
     def check_output(self, response: InternalResponse) -> GuardrailResult:
         text = response.content or ""
         rewritten, result = self.check_output_text(text)
-        result.response = (
-            response.model_copy(update={"content": rewritten}) if rewritten != text else response
-        )
-        return result
+        return self._finish_output_check(response, text, rewritten, result)
 
     async def check_output_async(self, response: InternalResponse) -> GuardrailResult:
         text = response.content or ""
         rewritten, result = await self.check_output_text_async(text)
-        result.response = (
-            response.model_copy(update={"content": rewritten}) if rewritten != text else response
+        return await self._finish_output_check_async(response, text, rewritten, result)
+
+    def _merge_output_scan(self, result: GuardrailResult, scanned: GuardrailResult) -> None:
+        result.hits.extend(scanned.hits)
+        result.warning = result.warning or scanned.warning
+        if scanned.blocked:
+            result.blocked = True
+            result.block_message = scanned.block_message or result.block_message
+
+    def _blocked_output_response(
+        self, response: InternalResponse, message: str
+    ) -> InternalResponse:
+        return response.model_copy(
+            update={
+                "content": message,
+                "anthropic_content": None,
+                "incomplete_content": None,
+            }
         )
+
+    def _rewrite_text_blocks(
+        self, blocks: list[dict[str, Any]], rewritten: str
+    ) -> list[dict[str, Any]]:
+        text_indexes = [
+            index
+            for index, block in enumerate(blocks)
+            if isinstance(block, dict) and block.get("type") == "text"
+        ]
+        if not text_indexes:
+            return [*blocks, {"type": "text", "text": rewritten}]
+        rebuilt: list[dict[str, Any]] = []
+        placed = False
+        for index, block in enumerate(blocks):
+            if index in text_indexes:
+                if not placed:
+                    rebuilt.append({"type": "text", "text": rewritten})
+                    placed = True
+                continue
+            rebuilt.append(dict(block) if isinstance(block, dict) else block)
+        return rebuilt
+
+    def _scan_signed_fields(
+        self,
+        blocks: list[Any] | None,
+        result: GuardrailResult,
+        scans: list[tuple[str, GuardrailResult]],
+    ) -> tuple[list[dict[str, Any]] | None, bool]:
+        if not isinstance(blocks, list) or not blocks:
+            return (blocks if isinstance(blocks, list) else None), False
+        rebuilt: list[dict[str, Any]] = []
+        changed = False
+        scan_iter = iter(scans)
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            block_type = block.get("type")
+            field = "thinking" if block_type == "thinking" else (
+                "content" if block_type == "compaction" else None
+            )
+            if field is None:
+                rebuilt.append(block)
+                continue
+            original = block.get(field)
+            if not isinstance(original, str) or not original:
+                rebuilt.append(block)
+                continue
+            rewritten, scanned = next(scan_iter)
+            self._merge_output_scan(result, scanned)
+            if scanned.blocked or result.blocked:
+                return None, True
+            if rewritten == original:
+                rebuilt.append(block)
+                continue
+            changed = True
+            if block_type == "thinking":
+                # A rewrite invalidates the provider signature; drop the block.
+                continue
+            updated = dict(block)
+            updated[field] = rewritten
+            updated.pop("signature", None)
+            rebuilt.append(updated)
+        return rebuilt, changed
+
+    def _scan_incomplete_items(
+        self,
+        items: list[Any] | None,
+        result: GuardrailResult,
+        scans: list[tuple[str, GuardrailResult]],
+    ) -> tuple[list[Any] | None, bool]:
+        if not isinstance(items, list) or not items:
+            return (items if isinstance(items, list) else None), False
+        rebuilt: list[Any] = []
+        changed = False
+        scan_iter = iter(scans)
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+                rebuilt.append(item)
+                continue
+            rewritten, scanned = next(scan_iter)
+            self._merge_output_scan(result, scanned)
+            if scanned.blocked or result.blocked:
+                return None, True
+            if rewritten == item["text"]:
+                rebuilt.append(item)
+                continue
+            changed = True
+            rebuilt.append({**item, "text": rewritten})
+        return rebuilt, changed
+
+    def _signed_and_incomplete_texts(self, response: InternalResponse) -> tuple[list[str], list[str]]:
+        signed: list[str] = []
+        for block in response.anthropic_content or []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "thinking" and isinstance(block.get("thinking"), str):
+                if block["thinking"]:
+                    signed.append(block["thinking"])
+            elif block.get("type") == "compaction" and isinstance(block.get("content"), str):
+                if block["content"]:
+                    signed.append(block["content"])
+        incomplete: list[str] = []
+        for item in response.incomplete_content or []:
+            if isinstance(item, dict) and isinstance(item.get("text"), str):
+                incomplete.append(item["text"])
+        return signed, incomplete
+
+    def _assemble_output_response(
+        self,
+        response: InternalResponse,
+        original: str,
+        rewritten: str,
+        result: GuardrailResult,
+        signed_scans: list[tuple[str, GuardrailResult]],
+        incomplete_scans: list[tuple[str, GuardrailResult]],
+    ) -> GuardrailResult:
+        if result.blocked:
+            result.response = self._blocked_output_response(
+                response, result.block_message or rewritten
+            )
+            return result
+        blocks, signed_changed = self._scan_signed_fields(
+            response.anthropic_content, result, signed_scans
+        )
+        if result.blocked:
+            result.response = self._blocked_output_response(
+                response, result.block_message or self.block_message
+            )
+            return result
+        incomplete, incomplete_changed = self._scan_incomplete_items(
+            response.incomplete_content, result, incomplete_scans
+        )
+        if result.blocked:
+            result.response = self._blocked_output_response(
+                response, result.block_message or self.block_message
+            )
+            return result
+        text_changed = rewritten != original
+        if text_changed and isinstance(blocks, list) and blocks:
+            blocks = self._rewrite_text_blocks(blocks, rewritten)
+            signed_changed = True
+        if not text_changed and not signed_changed and not incomplete_changed:
+            result.response = response
+            return result
+        update: dict[str, Any] = {}
+        if text_changed:
+            update["content"] = rewritten
+        if signed_changed:
+            update["anthropic_content"] = blocks
+        if incomplete_changed:
+            update["incomplete_content"] = incomplete
+        result.response = response.model_copy(update=update)
         return result
+
+    def _finish_output_check(
+        self,
+        response: InternalResponse,
+        original: str,
+        rewritten: str,
+        result: GuardrailResult,
+    ) -> GuardrailResult:
+        signed, incomplete = self._signed_and_incomplete_texts(response)
+        signed_scans = [self.check_output_text(text) for text in signed]
+        incomplete_scans = [self.check_output_text(text) for text in incomplete]
+        return self._assemble_output_response(
+            response, original, rewritten, result, signed_scans, incomplete_scans
+        )
+
+    async def _finish_output_check_async(
+        self,
+        response: InternalResponse,
+        original: str,
+        rewritten: str,
+        result: GuardrailResult,
+    ) -> GuardrailResult:
+        signed, incomplete = self._signed_and_incomplete_texts(response)
+        signed_scans = [await self.check_output_text_async(text) for text in signed]
+        incomplete_scans = [await self.check_output_text_async(text) for text in incomplete]
+        return self._assemble_output_response(
+            response, original, rewritten, result, signed_scans, incomplete_scans
+        )
 
     def check_output_text(
         self, text: str, *, skip_decision: bool = False, stage: str = "output"
