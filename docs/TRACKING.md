@@ -11741,6 +11741,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2818 -->
 **Status:** Done (2026-12-30). Model cards now list the daari routes each model serves, derived from the capability catalog and the decision, extraction, embedding, speech, transcription, and rerank model tables. The field is omitted when no route is known.
 
+### Pass through OpenAI refusal content ([#2816](https://github.com/naveenreddyalka/daari/issues/2816))
+
+<!-- tracking:#2816 -->
+**Status:** Done (2026-12-30). `message.refusal` and `delta.refusal` from frontier and local OpenAI-compatible backends are carried on `InternalResponse.refusal` and emitted to chat clients with the upstream `finish_reason`, on both the relay and buffered stream paths. Refusal turns are not escalated or cached, output guardrails scan the refusal text, and `/v1/messages` returns it as text with `stop_reason: "refusal"`. Covered by `tests/unit/test_refusal_passthrough.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

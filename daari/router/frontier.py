@@ -968,6 +968,10 @@ class FrontierExecutor:
                         if text:
                             had_output = True
                             yield text
+                        refusal = delta_obj.get("refusal")
+                        if isinstance(refusal, str) and refusal:
+                            had_output = True
+                            yield {"refusal": refusal}
                         if isinstance(raw_finish, str) and raw_finish.strip():
                             yield {"finish_reason": raw_finish.strip()}
                 # Chat/completions (+ Anthropic messages): abort / missing terminal
@@ -1073,6 +1077,7 @@ class FrontierExecutor:
         incomplete_content = None
         context_management = None
         usage_iterations = None
+        refusal = None
         if anthropic:
             if isinstance(data.get("context_management"), dict):
                 context_management = dict(data["context_management"])
@@ -1116,7 +1121,10 @@ class FrontierExecutor:
             finish_reason = "tool_calls" if tool_calls else (choice.get("finish_reason") or "stop")
             from daari.gateway.openai import normalize_chat_annotations
 
+            from daari.router.stream_terminal import refusal_text
+
             chat_annotations = normalize_chat_annotations(message.get("annotations"))
+            refusal = refusal_text(message.get("refusal"))
         latency_ms = int((time.perf_counter() - started) * 1000)
         prompt_chars = sum(len(message.content or "") for message in request.messages)
         input_tokens, output_tokens, estimated = openai_token_usage(data, prompt_chars, content)
@@ -1202,6 +1210,7 @@ class FrontierExecutor:
             tool_calls=tool_calls if tool_calls else None,
             daari_meta=meta,
             reasoning_encrypted=reasoning_encrypted,
+            refusal=refusal,
             output_items=output_items,
             annotations=chat_annotations if chat_annotations else None,
             anthropic_content=anthropic_content,
