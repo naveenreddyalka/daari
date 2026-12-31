@@ -237,6 +237,21 @@ def finish_reason_to_anthropic_stop(finish_reason: str | None) -> str:
     }.get(raw, "end_turn")
 
 
+def fold_refusal_for_anthropic(response: Any) -> Any:
+    """Messages has no refusal field: carry the text and stop with ``refusal`` (#2816)."""
+    refusal = getattr(response, "refusal", None)
+    if not refusal:
+        return response
+    content = response.content or ""
+    return response.model_copy(
+        update={
+            "content": f"{content}\n\n{refusal}" if content.strip() else refusal,
+            "finish_reason": "refusal",
+            "refusal": None,
+        }
+    )
+
+
 def effective_anthropic_version(version: str | None) -> str:
     """Client header when set; otherwise the outbound default."""
     return (version or "").strip() or ANTHROPIC_VERSION

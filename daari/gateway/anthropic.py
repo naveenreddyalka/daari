@@ -1024,6 +1024,12 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                         except Exception:
                             yield error_frame
                             raise
+                        from daari.router.anthropic_messages import fold_refusal_for_anthropic
+
+                        fallback_stop = (
+                            "refusal" if getattr(fallback_result, "refusal", None) else "end_turn"
+                        )
+                        fallback_result = fold_refusal_for_anthropic(fallback_result)
                         outcome.note(fallback_result.daari_meta.tier)
                         yield error_frame
                         fallback_meta = fallback_result.daari_meta.model_dump()
@@ -1061,7 +1067,7 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                         }
                         yield f"event: content_block_delta\ndata: {json.dumps(block_delta)}\n\n"
                         yield f"event: content_block_stop\ndata: {json.dumps({'type': 'content_block_stop', 'index': 0, 'daari_meta': fallback_meta})}\n\n"
-                        yield f"event: message_delta\ndata: {json.dumps({'type': 'message_delta', 'delta': {'stop_reason': 'end_turn', 'stop_sequence': None}, 'usage': {'output_tokens': 0, 'cost': 0.0}, 'daari_meta': fallback_meta})}\n\n"
+                        yield f"event: message_delta\ndata: {json.dumps({'type': 'message_delta', 'delta': {'stop_reason': fallback_stop, 'stop_sequence': None}, 'usage': {'output_tokens': 0, 'cost': 0.0}, 'daari_meta': fallback_meta})}\n\n"
                         yield f"event: message_stop\ndata: {json.dumps({'type': 'message_stop', 'daari_meta': fallback_meta})}\n\n"
 
                 def _stream_headers() -> dict[str, str]:
@@ -1226,6 +1232,9 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             # Pack OpenAI encrypted reasoning as redacted_thinking for replay (#2214);
             # local-tier thinking becomes a plain thinking block (#2299).
             # Anthropic L6 keeps the provider's signed thinking in written order (#2749).
+            from daari.router.anthropic_messages import fold_refusal_for_anthropic
+
+            result = fold_refusal_for_anthropic(result)
             provider_blocks = getattr(result, "anthropic_content", None)
             if (
                 served_anthropic_l6

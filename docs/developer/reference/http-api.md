@@ -155,6 +155,10 @@ When `starting_after` is omitted, a non-negative integer `Last-Event-ID` header 
 
 Non-terminal (in-flight / `queued`) responses return **409** when `stream=true`. Plain GET (no `stream`) remains JSON.
 
+## Supported endpoints on model cards
+
+Cards from `GET /v1/models` and `GET /v1/models/{model_id}` (OpenAI and Anthropic shapes) carry `supported_endpoints`, the daari routes that serve that model. Chat models list `/v1/chat/completions`, `/v1/messages`, and `/v1/responses`. Embedding, transcription, speech, rerank, decision, and extraction models list only their own routes; local decision models serve both `/v1/decisions` and `/v1/extractions`. `gpt-6-luna` lists the chat routes plus `/v1/decisions`, and the virtual `daari` model adds `/v1/embeddings`. The field is omitted when no route is known, for example on unknown ids, Live catalog entries, and retired models.
+
 ## Decisions
 
 `POST /v1/decisions` accepts the OpenAI Decisions GA shape: optional top-level `input_json` (or `input_json` content parts inside `input`), per-question `instructions` as a string or content-part array (including images), and up to **400** questions per request. Local catalog models fold structured evidence into systemone `state`/`images`; `gpt-6-luna` forwards the GA payload to the frontier. Frontier billing is input-only with shared-input cache discounts ($0.10/1M input, $0.01/1M cached). Honors `Idempotency-Key`.
