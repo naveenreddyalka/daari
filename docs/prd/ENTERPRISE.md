@@ -11,42 +11,37 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2026-12-31)
+## Where daari stands (verified in-tree, 2026-12-31 pm)
 
-**Loop velocity.** Seven rows **Shipped** overnight: stream-exit
-output guardrails (572), Ollama in-stream errors (567), OpenAI
-refusal (568), native Ollama penalties (569), `supported_endpoints`
-(570), LiteLLM floors (571), session-bucketed shadow routing (549).
-Eligible `auto-dev` backlog fell to **3** (regressions only) — the
-deepest window yet → filed **five** (573–577, one P1). Keep the
-CI-pinned Sol promo cue (`test_sol_promo_end_date`: gpt-5.6 →
-baseline **2026-11-30**).
+**Loop velocity.** Morning scan filed five (573–577). Echoed-block
+output guardrails (573) **Shipped** the same day. Eligible
+`auto-dev` then sat at **7** (under 8) → filed **three** (578–580,
+two P1). Keep the CI-pinned Sol promo cue
+(`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
 
-**Outward.** THE mover: **llama.cpp v1.3.0 GA** (12-31) — persistent
-disk prompt cache, service-backed `llama serve`, shared-prefix
-scheduling, usable `context_length`; daari floor docs pin v1.2.0
-(575). OptiLLM 0.4.3 is bug-fix only (library plane). All else flat:
-LiteLLM 1.116.0 GA + LTS 1.108.36 (1.117.0-rc.1 hold); Ollama
-0.40.26 (agent runtime still absent); vLLM 0.36.0; Kong 2.4.2;
-Portkey 2.37.1; semantic-router 1.6.0; Anthropic 12-22; OpenAI 12-21
-(changelog readable again at developers.openai.com); OR changelog
-12-03 / python-sdk 1.3.358; MCP spec 2026-07-28 (blog moved to
-blog.modelcontextprotocol.io; TS SDK 2.6.0 adds a beta Events
-extension; next spec 2027-03-30); A2A 1.0.1; GPTCache/RouteLLM
-dormant.
+**Outward.** Flat since the morning scan. llama.cpp v1.3.0 GA
+(12-31) remains the mover; floor docs still pin v1.2.0 until the
+filed floor bump lands. LiteLLM 1.116.0 GA + LTS 1.108.36
+(1.117.0-rc.1 hold — `function.strict` drop listed there, verified
+in-tree independently). Ollama 0.40.26 official notes still omit
+an agent runtime. OptiLLM 0.4.3 bug-fix only. vLLM 0.36.0; Kong
+2.4.2; Portkey 2.37.1; semantic-router 1.6.0; Anthropic 12-22;
+OpenAI 12-21; OR python-sdk 1.3.358; MCP spec 2026-07-28 (Events
+extension beta); A2A 1.0.1; GPTCache/RouteLLM dormant.
 
-**Inward (verified on `9b541adc`).** Echoed `anthropic_content` /
-`incomplete_content` blocks still bypass output guardrails after
-#2824's stream-exit fix — the hit is counted, the client gets the
-original text (573). Compaction `usage.iterations` is echoed and
-never billed (574). `UsageLedger.record()` commits SQLite under a
-process-global lock synchronously on every serve, including L0/L1
-cache hits (576). Every Messages response re-mints `msg_{uuid4}` and
-`diagnostics` appears nowhere in the wire path (577). Verified fine
-— never file: exhausted keys resume when a rolling ledger window
-slides (LiteLLM's spend-reset class is N/A); decisions/systemone
-guardrail screening (#1476/#1589); key-rotation 24h grace (#377);
-batches/traces have sqlite|postgres backends.
+**Inward (verified on `0d27a5d6`).** Output rules now cover echoed
+thinking/compaction/`incomplete_content`, but still skip
+`tool_calls` arguments, Anthropic `tool_use.input`, streamed
+`input_json_delta`, and OpenAI `reasoning_content` (578). Messages
+ingress and Anthropic L6 converters drop tool `strict` (579).
+Ollama `prompt_eval_cached_count` is never read; non-stream chat
+usage omits `prompt_tokens_details.cached_tokens` that streams
+already emit (580). Still open from the morning scan: compaction
+`usage.iterations` unbilled (574), llama.cpp v1.3.0 floors (575),
+hot-path ledger writes (576), cache `diagnostics` passthrough
+(577). Verified fine — never file: exhausted keys resume when a
+rolling ledger window slides; decisions/systemone guardrail
+screening; key-rotation 24h grace; batches/traces sqlite|postgres.
 
 ---
 
@@ -54,7 +49,10 @@ batches/traces have sqlite|postgres backends.
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
-| 573 | **Output guardrails bypassed by echoed Anthropic blocks**: `check_output` rewrites only `content`, while `/v1/messages` (non-stream + stream, both modes) emits `anthropic_content` verbatim when a thinking or compaction block exists — the hit is counted and the secret is delivered. Compaction summaries and `incomplete_content` are never scanned; signed blocks a rule must change have to be dropped, not delivered | 5 | 2 | [LiteLLM 1.116.0 #54239](https://github.com/BerriAI/litellm/pull/54239) | Claude 5.6 thinking is always on; the on-box guardrail audit trail must match what the client received | Filed [#2830](https://github.com/naveenreddyalka/daari/issues/2830) |
+| 578 | **Output guardrails skip tool-call arguments, `tool_use.input`, and reasoning**: `check_output` scans `content`, signed thinking/compaction, `incomplete_content`, and `refusal`, then `/v1/chat/completions` / `/v1/messages` / streams emit tool arguments and `reasoning_content` verbatim. Default secret/PII rules never see an agent turn whose secret sits in the call | 5 | 2 | LiteLLM / Kong AI Sanitizer scan tool payloads | Agent traffic is tool-call traffic; the on-box audit trail must match what the client received | Filed [#2837](https://github.com/naveenreddyalka/daari/issues/2837) |
+| 579 | Tool `strict` dropped on the Messages↔Chat conversion: `anthropic_tools_to_openai` and `openai_tools_to_anthropic` copy name/schema/`cache_control` and never `strict`, so Claude Code and OpenAI clients lose schema-enforced tool inputs on Anthropic L6 | 4 | 1 | [Anthropic strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use) | Local `format` enforcement and L6 strict tools are the two schema doors; dropping the flag makes L6 lie | Filed [#2838](https://github.com/naveenreddyalka/daari/issues/2838) |
+| 580 | Local-engine prompt-cache tokens never reach usage: Ollama `prompt_eval_cached_count` is unread, OpenAI-compat `prompt_tokens_details.cached_tokens` is dropped, and non-stream chat usage omits the cached-token field streams already emit | 3 | 2 | [Ollama usage](https://docs.ollama.com/api/usage) | Cache-hit honesty covers L0/L1 **and** the warm prefix sitting behind L3–L5 | Filed [#2839](https://github.com/naveenreddyalka/daari/issues/2839) |
+| 573 | **Output guardrails bypassed by echoed Anthropic blocks**: thinking/compaction/`incomplete_content` were delivered unscanned after the stream-exit fix | 5 | 2 | LiteLLM guardrails | On-box audit trail matches the client | **Shipped** (12-31) |
 | 574 | Compaction spend unbilled: Anthropic excludes compaction tokens from top-level `usage` (zero on on-demand compaction) and reports them only in `usage.iterations`, which daari echoes but does not bill — `openai_token_usage` / `usage_cost_and_cache` never read it | 4 | 2 | [Anthropic compaction usage](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold#understanding-usage) | Budgets and the ledger must count the summarization pass the invoice charges for | Filed [#2831](https://github.com/naveenreddyalka/daari/issues/2831) |
 | 575 | llama.cpp floor → **v1.3.0 GA** (12-31): compare/setup/guide docs pin v1.2.0; v1.3.0 adds a persistent disk prompt cache (0600 files), service-backed `llama serve` + `check_router_options`, shared-prefix scheduling, and usable `context_length` reporting | 3 | 1 | [llama.cpp v1.3.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.3.0) | Floor honesty is a CI-pinned sales claim; persistent prompt cache makes the llama-server L5 slot warm across restarts | Filed [#2832](https://github.com/naveenreddyalka/daari/issues/2832) |
 | 576 | **Ledger writes on the serving hot path**: `UsageLedger.record()` opens a fresh SQLite connection and commits under a process-global lock, called synchronously from async `route()` on every serve — L0/L1 cache hits included — blocking the event loop and serializing all requests on one lock | 4 | 3 | [LiteLLM 1.116.0](https://github.com/BerriAI/litellm/releases/tag/v1.116.0) queued spend default | Cache-hit p50 is the product claim; enforcement reads the same on-box store, so a pending-spend view keeps accounting exact without a reconciliation job | Filed [#2833](https://github.com/naveenreddyalka/daari/issues/2833) |
@@ -111,7 +109,7 @@ batches/traces have sqlite|postgres backends.
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (backlog 8 — five filings this run, rows 573–577):
+Watch rows (eligible 7 at scan start — three filings this run, rows 578–580):
 open watch row **538**; LiteLLM **1.116.0** remainder (salt-key
 boot rotation — likely N/A, keys are hashed and secrets live in
 `secret://` refs; exhausted-keys-after-spend-reset verified N/A)
@@ -140,12 +138,12 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 
 ## Path to enterprise-grade — next 5 milestones
 
-1. **Multi-tenant trust** — stream-exit guardrails (572)
-   **Shipped**. **Filed**: enforce output rules on echoed
-   Anthropic blocks and `incomplete_content` (573 → #2830, P1).
-   **Shipped** earlier: request redaction (566), `/metrics` gate
-   (565), no-text skip (564), egress allowlist (537), MCP PII
-   scrub (556), `inference_geo` (560).
+1. **Multi-tenant trust** — stream-exit guardrails (572) and
+   echoed-block output rules (573) **Shipped**. **Filed**: scan
+   tool-call arguments, `tool_use.input`, and reasoning (578 →
+   #2837, P1). **Shipped** earlier: request redaction (566),
+   `/metrics` gate (565), no-text skip (564), egress allowlist
+   (537), MCP PII scrub (556), `inference_geo` (560).
 2. **Serving-path performance** — **Filed**: queue usage-ledger
    writes off the hot path with a pending-spend view so L0/L1
    hits stop serializing on one SQLite lock (576 → #2833,
@@ -153,22 +151,36 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
    `scripts/bench_load.py`.
 3. **FinOps that matches the invoice** — batch-rate billing (545)
    and `GET /v1/budget` (561) **Shipped**. **Filed**: bill
-   compaction `usage.iterations` (574 → #2831). Watch: spend
+   compaction `usage.iterations` (574 → #2831); local-engine
+   prompt-cache tokens on usage (580 → #2839). Watch: spend
    reconciliation vs provider bills (LiteLLM 1.114.x).
 4. **Local-tier serving honesty** — 1.116.0 parity wave (567–571)
    and shadow routing onto local tiers (549) **Shipped**.
    **Filed**: provider message ids + cache `diagnostics`
    passthrough (577 → #2834), llama.cpp v1.3.0 floor +
-   persistent-prompt-cache guide (575 → #2832). Watch 544 engine
-   doors and Ollama's agent runtime.
+   persistent-prompt-cache guide (575 → #2832), tool `strict`
+   through the Messages conversion (579 → #2838, P1). Watch 544
+   engine doors and Ollama's agent runtime.
 5. **Compare floors + demand row 8** — LiteLLM floors (571)
-   **Shipped**; llama.cpp v1.3.0 filed (575). Regressions
-   #2519/#2652/#2654 still open. OR SCIM/capacity (538) and
+   **Shipped**; llama.cpp v1.3.0 filed (575). Open regressions
+   remain on the local E2E watchdog. OR SCIM/capacity (538) and
    DCR / A2A / Realtime / FIPS / BAA only on buyer pull.
 
 ---
 
 ## Changelog
+
+- **2026-12-31 pm (eligible 7 → three filings, two P1)** —
+  Inward: echoed-block output guardrails (573) **Shipped**.
+  Eligible was **7** (under 8). Filed **three**, all verified
+  in-tree: output rules skip tool-call arguments, `tool_use.input`,
+  streamed tool deltas, and `reasoning_content` (new 578 → #2837,
+  P1); tool `strict` dropped on Messages↔Chat conversion and
+  Anthropic L6 (new 579 → #2838, P1); local-engine prompt-cache
+  tokens unread and omitted from non-stream usage (new 580 →
+  #2839). Outward: flat since the morning scan; LiteLLM
+  1.117.0-rc.1 still on hold; Ollama 0.40.26 official notes still
+  omit an agent runtime.
 
 - **2026-12-31 (deepest drain — eligible 3; five filings, one P1;
   llama.cpp v1.3.0 GA)** — Inward: seven autodev PRs merged
