@@ -11751,6 +11751,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2817 -->
 **Status:** Done (2026-12-30). `SamplingParams.ollama_options()` sends `frequency_penalty` and `presence_penalty` to Ollama under their own names and no longer synthesizes `repeat_penalty`. `presence_penalty` is not reported as dropped on Ollama turns and now splits the cache key. MLX and OpenAI-compat local tiers keep their earlier behavior. Covered by `tests/unit/test_sampling_params.py`, `tests/unit/test_sampling_end_to_end.py`, and `tests/unit/test_dropped_params.py`.
 
+### LiteLLM 1.116.0 / 1.108.36 comparison floors ([#2819](https://github.com/naveenreddyalka/daari/issues/2819))
+
+<!-- tracking:#2819 -->
+**Status:** Done (2026-12-30). Promoted LiteLLM 1.116.0 GA and 1.108.36 LTS in the compare docs, kept 1.115.1 / 1.108.35 as history, named 1.117.0-rc.1 as a hold, and moved the vLLM reference in docs/setup/ollama.md to ≥ 0.36.0.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
