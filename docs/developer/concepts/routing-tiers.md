@@ -145,6 +145,35 @@ diverge%, comparison tier), `daari report` / `GET /v1/daari/report` carry
 Prometheus exports `daari_tier_shadow_samples_total{agreed="true|false"}`.
 Default off; tests set the rate explicitly so the suite stays deterministic.
 
+## Shadow routing rules
+
+`routing.shadow_rules` copies a session-bucketed sample of a source model's
+traffic onto a local tier or an exact local model so you can evaluate a
+cutover before changing what clients see. Each rule has:
+
+- `source` — fnmatch pattern against the requested or served model id
+- `target` — `L3`–`L5`, `L6`, or an exact local model id
+- `sample_percent` — 0–100; a given session id is always or never copied
+
+Example:
+
+```yaml
+routing:
+  shadow_rules:
+    - id: cutover-gpt
+      source: "gpt-*"
+      target: L5
+      sample_percent: 10
+  shadow_daily_usd: 0
+```
+
+Shadow copies never change the client response and never write a usage-ledger
+row for the caller's key. An `L6` target is honoured only while
+`routing.shadow_daily_usd > 0`, and the same in-memory daily cap as tier
+shadow stops further copies. Per-rule agree/disagree counters appear in
+`daari stats` (`shadow_rules`); traces add a `shadow_rule` step on copied
+requests. Empty list (default) leaves only `shadow_sample_rate` in effect.
+
 ## Session affinity
 
 `routing.session_affinity` (default off) keeps an agent loop on the model that

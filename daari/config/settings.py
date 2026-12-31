@@ -1089,6 +1089,52 @@ class CategoryPolicy(BaseModel):
     latency_budget_ms: int | None = None
 
 
+class ShadowRule(BaseModel):
+    """Copy a session-bucketed sample of a source model's traffic (#2782)."""
+
+    id: str = Field(
+        default="",
+        description="Stable rule id for traces and per-rule stats. Empty uses source→target.",
+    )
+    source: str = Field(
+        ...,
+        min_length=1,
+        description="fnmatch pattern against the requested or served model id.",
+    )
+    target: str = Field(
+        ...,
+        min_length=1,
+        description="Local tier (L3–L5), L6, or an exact local model id.",
+    )
+    sample_percent: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=100.0,
+        description="Percent of sessions copied to the target. Sticky per session id.",
+    )
+
+    @field_validator("id", "source", "target", mode="before")
+    @classmethod
+    def _strip_text(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("target")
+    @classmethod
+    def _upper_tier_target(cls, value: str) -> str:
+        upper = value.upper()
+        return upper if upper in {"L3", "L4", "L5", "L6"} else value
+
+    @model_validator(mode="after")
+    def _default_id(self) -> ShadowRule:
+        if not self.source:
+            raise ValueError("shadow_rules source must be a non-empty model pattern")
+        if not self.target:
+            raise ValueError("shadow_rules target must be a tier or local model")
+        if not self.id:
+            self.id = f"{self.source}->{self.target}"
+        return self
+
+
 class SignalOverrideRule(BaseModel):
     """Match request-fact signals and apply an existing routing lever (#1996)."""
 
@@ -1554,6 +1600,18 @@ class RoutingSettings(RuntimeSettings):
         default=0.0,
         ge=0.0,
         description="Daily spend cap for L6 shadow replays. 0 forbids L6 shadow runs.",
+    )
+    shadow_rules: list[ShadowRule] = Field(
+        default_factory=list,
+        description=(
+            "Opt-in shadow routing rules (#2782): copy a session-bucketed sample of "
+            "a source model's traffic to a local tier or exact local model without "
+            "changing the client response. Each rule has source (fnmatch), target "
+            "(L3–L5, L6, or local model id), and sample_percent (0–100). Example: "
+            '[{"id": "cutover-gpt", "source": "gpt-*", "target": "L5", '
+            '"sample_percent": 10}]. L6 targets honor shadow_daily_usd. Empty '
+            "(default) leaves only shadow_sample_rate in effect."
+        ),
     )
     # Org inference pool (device-local → org pool → frontier).
     org_pool: OrgPoolSettings = Field(default_factory=OrgPoolSettings)

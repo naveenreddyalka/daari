@@ -2670,6 +2670,13 @@ class OpenAIGatewayAdapter(GatewayAdapter):
                     str(kind): int(count)
                     for kind, count in dict(full.get("performance_alerts") or {}).items()
                 },
+                "shadow_rules": {
+                    str(rule_id): {
+                        str(key): int(value)
+                        for key, value in dict(row or {}).items()
+                    }
+                    for rule_id, row in dict(full.get("shadow_rules") or {}).items()
+                },
             }
             perf = getattr(getattr(ctx, "router", None), "virtual_model_perf", None)
             if perf is not None and hasattr(perf, "snapshot"):
