@@ -264,6 +264,8 @@ def _cacheable_turn(response: InternalResponse) -> bool:
 
     if not is_cacheable_finish_reason(response.finish_reason):
         return False
+    if getattr(response, "refusal", None):
+        return False
     from daari.gateway.content import has_compaction_block
 
     if has_compaction_block(getattr(response, "anthropic_content", None)):
@@ -1367,6 +1369,28 @@ class Router:
             outbound = await check_output(response)
         else:
             outbound = guardrails.check_output(response)
+        refusal = getattr(response, "refusal", None)
+        if refusal:
+            if outbound.blocked:
+                outbound.response = outbound.response.model_copy(update={"refusal": None})
+            else:
+                probe = response.model_copy(update={"content": refusal})
+                scanned = (
+                    await check_output(probe)
+                    if check_output is not None
+                    else guardrails.check_output(probe)
+                )
+                outbound.hits = [*outbound.hits, *scanned.hits]
+                outbound.warning = outbound.warning or scanned.warning
+                if scanned.hits:
+                    base = outbound.response if outbound.response is not None else response
+                    update = (
+                        {"content": scanned.response.content, "refusal": None}
+                        if scanned.blocked
+                        else {"refusal": scanned.response.content}
+                    )
+                    outbound.response = base.model_copy(update=update)
+                    outbound.blocked = scanned.blocked
         if outbound.hits:
             self._apply_guardrail_hits(
                 outbound.hits,
@@ -1498,8 +1522,11 @@ class Router:
         # and that is exactly when a client most needs to know what else was
         # dropped.
         if response.daari_meta.tier != "L6":
-            unsupported = request.sampling.unsupported_locally()
-            dropped = list(request.sampling.dropped_param_names())
+            on_ollama = request.sampling.presence_penalty is None or self._served_by_ollama(
+                response
+            )
+            unsupported = request.sampling.unsupported_locally(ollama=on_ollama)
+            dropped = list(request.sampling.dropped_param_names(ollama=on_ollama))
             if getattr(request.meta, "compact_to_fit", None) is not None:
                 # compaction_trigger was honored on-box via compact_to_fit (#2514).
                 dropped = [name for name in dropped if name != "compaction_trigger"]
@@ -3023,6 +3050,12 @@ class Router:
 
         await self._refresh_warm_models()
         tier_chain = self._stream_tier_chain(request, profile)
+        if (
+            request.sampling.presence_penalty is not None
+            and tier_chain
+            and not self._tier_is_ollama(tier_chain[0])
+        ):
+            outcome.dropped_params = list(request.sampling.dropped_param_names(ollama=False))
         # Agent flows (tools passed through by the gateway, or tool history)
         # keep the full tool protocol; Ask flows get plain-text sanitization.
         agent_flow = bool(request.tools) or request.has_tool_calls_in_history
@@ -3122,10 +3155,21 @@ class Router:
                 payload["usage"]["session_cost_avoided"] = rollup
             return f"data: {json.dumps(payload)}\n\n"
 
-        def terminal_stream(text: str, *, finish_reason: str = "stop") -> list[str]:
+        def terminal_stream(
+            text: str, *, finish_reason: str = "stop", refusal: str | None = None
+        ) -> list[str]:
+            body_chunks = []
+            if text or not refusal:
+                body_chunks.append(
+                    f"data: {json.dumps(chunk_payload(delta={'content': text}))}\n\n"
+                )
+            if refusal:
+                body_chunks.append(
+                    f"data: {json.dumps(chunk_payload(delta={'refusal': refusal}))}\n\n"
+                )
             return [
                 f"data: {json.dumps(chunk_payload(delta={'role': 'assistant'}))}\n\n",
-                f"data: {json.dumps(chunk_payload(delta={'content': text}))}\n\n",
+                *body_chunks,
                 f"data: {json.dumps(chunk_payload(delta={}, finish_reason=finish_reason))}\n\n",
                 usage_chunk(len(text)),
                 "data: [DONE]\n\n",
@@ -3153,7 +3197,12 @@ class Router:
             outcome.note("L6", draft=False)
             if served.daari_meta.dropped_params:
                 outcome.dropped_params = list(served.daari_meta.dropped_params)
-            for chunk in terminal_stream(served.content):
+            refusal = getattr(served, "refusal", None)
+            for chunk in terminal_stream(
+                served.content,
+                finish_reason=(served.finish_reason or "stop") if refusal else "stop",
+                refusal=refusal,
+            ):
                 yield chunk
             latency_ms = int((time.perf_counter() - started) * 1000)
             add_step("served", tier="L6", cache_hit=False, latency_ms=latency_ms)
@@ -3170,7 +3219,12 @@ class Router:
             outcome.note("L6", draft=False)
             if served.daari_meta.dropped_params:
                 outcome.dropped_params = list(served.daari_meta.dropped_params)
-            for chunk in terminal_stream(served.content):
+            refusal = getattr(served, "refusal", None)
+            for chunk in terminal_stream(
+                served.content,
+                finish_reason=(served.finish_reason or "stop") if refusal else "stop",
+                refusal=refusal,
+            ):
                 yield chunk
             latency_ms = int((time.perf_counter() - started) * 1000)
             add_step("served", tier="L6", cache_hit=False, latency_ms=latency_ms)
@@ -3462,6 +3516,8 @@ class Router:
                             yield f"data: {json.dumps(chunk_payload(delta={'role': 'assistant'}))}\n\n"
                             if fallback.content:
                                 yield f"data: {json.dumps(chunk_payload(delta={'content': fallback.content}))}\n\n"
+                            if getattr(fallback, "refusal", None):
+                                yield f"data: {json.dumps(chunk_payload(delta={'refusal': fallback.refusal}))}\n\n"
                             yield f"data: {json.dumps(chunk_payload(delta={}, finish_reason='stop'))}\n\n"
                             prompt_chars = sum(
                                 len(m.content or "") for m in stream_request.messages
@@ -3521,6 +3577,7 @@ class Router:
                     pending_chunks = []
                     tier_text_parts = []
                     tier_thinking_parts: list[str] = []
+                    tier_refusal_parts: list[str] = []
                     content_sent = False
                     tool_calls_sent = False
                     tier_completion_chars = 0
@@ -3600,6 +3657,15 @@ class Router:
                                 pending_chunks.append(
                                     f"data: {json.dumps(chunk_payload(delta={'content': delta}))}\n\n"
                                 )
+                            refusal_delta = message.get("refusal")
+                            if isinstance(refusal_delta, str) and refusal_delta:
+                                if not content_sent:
+                                    pending_chunks.append(role_chunk)
+                                    content_sent = True
+                                tier_refusal_parts.append(refusal_delta)
+                                pending_chunks.append(
+                                    f"data: {json.dumps(chunk_payload(delta={'refusal': refusal_delta}))}\n\n"
+                                )
                             raw_done = event.get("done_reason") or event.get("finish_reason")
                             if isinstance(raw_done, str) and raw_done.strip():
                                 if is_abort_finish_reason(raw_done):
@@ -3655,6 +3721,7 @@ class Router:
                         # Off under output rules: a value split at the seam escapes (#2821).
                         can_midstream_continue = (
                             content_sent
+                            and not tier_refusal_parts
                             and not tool_calls_sent
                             and getattr(self, "stream_fallback_continue", False)
                             and not self._output_guardrails_active(request)
@@ -3720,7 +3787,9 @@ class Router:
                             content_sent and tier_index >= len(tier_chain) - 1
                         ):
                             partial = "".join(tier_text_parts)
-                            if not tool_calls_sent:
+                            if tier_refusal_parts and self._output_guardrails_active(request):
+                                pending_chunks = [role_chunk]
+                            elif not tool_calls_sent:
                                 guarded_text = await self._scan_stream_text(
                                     partial, request, tier=tier, model=ollama_model
                                 )
@@ -3862,8 +3931,10 @@ class Router:
 
                 streamed_text = "".join(tier_text_parts)
                 streamed_thinking = "".join(tier_thinking_parts).strip() or None
+                streamed_refusal = "".join(tier_refusal_parts) or None
                 served = InternalResponse(
                     content=streamed_text,
+                    refusal=streamed_refusal,
                     model=ollama_model,
                     finish_reason=(
                         "tool_calls" if tool_calls_sent else (stream_finish_reason or "stop")
@@ -3889,6 +3960,7 @@ class Router:
                 if (
                     not midstream_continued
                     and not tool_calls_sent
+                    and not streamed_refusal
                     and self._can_relay_frontier_stream(
                         stream_request, streamed_text, confidence, threshold
                     )
@@ -3901,6 +3973,7 @@ class Router:
                     outcome.note("L6", draft=draft_used)
                     l6_first_at: float | None = None
                     relayed_tool_calls = False
+                    relayed_refusal = ""
                     relayed_finish: str | None = None
                     relay_incomplete = False
                     l6_settled = False
@@ -3935,6 +4008,12 @@ class Router:
                         for event in prefetched:
                             if isinstance(event, dict) and event.get("finish_reason"):
                                 relayed_finish = str(event["finish_reason"])
+                                continue
+                            if isinstance(event, dict) and event.get("refusal"):
+                                refusal_delta = str(event["refusal"])
+                                relayed_refusal += refusal_delta
+                                if scanner is None:
+                                    yield f"data: {json.dumps(chunk_payload(delta={'refusal': refusal_delta}))}\n\n"
                                 continue
                             if isinstance(event, dict) and event.get("tool_calls"):
                                 relayed_tool_calls = True
@@ -4035,6 +4114,22 @@ class Router:
                                 fallback_model=getattr(served, "model", None),
                             )
                         raise
+                    if relayed_refusal and scanner is not None and not scanner.blocked:
+                        scanned = await self._apply_output_policy_async(
+                            InternalResponse(
+                                content="",
+                                refusal=relayed_refusal,
+                                model=served.model,
+                                daari_meta=DaariMeta(tier="L6", executor="frontier"),
+                            ),
+                            request=request,
+                        )
+                        guarded_delta = (
+                            {"refusal": scanned.refusal}
+                            if scanned.refusal
+                            else {"content": scanned.content}
+                        )
+                        yield f"data: {json.dumps(chunk_payload(delta=guarded_delta))}\n\n"
                     if relay_incomplete:
                         yield _openai_stream_error_frame(
                             error_type="stream_incomplete",
@@ -4184,20 +4279,23 @@ class Router:
                         outcome.dropped_params = list(flight_meta.dropped_params)
                     stream_flight_result = InternalResponse(
                         content=relayed_text,
+                        refusal=relayed_refusal or None,
                         model=served.model,
                         daari_meta=flight_meta,
                     )
                     finish_trace("L6")
                     return
 
-                if not tool_calls_sent and streamed_text.strip():
+                if not tool_calls_sent and streamed_text.strip() and not streamed_refusal:
                     try:
                         escalated = await self._maybe_escalate(
                             stream_request, served, started, profile=profile, local_ladder=False
                         )
                     except Exception:
                         escalated = served
-                    if escalated.daari_meta.tier != tier and escalated.content.strip():
+                    if escalated.daari_meta.tier != tier and (
+                        escalated.content.strip() or getattr(escalated, "refusal", None)
+                    ):
                         add_step(
                             "stream_escalated", from_tier=tier, to_tier=escalated.daari_meta.tier
                         )
@@ -4209,9 +4307,10 @@ class Router:
                 # Output guardrails: buffered scans the full answer before the first
                 # client byte; incremental replays deltas through a holdback scanner
                 # so secrets spanning chunks never leak (#154, #375).
+                served_refusal = getattr(served, "refusal", None)
                 scanner = (
                     self._incremental_output_scanner(request)
-                    if not tool_calls_sent and served.content.strip()
+                    if not tool_calls_sent and served.content.strip() and not served_refusal
                     else None
                 )
                 incremental_emitted = False
@@ -4248,20 +4347,26 @@ class Router:
                         self._record_stream_guardrail(scanner)
                         served = served.model_copy(update={"content": scanner.scanned_text})
                         incremental_emitted = True
-                    elif not tool_calls_sent and served.content.strip():
+                    elif not tool_calls_sent and (served.content.strip() or served_refusal):
                         served = await self._apply_output_policy_async(served, request=request)
 
                     served_tier = served.daari_meta.tier or tier
                     served_model = served.daari_meta.model or served.model or ollama_model
                     self._finish_session_pin(request, served)
-                    rewritten = served.content != streamed_text
+                    rewritten = served.content != streamed_text or (
+                        getattr(served, "refusal", None) != streamed_refusal
+                    )
                     completion_chars = len(served.content) if rewritten else tier_completion_chars
                     outcome.note(served_tier, draft=draft_used)
                     if incremental_emitted:
                         pass  # content already yielded through the scanner
                     elif rewritten:
                         yield f"data: {json.dumps(chunk_payload(delta={'role': 'assistant'}))}\n\n"
-                        yield f"data: {json.dumps(chunk_payload(delta={'content': served.content}))}\n\n"
+                        final_refusal = getattr(served, "refusal", None)
+                        if served.content or not final_refusal:
+                            yield f"data: {json.dumps(chunk_payload(delta={'content': served.content}))}\n\n"
+                        if final_refusal:
+                            yield f"data: {json.dumps(chunk_payload(delta={'refusal': final_refusal}))}\n\n"
                     elif content_sent:
                         for chunk in pending_chunks:
                             yield chunk
@@ -4270,6 +4375,8 @@ class Router:
                     finish_reason = (
                         "tool_calls" if tool_calls_sent else (stream_finish_reason or "stop")
                     )
+                    if served_refusal and served.daari_meta.tier != tier:
+                        finish_reason = served.finish_reason or "stop"
                     yield f"data: {json.dumps(chunk_payload(delta={}, finish_reason=finish_reason))}\n\n"
                     # One usage figure feeds the client-visible usage chunk and the
                     # ledger row, so both see the provider's final count once (#320).
@@ -4385,6 +4492,7 @@ class Router:
                 if (
                     self.example_store is not None
                     and not tool_calls_sent
+                    and not served_refusal
                     and not request.tools
                     and not request.has_tool_calls_in_history
                     and streamed_text.strip()
@@ -4548,6 +4656,13 @@ class Router:
                 if isinstance(event, dict) and event.get("finish_reason"):
                     relayed_finish = str(event["finish_reason"])
                     continue
+                if isinstance(event, dict) and event.get("refusal"):
+                    refusal_delta = str(event["refusal"])
+                    if hold_for_scan:
+                        relayed.append(refusal_delta)
+                    else:
+                        yield f"data: {json.dumps(chunk_payload(delta={'refusal': refusal_delta}))}\n\n"
+                    continue
                 delta = event if isinstance(event, str) else ""
                 if not delta:
                     continue
@@ -4642,6 +4757,7 @@ class Router:
         if passthrough:
             outcome.dropped_params = list(passthrough)
         from daari.gateway.content import has_compaction_block, sanitize_messages_for_ollama
+        from daari.router.anthropic_messages import fold_refusal_for_anthropic
         from daari.gateway.request_log import log_gateway_event
 
         message_id = f"msg_{int(time.time() * 1000)}"
@@ -5212,6 +5328,7 @@ class Router:
                         )
                         if fallback is None:
                             raise
+                        fallback = fold_refusal_for_anthropic(fallback)
                         latency_ms = int((time.perf_counter() - stream_started) * 1000)
                         self.metrics.record("L6", cache_hit=False, latency_ms=latency_ms)
                         reported_geo = fallback.daari_meta.usage_inference_geo
@@ -5316,6 +5433,7 @@ class Router:
                 completion_chars = 0
                 tier_text_parts = []
                 tier_thinking_parts: list[str] = []
+                refusal_seen = False
                 reported_usage = None
                 stream_finish_reason = "stop"
                 saw_terminal = False
@@ -5353,6 +5471,10 @@ class Router:
                         delta = message.get("content", "")
                         thinking_delta = message.get("thinking") or ""
                         raw_tool_calls = message.get("tool_calls")
+                        refusal_delta = message.get("refusal")
+                        if isinstance(refusal_delta, str) and refusal_delta:
+                            refusal_seen = True
+                            delta = (delta or "") + refusal_delta
                         if thinking_delta:
                             if not any_output:
                                 pending.append(message_start)
@@ -5620,6 +5742,8 @@ class Router:
             streamed_text = "".join(tier_text_parts)
             streamed_thinking = "".join(tier_thinking_parts).strip() or None
             local_finish = "tool_calls" if tool_use_sent else stream_finish_reason
+            if refusal_seen:
+                local_finish = "refusal"
             served = InternalResponse(
                 content=streamed_text,
                 model=model_name,
@@ -5692,9 +5816,18 @@ class Router:
             # and output guardrails can rewrite the text (#154, #155, #375).
             if not tool_use_sent and streamed_text.strip():
                 try:
-                    escalated = await self._maybe_escalate(
-                        stream_request, served, stream_started, profile=profile, local_ladder=False
+                    escalated = (
+                        served
+                        if refusal_seen
+                        else await self._maybe_escalate(
+                            stream_request,
+                            served,
+                            stream_started,
+                            profile=profile,
+                            local_ladder=False,
+                        )
                     )
+                    escalated = fold_refusal_for_anthropic(escalated)
                 except Exception:
                     escalated = served
                 compacted = has_compaction_block(getattr(escalated, "anthropic_content", None))
@@ -6358,6 +6491,24 @@ class Router:
         if tier == "L5":
             return self.ollama_l5
         return self.ollama_l3
+
+    def _tier_is_ollama(self, tier: str) -> bool:
+        """False when a local tier is served by MLX or an OpenAI-compat backend."""
+        from daari.router.openai_executor import OpenAICompatExecutor
+
+        if isinstance(self._executor_for_tier(tier), (MLXExecutor, OpenAICompatExecutor)):
+            return False
+        slots = self.local_pool.slots_for(tier) if self.local_pool is not None else []
+        return not (slots and all(slot.kind == "openai" for slot in slots))
+
+    def _served_by_ollama(self, response: InternalResponse) -> bool:
+        executor = response.daari_meta.executor
+        if executor == "ollama":
+            return True
+        if executor in {"mlx", "openai"}:
+            return False
+        # Cache hits and other non-model tiers follow the configured backend.
+        return self._tier_is_ollama(response.daari_meta.tier or "L3")
 
     _TIER_ORDER = ("L3", "L4", "L5")
 
@@ -7133,7 +7284,8 @@ class Router:
         confidence = score_l3_confidence(response.content)
         response.daari_meta.confidence = confidence
 
-        if confidence >= threshold:
+        # A refusal is a deliberate answer; escalating it would shop around (#2816).
+        if confidence >= threshold or getattr(response, "refusal", None):
             return response
 
         tier_chain = ["L3", "L4", "L5"] if local_ladder else []
@@ -7150,7 +7302,7 @@ class Router:
                     next_response = await self._run_model_tier(next_tier, next_request)
                     next_confidence = score_l3_confidence(next_response.content)
                     next_response.daari_meta.confidence = next_confidence
-                    if next_confidence >= threshold:
+                    if next_confidence >= threshold or getattr(next_response, "refusal", None):
                         return next_response
                     response = next_response
                     confidence = next_confidence
@@ -7173,7 +7325,7 @@ class Router:
                 pool_response.daari_meta.confidence = pool_confidence
                 pool_response.daari_meta.tier = getattr(self.org_pool, "tier", None) or "L5-org"
                 pool_response.daari_meta.escalated_from = response.daari_meta.tier
-                if pool_confidence >= threshold:
+                if pool_confidence >= threshold or getattr(pool_response, "refusal", None):
                     return pool_response
                 response = pool_response
                 confidence = pool_confidence

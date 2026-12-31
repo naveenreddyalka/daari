@@ -52,6 +52,11 @@ class StreamTerminalError(RuntimeError):
         super().__init__(message)
 
 
+def refusal_text(raw: object) -> str | None:
+    """OpenAI ``refusal`` text, or None when absent or blank (#2816)."""
+    return raw if isinstance(raw, str) and raw.strip() else None
+
+
 def is_abort_finish_reason(raw: str | None) -> bool:
     """True when upstream signaled an abort (not a clean stop)."""
     return (raw or "").strip().lower() in _ABORT_FINISH_REASONS

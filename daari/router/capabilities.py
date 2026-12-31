@@ -351,6 +351,92 @@ def modality_targets(settings: Any, modality: str) -> list[tuple[str, str, str]]
     return list(targets.values())
 
 
+_CHAT_ENDPOINTS = ("/v1/chat/completions", "/v1/messages", "/v1/responses")
+_SPECIALIZED_ENDPOINTS = (
+    ("embed", "/v1/embeddings"),
+    ("transcriptions", "/v1/audio/transcriptions"),
+    ("speech", "/v1/audio/speech"),
+    ("rerank", "/v1/rerank"),
+)
+# Families that are not general chat models even when configured as a tier.
+_NON_CHAT_MARKERS = (
+    "embed",
+    "tts",
+    "transcribe",
+    "whisper",
+    "rerank",
+    "moderation",
+    "dall-e",
+    "gpt-image",
+    "imagen",
+    "realtime",
+)
+
+
+def supported_endpoints_for(
+    model_id: str,
+    caps: Iterable[str],
+    settings: Any,
+    *,
+    chat: bool = False,
+) -> list[str]:
+    """daari routes that serve ``model_id`` (#2818); empty when unknown.
+
+    ``chat`` marks a model the operator configured on a chat tier, which is
+    enough to claim the chat surfaces even without capability tags.
+    """
+    from daari.gateway.decisions import (
+        is_frontier_decisions_model,
+        is_local_decisions_model,
+    )
+    from daari.gateway.extractions import is_frontier_extractions_model
+
+    tags = {str(cap) for cap in caps}
+    name = (model_id or "").strip()
+    if not name or "live" in tags:
+        return []
+
+    embed = getattr(getattr(getattr(settings, "cache", None), "l1", None), "embedding_model", "")
+    if name == "daari":
+        return [*_CHAT_ENDPOINTS, "/v1/embeddings"] if embed else list(_CHAT_ENDPOINTS)
+
+    endpoints: list[str] = []
+    specialized = False
+    for tag, endpoint in _SPECIALIZED_ENDPOINTS:
+        if tag == "embed":
+            if tag in tags or name == embed:
+                specialized = True
+                # /v1/embeddings only accepts the configured embedding model.
+                if name == embed:
+                    endpoints.append(endpoint)
+        elif tag in tags or (tag == "speech" and "streaming_tts" in tags):
+            specialized = True
+            endpoints.append(endpoint)
+    if specialized:
+        return endpoints
+
+    if is_frontier_extractions_model(name):
+        return ["/v1/extractions"]
+    lowered = name.lower()
+    if is_frontier_decisions_model(name):
+        if "decisions" in lowered:
+            return ["/v1/decisions"]
+        # The healthcare variant is catalogued as a chat configuration.
+        if is_healthcare_model(name):
+            return list(_CHAT_ENDPOINTS)
+        return [*_CHAT_ENDPOINTS, "/v1/decisions"]
+    if is_local_decisions_model(name, settings=settings):
+        systemone = getattr(settings, "systemone", None)
+        if not bool(getattr(systemone, "enabled", True)):
+            return []
+        return ["/v1/decisions", "/v1/extractions"]
+    if "decision" in tags or any(marker in lowered for marker in _NON_CHAT_MARKERS):
+        return []
+    if chat or tags & set(KNOWN_CAPABILITIES):
+        return list(_CHAT_ENDPOINTS)
+    return []
+
+
 def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
     """OpenAI-shaped `/v1/models` rows with capability tags (G5 / #244)."""
     import time
@@ -451,6 +537,7 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
         catalog.for_model(settings.models.l5),
         context_length=windows.get("L5"),
     )
+    chat_ids = {settings.models.l3, settings.models.l4, settings.models.l5}
     embed = settings.cache.l1.embedding_model
     add(embed, "ollama", ("embed",))
 
@@ -470,6 +557,7 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
         caps = list(known) if known else ["tools", "json"]
         if getattr(provider, "zdr", False):
             caps.append("zdr")
+        chat_ids.add(provider.model)
         # Frontier cards: never overwrite with the local context_windows table.
         add(provider.model, provider.id, caps)
     pool = getattr(getattr(settings, "routing", None), "local_pool", None)
@@ -477,6 +565,7 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
         if getattr(entry, "kind", "") == "openai" and getattr(entry, "model", ""):
             tiers = [str(t).upper() for t in (getattr(entry, "tiers", None) or [])]
             lengths = [windows[t] for t in tiers if t in windows]
+            chat_ids.add(entry.model)
             add(
                 entry.model,
                 "openai",
@@ -532,6 +621,8 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
     for model_id in _HEALTHCARE_CATALOG_MODELS:
         add(model_id, "openai", _HEALTHCARE_CAPABILITIES)
 
+    alias_sources: dict[str, str] = {}
+
     def alias_of(source_id: str, alias_id: str) -> None:
         """Copy a tier card onto a :floor / :nitro id (#1733)."""
         source = (source_id or "").strip()
@@ -543,6 +634,7 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
             return
         cloned = dict(target)
         cloned["id"] = alias
+        alias_sources[alias] = source
         seen.add(alias)
         cards.append(cloned)
 
@@ -568,6 +660,23 @@ def openai_model_cards(settings: Any) -> list[dict[str, Any]]:
             card["capabilities"] = sorted(caps - _MODALITY_DISCOVERY.keys())
             card.pop("modalities", None)
             card.pop("accepted_parameters", None)
+    reject_retired = getattr(settings.models, "reject_retired", True) is not False
+    for card in cards:
+        model_id = str(card["id"])
+        if reject_retired and card.get("lifecycle") == "retired":
+            continue
+        source = alias_sources.get(model_id, model_id)
+        caps = card["capabilities"]
+        if model_id != source:
+            # Aliases are routing shortcuts and never reach the specialized routes.
+            base = supported_endpoints_for(source, caps, settings, chat=source in chat_ids)
+            endpoints = [e for e in base if e in _CHAT_ENDPOINTS]
+        else:
+            endpoints = supported_endpoints_for(
+                model_id, caps, settings, chat=model_id in chat_ids
+            )
+        if endpoints:
+            card["supported_endpoints"] = endpoints
     return cards
 
 
@@ -941,6 +1050,8 @@ def anthropic_model_cards(settings: Any) -> list[dict[str, Any]]:
         row.update(anthropic_model_limits(model_id))
         if card.get("hosted_on"):
             row["hosted_on"] = card["hosted_on"]
+        if card.get("supported_endpoints"):
+            row["supported_endpoints"] = list(card["supported_endpoints"])
         openai_caps_set = set(openai_caps)
         if "speech" in openai_caps_set or "streaming_tts" in openai_caps_set:
             speech_caps: dict[str, Any] = {"supported": True}

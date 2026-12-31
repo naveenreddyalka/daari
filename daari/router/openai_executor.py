@@ -149,6 +149,8 @@ class OpenAICompatExecutor:
         )
         from daari.gateway.openai import normalize_chat_annotations
 
+        from daari.router.stream_terminal import refusal_text
+
         annotations = normalize_chat_annotations(message.get("annotations"))
         latency_ms = int((time.perf_counter() - started) * 1000)
         return InternalResponse(
@@ -157,6 +159,7 @@ class OpenAICompatExecutor:
             finish_reason="tool_calls" if tool_calls else (choice.get("finish_reason") or "stop"),
             tool_calls=tool_calls,
             reasoning_content=reasoning_content,
+            refusal=refusal_text(message.get("refusal")),
             daari_meta=self._meta(model, latency_ms),
             annotations=annotations if annotations else None,
         )
@@ -223,6 +226,9 @@ class OpenAICompatExecutor:
                 }
                 if delta.get("tool_calls"):
                     message["tool_calls"] = delta["tool_calls"]
+                refusal = delta.get("refusal")
+                if isinstance(refusal, str) and refusal:
+                    message["refusal"] = refusal
                 # Map OpenAI-compat reasoning deltas onto Ollama's thinking field
                 # so the tier loop can emit delta.reasoning_content (#2299).
                 raw_reasoning = delta.get("reasoning_content")
@@ -235,6 +241,7 @@ class OpenAICompatExecutor:
                     message.get("content")
                     or message.get("tool_calls")
                     or message.get("thinking")
+                    or message.get("refusal")
                 ):
                     had_output = True
                 event: dict[str, Any] = {"message": message, "done": False}
