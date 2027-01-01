@@ -1248,6 +1248,28 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                     reasoning_encrypted=getattr(result, "reasoning_encrypted", None),
                     reasoning_content=getattr(result, "reasoning_content", None),
                 )
+            if result.tool_calls and not any(
+                isinstance(block, dict) and block.get("type") == "tool_use"
+                for block in content_blocks
+            ):
+                for call in result.tool_calls:
+                    if not isinstance(call, dict):
+                        continue
+                    function = call.get("function") if isinstance(call.get("function"), dict) else {}
+                    arguments = function.get("arguments") or {}
+                    if isinstance(arguments, str):
+                        try:
+                            arguments = json.loads(arguments or "{}")
+                        except json.JSONDecodeError:
+                            arguments = {}
+                    content_blocks.append(
+                        {
+                            "type": "tool_use",
+                            "id": call.get("id") or "toolu_unknown",
+                            "name": function.get("name") or "",
+                            "input": arguments if isinstance(arguments, dict) else {},
+                        }
+                    )
             from daari.router.anthropic_messages import finish_reason_to_anthropic_stop
 
             stop_details = getattr(result, "stop_details", None)

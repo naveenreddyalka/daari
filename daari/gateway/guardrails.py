@@ -738,8 +738,234 @@ class GuardrailEngine:
                 "content": message,
                 "anthropic_content": None,
                 "incomplete_content": None,
+                "tool_calls": None,
+                "reasoning_content": None,
+                "output_items": None,
+                "refusal": None,
             }
         )
+
+    def _rewrite_json_payload(self, value: Any, rewritten: str, original_text: str) -> Any:
+        """Keep tool arguments valid JSON after a redact rewrite."""
+        import json
+
+        if rewritten == original_text:
+            return value
+        if isinstance(value, (dict, list)):
+            try:
+                parsed = json.loads(rewritten)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                return rewritten
+            return parsed
+        if isinstance(value, str):
+            try:
+                json.loads(value)
+                json.loads(rewritten)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                return rewritten
+            return rewritten
+        return rewritten
+
+    def _scan_output_text_cached(
+        self,
+        text: str,
+        result: GuardrailResult,
+        cache: dict[str, tuple[str, GuardrailResult]],
+        merged: set[str],
+        *,
+        scan,
+    ) -> tuple[str, bool]:
+        if text not in cache:
+            cache[text] = scan(text)
+        rewritten, scanned = cache[text]
+        if text not in merged:
+            self._merge_output_scan(result, scanned)
+            merged.add(text)
+        if scanned.blocked or result.blocked:
+            return rewritten, True
+        return rewritten, False
+
+    def _scan_extra_output_fields(
+        self,
+        response: InternalResponse,
+        result: GuardrailResult,
+        cache: dict[str, tuple[str, GuardrailResult]],
+        merged: set[str],
+        *,
+        scan,
+    ) -> GuardrailResult:
+        """Scan tool arguments, tool_use input, Responses function_call, and reasoning."""
+        if result.blocked:
+            result.response = self._blocked_output_response(
+                response, result.block_message or self.block_message
+            )
+            return result
+        update: dict[str, Any] = {}
+        reasoning = response.reasoning_content
+        if isinstance(reasoning, str) and reasoning:
+            rewritten, blocked = self._scan_output_text_cached(
+                reasoning, result, cache, merged, scan=scan
+            )
+            if blocked:
+                result.response = self._blocked_output_response(
+                    response, result.block_message or rewritten
+                )
+                return result
+            if rewritten != reasoning:
+                update["reasoning_content"] = rewritten
+
+        if response.tool_calls:
+            new_calls: list[Any] = []
+            calls_changed = False
+            for call in response.tool_calls:
+                if not isinstance(call, dict):
+                    new_calls.append(call)
+                    continue
+                call_copy = dict(call)
+                fn = call_copy.get("function")
+                if not isinstance(fn, dict):
+                    new_calls.append(call_copy)
+                    continue
+                fn_copy = dict(fn)
+                raw_args = fn_copy.get("arguments")
+                text = self._tool_call_arguments_text(raw_args)
+                if text:
+                    rewritten, blocked = self._scan_output_text_cached(
+                        text, result, cache, merged, scan=scan
+                    )
+                    if blocked:
+                        result.response = self._blocked_output_response(
+                            response, result.block_message or rewritten
+                        )
+                        return result
+                    if rewritten != text:
+                        fn_copy["arguments"] = self._rewrite_json_payload(
+                            raw_args, rewritten, text
+                        )
+                        calls_changed = True
+                call_copy["function"] = fn_copy
+                new_calls.append(call_copy)
+            if calls_changed:
+                update["tool_calls"] = new_calls
+
+        blocks = (
+            update.get("anthropic_content")
+            if "anthropic_content" in update
+            else response.anthropic_content
+        )
+        if isinstance(blocks, list) and blocks:
+            rebuilt: list[Any] = []
+            blocks_changed = False
+            for block in blocks:
+                if not isinstance(block, dict) or block.get("type") != "tool_use":
+                    rebuilt.append(block)
+                    continue
+                raw_input = block.get("input")
+                text = self._tool_call_arguments_text(raw_input)
+                if not text:
+                    rebuilt.append(block)
+                    continue
+                rewritten, blocked = self._scan_output_text_cached(
+                    text, result, cache, merged, scan=scan
+                )
+                if blocked:
+                    result.response = self._blocked_output_response(
+                        response, result.block_message or rewritten
+                    )
+                    return result
+                if rewritten == text:
+                    rebuilt.append(block)
+                    continue
+                updated_block = dict(block)
+                updated_block["input"] = self._rewrite_json_payload(
+                    raw_input, rewritten, text
+                )
+                rebuilt.append(updated_block)
+                blocks_changed = True
+            if blocks_changed:
+                update["anthropic_content"] = rebuilt
+
+        items = response.output_items
+        if isinstance(items, list) and items:
+            rebuilt_items: list[Any] = []
+            items_changed = False
+            for item in items:
+                if not isinstance(item, dict):
+                    rebuilt_items.append(item)
+                    continue
+                item_type = item.get("type")
+                if item_type in {"function_call", "tool_search_call"}:
+                    raw_args = item.get("arguments")
+                    text = self._tool_call_arguments_text(raw_args)
+                    if not text:
+                        rebuilt_items.append(item)
+                        continue
+                    rewritten, blocked = self._scan_output_text_cached(
+                        text, result, cache, merged, scan=scan
+                    )
+                    if blocked:
+                        result.response = self._blocked_output_response(
+                            response, result.block_message or rewritten
+                        )
+                        return result
+                    if rewritten == text:
+                        rebuilt_items.append(item)
+                        continue
+                    rebuilt_items.append(
+                        {
+                            **item,
+                            "arguments": self._rewrite_json_payload(
+                                raw_args, rewritten, text
+                            ),
+                        }
+                    )
+                    items_changed = True
+                    continue
+                if item_type == "reasoning":
+                    summary = item.get("summary")
+                    if not isinstance(summary, list):
+                        rebuilt_items.append(item)
+                        continue
+                    new_summary: list[Any] = []
+                    summary_changed = False
+                    for part in summary:
+                        if not isinstance(part, dict) or not isinstance(part.get("text"), str):
+                            new_summary.append(part)
+                            continue
+                        original = part["text"]
+                        if not original:
+                            new_summary.append(part)
+                            continue
+                        rewritten, blocked = self._scan_output_text_cached(
+                            original, result, cache, merged, scan=scan
+                        )
+                        if blocked:
+                            result.response = self._blocked_output_response(
+                                response, result.block_message or rewritten
+                            )
+                            return result
+                        if rewritten == original:
+                            new_summary.append(part)
+                            continue
+                        new_summary.append({**part, "text": rewritten})
+                        summary_changed = True
+                    if summary_changed:
+                        rebuilt_items.append({**item, "summary": new_summary})
+                        items_changed = True
+                    else:
+                        rebuilt_items.append(item)
+                    continue
+                rebuilt_items.append(item)
+            if items_changed:
+                update["output_items"] = rebuilt_items
+
+        if not update:
+            if result.response is None:
+                result.response = response
+            return result
+        base = result.response if result.response is not None else response
+        result.response = base.model_copy(update=update)
+        return result
 
     def _rewrite_text_blocks(
         self, blocks: list[dict[str, Any]], rewritten: str
@@ -904,8 +1130,22 @@ class GuardrailEngine:
         signed, incomplete = self._signed_and_incomplete_texts(response)
         signed_scans = [self.check_output_text(text) for text in signed]
         incomplete_scans = [self.check_output_text(text) for text in incomplete]
-        return self._assemble_output_response(
+        assembled = self._assemble_output_response(
             response, original, rewritten, result, signed_scans, incomplete_scans
+        )
+        if assembled.blocked:
+            return assembled
+        cache: dict[str, tuple[str, GuardrailResult]] = {
+            original: (rewritten, result),
+        }
+        merged = {original, *signed, *incomplete}
+        for text, scanned in zip(signed, signed_scans):
+            cache.setdefault(text, scanned)
+        for text, scanned in zip(incomplete, incomplete_scans):
+            cache.setdefault(text, scanned)
+        target = assembled.response if assembled.response is not None else response
+        return self._scan_extra_output_fields(
+            target, assembled, cache, merged, scan=self.check_output_text
         )
 
     async def _finish_output_check_async(
@@ -918,8 +1158,56 @@ class GuardrailEngine:
         signed, incomplete = self._signed_and_incomplete_texts(response)
         signed_scans = [await self.check_output_text_async(text) for text in signed]
         incomplete_scans = [await self.check_output_text_async(text) for text in incomplete]
-        return self._assemble_output_response(
+        assembled = self._assemble_output_response(
             response, original, rewritten, result, signed_scans, incomplete_scans
+        )
+        if assembled.blocked:
+            return assembled
+        cache: dict[str, tuple[str, GuardrailResult]] = {
+            original: (rewritten, result),
+        }
+        merged = {original, *signed, *incomplete}
+        for text, scanned in zip(signed, signed_scans):
+            cache.setdefault(text, scanned)
+        for text, scanned in zip(incomplete, incomplete_scans):
+            cache.setdefault(text, scanned)
+
+        pending: dict[str, tuple[str, GuardrailResult]] = {}
+
+        async def fill(text: str) -> None:
+            if text and text not in cache and text not in pending:
+                pending[text] = await self.check_output_text_async(text)
+
+        target = assembled.response if assembled.response is not None else response
+        reasoning = target.reasoning_content
+        if isinstance(reasoning, str) and reasoning:
+            await fill(reasoning)
+        for call in target.tool_calls or []:
+            if isinstance(call, dict) and isinstance(call.get("function"), dict):
+                await fill(self._tool_call_arguments_text(call["function"].get("arguments")))
+        for block in target.anthropic_content or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                await fill(self._tool_call_arguments_text(block.get("input")))
+        for item in target.output_items or []:
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") in {"function_call", "tool_search_call"}:
+                await fill(self._tool_call_arguments_text(item.get("arguments")))
+            elif item.get("type") == "reasoning":
+                for part in item.get("summary") or []:
+                    if isinstance(part, dict) and isinstance(part.get("text"), str):
+                        await fill(part["text"])
+        cache.update(pending)
+
+        def scan_cached(text: str) -> tuple[str, GuardrailResult]:
+            if text in cache:
+                return cache[text]
+            scanned = self.check_output_text(text)
+            cache[text] = scanned
+            return scanned
+
+        return self._scan_extra_output_fields(
+            target, assembled, cache, merged, scan=scan_cached
         )
 
     def check_output_text(

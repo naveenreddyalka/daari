@@ -89,12 +89,16 @@ rules, because a value split across the two hops could escape both scans. A
 failed tier then falls back from scratch, or ends with `stream_incomplete` on
 the last tier.
 
-Tool-call streams remain outside this coverage. Echoed L6
-`anthropic_content` blocks, compaction summaries, and `incomplete_content`
-on `/v1/messages` are scanned with the same output rules: rewritten text
-is delivered, a block returns the denial with no provider text blocks, and
-a signed thinking block whose text a rule must change is dropped so the
-original cannot leak.
+Tool-call arguments, Anthropic `tool_use.input`, Responses `function_call`
+arguments, `reasoning_content`, and streamed `delta.tool_calls` /
+`input_json_delta` / thinking deltas use the same output rules in both
+`buffered` and `incremental` modes. Redact rewrites in place and keeps JSON
+arguments valid; block returns the denial and does not deliver the original
+arguments. Echoed L6 `anthropic_content` blocks, compaction summaries, and
+`incomplete_content` on `/v1/messages` are scanned with the same output
+rules: rewritten text is delivered, a block returns the denial with no
+provider text blocks, and a signed thinking block whose text a rule must
+change is dropped so the original cannot leak.
 
 ## Decision-model checks
 

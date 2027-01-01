@@ -3659,6 +3659,7 @@ class Router:
                 pending_chunks: list[str] = []
                 tier_text_parts: list[str] = []
                 tier_thinking_parts: list[str] = []
+                tier_tool_deltas: list[dict[str, Any]] = []
                 tier_completion_chars = 0
                 reported_usage: tuple[int, int] | None = None
                 first_delta_at: float | None = None
@@ -3783,6 +3784,7 @@ class Router:
                     pending_chunks = []
                     tier_text_parts = []
                     tier_thinking_parts: list[str] = []
+                    tier_tool_deltas = []
                     tier_refusal_parts: list[str] = []
                     content_sent = False
                     tool_calls_sent = False
@@ -3831,6 +3833,7 @@ class Router:
                                     content_sent = True
                                 tool_calls_sent = True
                                 deltas = _openai_tool_call_deltas(raw_tool_calls)
+                                tier_tool_deltas.extend(deltas)
                                 pending_chunks.append(
                                     f"data: {json.dumps(chunk_payload(delta={'tool_calls': deltas}))}\n\n"
                                 )
@@ -4138,6 +4141,11 @@ class Router:
                 streamed_text = "".join(tier_text_parts)
                 streamed_thinking = "".join(tier_thinking_parts).strip() or None
                 streamed_refusal = "".join(tier_refusal_parts) or None
+                from daari.gateway.ollama_compat import _merge_openai_tool_deltas
+
+                streamed_tool_calls = (
+                    _merge_openai_tool_deltas(tier_tool_deltas) if tier_tool_deltas else None
+                )
                 served = InternalResponse(
                     content=streamed_text,
                     refusal=streamed_refusal,
@@ -4145,6 +4153,7 @@ class Router:
                     finish_reason=(
                         "tool_calls" if tool_calls_sent else (stream_finish_reason or "stop")
                     ),
+                    tool_calls=streamed_tool_calls,
                     reasoning_content=streamed_thinking,
                     daari_meta=DaariMeta(
                         tier=tier,
@@ -4179,6 +4188,8 @@ class Router:
                     outcome.note("L6", draft=draft_used)
                     l6_first_at: float | None = None
                     relayed_tool_calls = False
+                    relayed_tool_deltas: list[Any] = []
+                    hold_tools = self._output_guardrails_active(request)
                     relayed_refusal = ""
                     relayed_finish: str | None = None
                     relay_incomplete = False
@@ -4223,7 +4234,10 @@ class Router:
                                 continue
                             if isinstance(event, dict) and event.get("tool_calls"):
                                 relayed_tool_calls = True
-                                yield f"data: {json.dumps(chunk_payload(delta={'tool_calls': event['tool_calls']}))}\n\n"
+                                if hold_tools:
+                                    relayed_tool_deltas.extend(event["tool_calls"])
+                                else:
+                                    yield f"data: {json.dumps(chunk_payload(delta={'tool_calls': event['tool_calls']}))}\n\n"
                                 continue
                             if isinstance(event, dict) and event.get("anthropic_event"):
                                 # Anthropic L6 upstream → OpenAI client shape (#934).
@@ -4232,7 +4246,10 @@ class Router:
                                 )
                                 for delta in converted:
                                     relayed_tool_calls = True
-                                    yield f"data: {json.dumps(chunk_payload(delta=delta))}\n\n"
+                                    if hold_tools:
+                                        relayed_tool_deltas.extend(delta.get("tool_calls") or [])
+                                    else:
+                                        yield f"data: {json.dumps(chunk_payload(delta=delta))}\n\n"
                                 continue
                             delta = event if isinstance(event, str) else ""
                             if not delta:
@@ -4320,6 +4337,23 @@ class Router:
                                 fallback_model=getattr(served, "model", None),
                             )
                         raise
+                    if hold_tools and relayed_tool_deltas:
+                        from daari.gateway.ollama_compat import _merge_openai_tool_deltas
+
+                        merged_tools = _merge_openai_tool_deltas(relayed_tool_deltas)
+                        scanned_tools = await self._apply_output_policy_async(
+                            InternalResponse(
+                                content="",
+                                tool_calls=merged_tools,
+                                model=served.model,
+                                daari_meta=DaariMeta(tier="L6", executor="frontier"),
+                            ),
+                            request=request,
+                        )
+                        if scanned_tools.tool_calls:
+                            yield f"data: {json.dumps(chunk_payload(delta={'tool_calls': _openai_tool_call_deltas(scanned_tools.tool_calls)}))}\n\n"
+                        elif scanned_tools.content:
+                            yield f"data: {json.dumps(chunk_payload(delta={'content': scanned_tools.content}))}\n\n"
                     if relayed_refusal and scanner is not None and not scanner.blocked:
                         scanned = await self._apply_output_policy_async(
                             InternalResponse(
@@ -4514,9 +4548,16 @@ class Router:
                 # client byte; incremental replays deltas through a holdback scanner
                 # so secrets spanning chunks never leak (#154, #375).
                 served_refusal = getattr(served, "refusal", None)
+                extra_surfaces = bool(
+                    tool_calls_sent or streamed_thinking or served.tool_calls
+                )
                 scanner = (
                     self._incremental_output_scanner(request)
-                    if not tool_calls_sent and served.content.strip() and not served_refusal
+                    if (
+                        not extra_surfaces
+                        and served.content.strip()
+                        and not served_refusal
+                    )
                     else None
                 )
                 incremental_emitted = False
@@ -4553,7 +4594,9 @@ class Router:
                         self._record_stream_guardrail(scanner)
                         served = served.model_copy(update={"content": scanner.scanned_text})
                         incremental_emitted = True
-                    elif not tool_calls_sent and (served.content.strip() or served_refusal):
+                    elif extra_surfaces or (
+                        not tool_calls_sent and (served.content.strip() or served_refusal)
+                    ):
                         served = await self._apply_output_policy_async(served, request=request)
 
                     served_tier = served.daari_meta.tier or tier
@@ -4565,14 +4608,19 @@ class Router:
                     completion_chars = len(served.content) if rewritten else tier_completion_chars
                     outcome.note(served_tier, draft=draft_used)
                     if incremental_emitted:
-                        pass  # content already yielded through the scanner
-                    elif rewritten:
+                        if extra_surfaces and served.reasoning_content:
+                            yield f"data: {json.dumps(chunk_payload(delta={'reasoning_content': served.reasoning_content, 'reasoning': served.reasoning_content}))}\n\n"
+                    elif extra_surfaces or rewritten:
                         yield f"data: {json.dumps(chunk_payload(delta={'role': 'assistant'}))}\n\n"
+                        if served.reasoning_content:
+                            yield f"data: {json.dumps(chunk_payload(delta={'reasoning_content': served.reasoning_content, 'reasoning': served.reasoning_content}))}\n\n"
                         final_refusal = getattr(served, "refusal", None)
                         if served.content or not final_refusal:
                             yield f"data: {json.dumps(chunk_payload(delta={'content': served.content}))}\n\n"
                         if final_refusal:
                             yield f"data: {json.dumps(chunk_payload(delta={'refusal': final_refusal}))}\n\n"
+                        if served.tool_calls:
+                            yield f"data: {json.dumps(chunk_payload(delta={'tool_calls': _openai_tool_call_deltas(served.tool_calls)}))}\n\n"
                     elif content_sent:
                         for chunk in pending_chunks:
                             yield chunk
@@ -5637,6 +5685,7 @@ class Router:
                 thinking_block_open = False
                 block_index = 0
                 tool_use_sent = False
+                tier_tool_deltas: list[dict[str, Any]] = []
                 completion_chars = 0
                 tier_text_parts = []
                 tier_thinking_parts: list[str] = []
@@ -5730,6 +5779,7 @@ class Router:
                                 text_block_open = False
                                 block_index += 1
                             for call in _openai_tool_call_deltas(raw_tool_calls):
+                                tier_tool_deltas.append(call)
                                 pending.append(
                                     sse(
                                         "content_block_start",
@@ -5948,6 +5998,11 @@ class Router:
 
             streamed_text = "".join(tier_text_parts)
             streamed_thinking = "".join(tier_thinking_parts).strip() or None
+            from daari.gateway.ollama_compat import _merge_openai_tool_deltas
+
+            streamed_tool_calls = (
+                _merge_openai_tool_deltas(tier_tool_deltas) if tier_tool_deltas else None
+            )
             local_finish = "tool_calls" if tool_use_sent else stream_finish_reason
             if refusal_seen:
                 local_finish = "refusal"
@@ -5955,6 +6010,7 @@ class Router:
                 content=streamed_text,
                 model=model_name,
                 finish_reason=local_finish,
+                tool_calls=streamed_tool_calls,
                 reasoning_content=streamed_thinking,
                 daari_meta=DaariMeta(
                     tier=tier,
@@ -6021,6 +6077,113 @@ class Router:
             # Events are buffered until the tier completes, so the confidence
             # ladder, org pool, and L6 can run before the client sees anything,
             # and output guardrails can rewrite the text (#154, #155, #375).
+            if self._output_guardrails_active(request) and tool_use_sent:
+                served = await self._apply_output_policy_async(served, request=request)
+                outcome.note(served.daari_meta.tier or tier)
+                self._finish_session_pin(request, served)
+                yield message_start
+                block_index = 0
+                if served.reasoning_content:
+                    yield sse(
+                        "content_block_start",
+                        {
+                            "type": "content_block_start",
+                            "index": block_index,
+                            "content_block": {"type": "thinking", "thinking": ""},
+                            "daari_meta": meta,
+                        },
+                    )
+                    yield sse(
+                        "content_block_delta",
+                        {
+                            "type": "content_block_delta",
+                            "index": block_index,
+                            "delta": {
+                                "type": "thinking_delta",
+                                "thinking": served.reasoning_content,
+                            },
+                            "daari_meta": meta,
+                        },
+                    )
+                    yield block_stop(block_index)
+                    block_index += 1
+                if served.content:
+                    yield text_block_start(block_index)
+                    yield sse(
+                        "content_block_delta",
+                        {
+                            "type": "content_block_delta",
+                            "index": block_index,
+                            "delta": {"type": "text_delta", "text": served.content},
+                            "daari_meta": meta,
+                        },
+                    )
+                    yield block_stop(block_index)
+                    block_index += 1
+                if served.tool_calls:
+                    for call in _openai_tool_call_deltas(served.tool_calls):
+                        arguments = call["function"]["arguments"]
+                        try:
+                            parsed = json.loads(arguments) if isinstance(arguments, str) else arguments
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            parsed = {}
+                        yield sse(
+                            "content_block_start",
+                            {
+                                "type": "content_block_start",
+                                "index": block_index,
+                                "content_block": {
+                                    "type": "tool_use",
+                                    "id": call["id"],
+                                    "name": call["function"]["name"],
+                                    "input": {},
+                                },
+                                "daari_meta": meta,
+                            },
+                        )
+                        yield sse(
+                            "content_block_delta",
+                            {
+                                "type": "content_block_delta",
+                                "index": block_index,
+                                "delta": {
+                                    "type": "input_json_delta",
+                                    "partial_json": (
+                                        arguments
+                                        if isinstance(arguments, str)
+                                        else json.dumps(parsed if parsed is not None else {})
+                                    ),
+                                },
+                                "daari_meta": meta,
+                            },
+                        )
+                        yield block_stop(block_index)
+                        block_index += 1
+                from daari.router.anthropic_messages import finish_reason_to_anthropic_stop
+
+                yield sse(
+                    "message_delta",
+                    {
+                        "type": "message_delta",
+                        "delta": {
+                            "stop_reason": finish_reason_to_anthropic_stop(
+                                "tool_calls" if served.tool_calls else served.finish_reason
+                            ),
+                            "stop_sequence": None,
+                        },
+                        "usage": self._anthropic_stream_usage(
+                            served.daari_meta.tier or tier,
+                            prompt_tokens=input_tokens,
+                            output_tokens=max(0, len(served.content or "") // 4),
+                            served=served,
+                            session_id=getattr(request.meta, "session_id", None),
+                        ),
+                    },
+                )
+                yield sse("message_stop", {"type": "message_stop"})
+                latency_ms = int((time.perf_counter() - stream_started) * 1000)
+                record_served(served, latency_ms)
+                return
             if not tool_use_sent and streamed_text.strip():
                 try:
                     escalated = (
@@ -6067,7 +6230,19 @@ class Router:
                         return
                     if served.tool_calls:
                         # L6 returned tools — emit Anthropic tool_use blocks (#934).
+                        served = await self._apply_output_policy_async(served, request=request)
                         meta = served.daari_meta.model_dump()
+                        if not served.tool_calls:
+                            for event in terminal_events(
+                                served.content,
+                                served.daari_meta.tier or tier,
+                                finish_reason=served.finish_reason,
+                                served=served,
+                            ):
+                                yield event
+                            latency_ms = int((time.perf_counter() - stream_started) * 1000)
+                            record_served(served, latency_ms)
+                            return
                         yield message_start
                         block_offset = 0
                         enc = getattr(served, "reasoning_encrypted", None)
@@ -6250,6 +6425,39 @@ class Router:
                 else:
                     served = await self._apply_output_policy_async(served, request=request)
 
+            if (
+                self._output_guardrails_active(request)
+                and streamed_thinking
+                and not tool_use_sent
+            ):
+                served = await self._apply_output_policy_async(served, request=request)
+                outcome.note(served.daari_meta.tier or tier)
+                self._finish_session_pin(request, served)
+                for event in terminal_events(
+                    served.content,
+                    served.daari_meta.tier or tier,
+                    finish_reason=served.finish_reason,
+                    reasoning_encrypted=getattr(served, "reasoning_encrypted", None),
+                    anthropic_content=getattr(served, "anthropic_content", None)
+                    or (
+                        [
+                            {
+                                "type": "thinking",
+                                "thinking": served.reasoning_content,
+                            },
+                            {"type": "text", "text": served.content or ""},
+                        ]
+                        if served.reasoning_content
+                        else None
+                    ),
+                    stop_details=getattr(served, "stop_details", None),
+                    served=served,
+                ):
+                    yield event
+                latency_ms = int((time.perf_counter() - stream_started) * 1000)
+                record_served(served, latency_ms)
+                write_l0_cache(served, latency_ms)
+                return
             if served.content != streamed_text and not tool_use_sent:
                 outcome.note(served.daari_meta.tier or tier)
                 self._finish_session_pin(request, served)

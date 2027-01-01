@@ -8904,3 +8904,202 @@ async def test_l6_messages_scans_incomplete_and_compaction_output(settings, monk
     assert "<aws_key>" in str(body.get("content"))
     incomplete = body.get("incomplete_content") or []
     assert "<aws_key>" in str(incomplete)
+
+
+_TOOL_LEAK = "AKIAIOSFODNN7EXAMPLE"
+
+
+def _tool_call_with_secret() -> dict:
+    return {
+        "id": "call_leak",
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "arguments": json.dumps({"token": _TOOL_LEAK, "path": "a.py"}),
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_nonstream_chat_redacts_tool_call_secret(settings, monkeypatch):
+    """Non-stream /v1/chat/completions must scan tool-call arguments (#2837)."""
+    from daari.config.settings import GuardrailRuleSettings, GuardrailSettings
+
+    settings.guardrails = GuardrailSettings(
+        enabled=True,
+        output_rules=[GuardrailRuleSettings(name="secrets", kind="secret", action="redact")],
+    )
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="",
+            model="llama3.2:3b",
+            finish_reason="tool_calls",
+            tool_calls=[_tool_call_with_secret()],
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, fake_execute)
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "daari",
+                "messages": _agent_history_messages(),
+                "tools": _demo_tools(),
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    blob = json.dumps(body)
+    assert _TOOL_LEAK not in blob
+    assert "<aws_key>" in blob
+    args = body["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]
+    parsed = json.loads(args)
+    assert parsed["path"] == "a.py"
+    assert parsed["token"] == "<aws_key>"
+
+
+@pytest.mark.asyncio
+async def test_nonstream_messages_redacts_tool_use_input(settings, monkeypatch):
+    """Non-stream /v1/messages must scan L6 tool_use.input (#2837)."""
+    application = _l6_thinking_app(
+        settings,
+        monkeypatch,
+        content=[
+            {"type": "thinking", "thinking": "plan the call", "signature": "sig_tool"},
+            {
+                "type": "tool_use",
+                "id": "toolu_1",
+                "name": "read_file",
+                "input": {"token": _TOOL_LEAK},
+            },
+        ],
+        stop_reason="tool_use",
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/messages",
+            json={
+                "model": "daari",
+                "max_tokens": 64,
+                "messages": [{"role": "user", "content": "read a.py"}],
+                "tools": [
+                    {
+                        "name": "read_file",
+                        "description": "demo",
+                        "input_schema": {"type": "object", "properties": {}},
+                    }
+                ],
+            },
+            headers={"anthropic-version": "2023-06-01", "x-api-key": "test", **META_HEADERS},
+        )
+    assert response.status_code == 200, response.text
+    assert _TOOL_LEAK not in response.text
+    assert "<aws_key>" in response.text
+    tool = next(block for block in response.json()["content"] if block.get("type") == "tool_use")
+    assert tool["input"]["token"] == "<aws_key>"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream_mode", ["buffered", "incremental"])
+async def test_streamed_tool_call_secret_is_scanned(settings, monkeypatch, stream_mode):
+    """Streamed tool-call arguments must be scanned before the client sees them (#2837)."""
+    from daari.config.settings import GuardrailRuleSettings, GuardrailSettings
+
+    settings.guardrails = GuardrailSettings(
+        enabled=True,
+        stream_mode=stream_mode,
+        output_rules=[GuardrailRuleSettings(name="secrets", kind="secret", action="redact")],
+    )
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    router = application.state.ctx.router
+
+    async def fake_stream(request: InternalRequest):
+        yield {
+            "message": {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "function": {
+                            "name": "read_file",
+                            "arguments": {"token": _TOOL_LEAK, "path": "a.py"},
+                        }
+                    }
+                ],
+            }
+        }
+        yield {"done": True}
+
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content=MOCK_MODEL_CONTENT,
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    mock_all_ollama_executors(monkeypatch, router, fake_execute)
+    for attr in ("ollama", "ollama_l3", "ollama_l4", "ollama_l5"):
+        monkeypatch.setattr(getattr(router, attr), "stream", fake_stream)
+
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "daari",
+                "stream": True,
+                "messages": _agent_history_messages(),
+                "tools": _demo_tools(),
+            },
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
+    assert _TOOL_LEAK not in response.text
+    assert "<aws_key>" in response.text
+
+
+@pytest.mark.asyncio
+async def test_reasoning_content_secret_is_redacted(settings, monkeypatch):
+    """reasoning_content on a non-stream chat turn must pass through output rules (#2837)."""
+    from daari.config.settings import GuardrailRuleSettings, GuardrailSettings
+
+    settings.guardrails = GuardrailSettings(
+        enabled=True,
+        output_rules=[GuardrailRuleSettings(name="secrets", kind="secret", action="redact")],
+    )
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="ok",
+            model="llama3.2:3b",
+            reasoning_content=f"the key is {_TOOL_LEAK}",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama"),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, fake_execute)
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={"model": "daari", "messages": [{"role": "user", "content": "think"}]},
+            headers=META_HEADERS,
+        )
+    assert response.status_code == 200, response.text
+    message = response.json()["choices"][0]["message"]
+    blob = json.dumps(message)
+    assert _TOOL_LEAK not in blob
+    assert "<aws_key>" in blob
+    assert "<aws_key>" in (message.get("reasoning_content") or "")
