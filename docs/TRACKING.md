@@ -11766,6 +11766,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2830 -->
 **Status:** Done (2026-12-31). Output guardrails rewrite L6 `/v1/messages` `anthropic_content` text, compaction summaries, and `incomplete_content` before delivery, on non-stream and stream in both `buffered` and `incremental` modes. A rewrite of signed thinking drops the block; a block returns the denial with no echoed provider text. Unchanged turns keep provider blocks byte-identical for replay. Covered by `tests/unit/test_anthropic_block_guardrails.py` and `tests/integration/test_gateway_flow.py`.
 
+### Apply output rules to tool-call arguments, tool_use input, and reasoning ([#2837](https://github.com/naveenreddyalka/daari/issues/2837))
+
+<!-- tracking:#2837 -->
+**Status:** Done (2027-01-01). Output guardrails scan tool-call arguments, Anthropic `tool_use.input`, Responses `function_call` arguments, and `reasoning_content` on non-stream chat, Messages, Responses, and `/api/chat`. Streamed tool-call and thinking payloads are scanned before the client sees them in both `buffered` and `incremental` modes. Redact keeps JSON valid; block returns the denial without the original arguments. Covered by `tests/unit/test_guardrails_tool_reasoning.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
