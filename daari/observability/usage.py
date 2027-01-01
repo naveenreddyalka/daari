@@ -14,10 +14,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from daari.observability.ledger_queue import LedgerWriteQueue
 from daari.observability.preauth_spend import is_preauth_refusal
 from daari.pricing import cost_usd
 
 FRONTIER_TIER = "L6"
+
+# Bounded in-memory write queue drained off the serving path (#2833).
+# Enforcement reads flush first, so a key cannot overspend by queued records.
+LEDGER_WRITE_QUEUE_MAX = 1024
+LEDGER_FLUSH_BOUND_RECORDS = 0
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS usage (
@@ -181,8 +187,14 @@ def _bound_rollup(
     return page_rollup(rows, limit=limit, offset=offset)[0]
 
 
-class UsageLedger:
-    def __init__(self, path: str | Path, enabled: bool = True) -> None:
+class UsageLedger(LedgerWriteQueue):
+    def __init__(
+        self,
+        path: str | Path,
+        enabled: bool = True,
+        *,
+        queue_max: int = LEDGER_WRITE_QUEUE_MAX,
+    ) -> None:
         self.path = Path(path).expanduser()
         self.enabled = enabled
         self._lock = threading.Lock()
@@ -194,6 +206,7 @@ class UsageLedger:
                     self._migrate(conn)
             except Exception:
                 self.enabled = False
+        self._init_write_queue(enabled=self.enabled, queue_max=queue_max)
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path, timeout=5.0)
@@ -313,114 +326,145 @@ class UsageLedger:
         )
         if not self.enabled:
             return
+        self._enqueue_or_write(
+            {
+                "day": day or _today(),
+                "tier": tier,
+                "cache_hit": cache_hit,
+                "prompt_chars": max(0, prompt_chars),
+                "completion_chars": max(0, completion_chars),
+                "client_id": client_id or "unknown",
+                "user_id": user_id or "unknown",
+                "model": model or "",
+                "provider": provider or "",
+                "tokens_in": tokens_in,
+                "tokens_out": tokens_out,
+                "cached": cached,
+                "cache_write": cache_write,
+                "batch_factor": batch_factor,
+            }
+        )
+
+    def _persist_records(self, records: list[dict[str, Any]]) -> None:
+        if not records:
+            return
         try:
             with self._lock, self._connect() as conn:
-                conn.execute(
-                    """
-                    INSERT INTO usage (day, tier, model, provider, requests, cache_hits,
-                                       prompt_chars, completion_chars, input_tokens, output_tokens,
-                                       cached_tokens, cache_write_tokens)
-                    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(day, tier, model) DO UPDATE SET
-                        requests = requests + 1,
-                        cache_hits = cache_hits + excluded.cache_hits,
-                        prompt_chars = prompt_chars + excluded.prompt_chars,
-                        completion_chars = completion_chars + excluded.completion_chars,
-                        input_tokens = input_tokens + excluded.input_tokens,
-                        output_tokens = output_tokens + excluded.output_tokens,
-                        cached_tokens = cached_tokens + excluded.cached_tokens,
-                        cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens,
-                        provider = excluded.provider
-                    """,
-                    (
-                        day or _today(),
-                        tier,
-                        model or "",
-                        provider or "",
-                        1 if cache_hit else 0,
-                        max(0, prompt_chars),
-                        max(0, completion_chars),
-                        tokens_in,
-                        tokens_out,
-                        cached,
-                        cache_write,
-                    ),
-                )
-                conn.execute(
-                    """
-                    INSERT INTO client_usage (day, client_id, tier, model, requests, cache_hits,
-                                              prompt_chars, completion_chars, input_tokens, output_tokens,
-                                              cached_tokens, cache_write_tokens)
-                    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(day, client_id, tier, model) DO UPDATE SET
-                        requests = requests + 1,
-                        cache_hits = cache_hits + excluded.cache_hits,
-                        prompt_chars = prompt_chars + excluded.prompt_chars,
-                        completion_chars = completion_chars + excluded.completion_chars,
-                        input_tokens = input_tokens + excluded.input_tokens,
-                        output_tokens = output_tokens + excluded.output_tokens,
-                        cached_tokens = cached_tokens + excluded.cached_tokens,
-                        cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens
-                    """,
-                    (
-                        day or _today(),
-                        client_id or "unknown",
-                        tier,
-                        model or "",
-                        1 if cache_hit else 0,
-                        max(0, prompt_chars),
-                        max(0, completion_chars),
-                        tokens_in,
-                        tokens_out,
-                        cached,
-                        cache_write,
-                    ),
-                )
-                conn.execute(
-                    """
-                    INSERT INTO user_usage (day, client_id, user_id, tier, model, requests, cache_hits,
-                                            prompt_chars, completion_chars, input_tokens, output_tokens,
-                                            cached_tokens, cache_write_tokens)
-                    VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(day, client_id, user_id, tier, model) DO UPDATE SET
-                        requests = requests + 1,
-                        cache_hits = cache_hits + excluded.cache_hits,
-                        prompt_chars = prompt_chars + excluded.prompt_chars,
-                        completion_chars = completion_chars + excluded.completion_chars,
-                        input_tokens = input_tokens + excluded.input_tokens,
-                        output_tokens = output_tokens + excluded.output_tokens,
-                        cached_tokens = cached_tokens + excluded.cached_tokens,
-                        cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens
-                    """,
-                    (
-                        day or _today(),
-                        client_id or "unknown",
-                        user_id or "unknown",
-                        tier,
-                        model or "",
-                        1 if cache_hit else 0,
-                        max(0, prompt_chars),
-                        max(0, completion_chars),
-                        tokens_in,
-                        tokens_out,
-                        cached,
-                        cache_write,
-                    ),
-                )
-                share = batch_discount_share(tier, batch_factor)
-                if share > 0.0:
-                    self._record_batch_discount(
-                        conn,
-                        day=day or _today(),
-                        tier=tier,
-                        model=model or "",
-                        client_id=client_id or "unknown",
-                        user_id=user_id or "unknown",
-                        input_tokens=tokens_in * share,
-                        output_tokens=tokens_out * share,
-                    )
+                for row in records:
+                    self._persist_one(conn, row)
         except Exception:
             pass
+
+    def _persist_one(self, conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+        day = row["day"]
+        tier = row["tier"]
+        model = row["model"]
+        client_id = row["client_id"]
+        user_id = row["user_id"]
+        conn.execute(
+            """
+            INSERT INTO usage (day, tier, model, provider, requests, cache_hits,
+                               prompt_chars, completion_chars, input_tokens, output_tokens,
+                               cached_tokens, cache_write_tokens)
+            VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(day, tier, model) DO UPDATE SET
+                requests = requests + 1,
+                cache_hits = cache_hits + excluded.cache_hits,
+                prompt_chars = prompt_chars + excluded.prompt_chars,
+                completion_chars = completion_chars + excluded.completion_chars,
+                input_tokens = input_tokens + excluded.input_tokens,
+                output_tokens = output_tokens + excluded.output_tokens,
+                cached_tokens = cached_tokens + excluded.cached_tokens,
+                cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens,
+                provider = excluded.provider
+            """,
+            (
+                day,
+                tier,
+                model,
+                row["provider"],
+                1 if row["cache_hit"] else 0,
+                row["prompt_chars"],
+                row["completion_chars"],
+                row["tokens_in"],
+                row["tokens_out"],
+                row["cached"],
+                row["cache_write"],
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO client_usage (day, client_id, tier, model, requests, cache_hits,
+                                      prompt_chars, completion_chars, input_tokens, output_tokens,
+                                      cached_tokens, cache_write_tokens)
+            VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(day, client_id, tier, model) DO UPDATE SET
+                requests = requests + 1,
+                cache_hits = cache_hits + excluded.cache_hits,
+                prompt_chars = prompt_chars + excluded.prompt_chars,
+                completion_chars = completion_chars + excluded.completion_chars,
+                input_tokens = input_tokens + excluded.input_tokens,
+                output_tokens = output_tokens + excluded.output_tokens,
+                cached_tokens = cached_tokens + excluded.cached_tokens,
+                cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens
+            """,
+            (
+                day,
+                client_id,
+                tier,
+                model,
+                1 if row["cache_hit"] else 0,
+                row["prompt_chars"],
+                row["completion_chars"],
+                row["tokens_in"],
+                row["tokens_out"],
+                row["cached"],
+                row["cache_write"],
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO user_usage (day, client_id, user_id, tier, model, requests, cache_hits,
+                                    prompt_chars, completion_chars, input_tokens, output_tokens,
+                                    cached_tokens, cache_write_tokens)
+            VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(day, client_id, user_id, tier, model) DO UPDATE SET
+                requests = requests + 1,
+                cache_hits = cache_hits + excluded.cache_hits,
+                prompt_chars = prompt_chars + excluded.prompt_chars,
+                completion_chars = completion_chars + excluded.completion_chars,
+                input_tokens = input_tokens + excluded.input_tokens,
+                output_tokens = output_tokens + excluded.output_tokens,
+                cached_tokens = cached_tokens + excluded.cached_tokens,
+                cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens
+            """,
+            (
+                day,
+                client_id,
+                user_id,
+                tier,
+                model,
+                1 if row["cache_hit"] else 0,
+                row["prompt_chars"],
+                row["completion_chars"],
+                row["tokens_in"],
+                row["tokens_out"],
+                row["cached"],
+                row["cache_write"],
+            ),
+        )
+        share = batch_discount_share(tier, row.get("batch_factor"))
+        if share > 0.0:
+            self._record_batch_discount(
+                conn,
+                day=day,
+                tier=tier,
+                model=model,
+                client_id=client_id,
+                user_id=user_id,
+                input_tokens=row["tokens_in"] * share,
+                output_tokens=row["tokens_out"] * share,
+            )
 
     @staticmethod
     def _record_batch_discount(
@@ -463,6 +507,7 @@ class UsageLedger:
         """
         if not self.enabled:
             return []
+        self.flush()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=max(0, days - 1))).strftime(
             "%Y-%m-%d"
         )
@@ -516,6 +561,7 @@ class UsageLedger:
         """
         if not self.enabled:
             return []
+        self.flush()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=max(0, days - 1))).strftime(
             "%Y-%m-%d"
         )
@@ -572,6 +618,7 @@ class UsageLedger:
         """
         if not self.enabled:
             return []
+        self.flush()
         today = day or _today()
         try:
             with self._lock, self._connect() as conn:
@@ -677,6 +724,7 @@ class UsageLedger:
         """
         if table not in _SPEND_TABLES:
             raise ValueError(f"unknown usage table: {table}")
+        self.flush()
         try:
             with self._lock, self._connect() as conn:
                 rows = conn.execute(
@@ -865,6 +913,7 @@ class UsageLedger:
         exprs = [str(p).strip() for p in patterns if str(p).strip()]
         if not self.enabled or not exprs:
             return 0.0
+        self.flush()
         ids = [str(c).strip() for c in (client_ids or ()) if str(c).strip()]
         table = "client_usage" if ids else "usage"
         if window in {"lifetime", "total", "all"}:
@@ -916,6 +965,7 @@ class UsageLedger:
         """Per-model request counts by client id for the deprecation report (#2346)."""
         if not self.enabled or days <= 0:
             return []
+        self.flush()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=max(0, days - 1))).strftime(
             "%Y-%m-%d"
         )
@@ -975,6 +1025,7 @@ class UsageLedger:
         return self._request_count_for("client_id = ? AND day >= ?", (client_id, cutoff))
 
     def _request_count_for(self, where: str, params: tuple[Any, ...]) -> int:
+        self.flush()
         try:
             with self._lock, self._connect() as conn:
                 row = conn.execute(
@@ -1037,6 +1088,7 @@ class UsageLedger:
     def prune_before_day(self, cutoff_day: str, *, dry_run: bool = False) -> int:
         if not self.enabled:
             return 0
+        self.flush()
         try:
             with self._lock, self._connect() as conn:
                 usage = conn.execute(
@@ -1069,6 +1121,7 @@ class UsageLedger:
         """
         if not self.enabled:
             return 0
+        self.flush()
         ids = [str(c).strip() for c in (client_ids or ()) if str(c).strip()]
         uid = (user_id or "").strip() or None
         if not ids and not uid:
@@ -1109,6 +1162,7 @@ class UsageLedger:
     ) -> dict[str, Any]:
         if not self.enabled:
             return {"enabled": False, "days": [], "totals": _empty_totals()}
+        self.flush()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=max(0, days - 1))).strftime(
             "%Y-%m-%d"
         )
@@ -1135,6 +1189,7 @@ class UsageLedger:
         """Day totals from ``client_usage`` for one team's client ids (#1703)."""
         if not self.enabled:
             return {"enabled": False, "days": [], "totals": _empty_totals()}
+        self.flush()
         ids = [str(client).strip() for client in client_ids if str(client).strip()]
         if not ids:
             return {"enabled": True, "days": [], "totals": _empty_totals()}

@@ -115,6 +115,7 @@ def test_ledger_records_tokens_model_and_provider(tmp_path):
         model="gpt-4o",
         provider="openai",
     )
+    ledger.flush()
     with sqlite3.connect(ledger.path) as conn:
         row = conn.execute(
             "SELECT model, provider, input_tokens, output_tokens FROM usage WHERE tier = 'L6'"

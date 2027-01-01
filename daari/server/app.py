@@ -285,6 +285,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await app.state.ctx.stop_org_learning_sync()
             await app.state.ctx.stop_retention_sweep()
             await app.state.ctx.aclose_upstream_clients()
+            ledger = getattr(getattr(app.state.ctx, "router", None), "usage_ledger", None)
+            closer = getattr(ledger, "close", None)
+            if callable(closer):
+                closer()
             close_postgres_pools()
 
     app = FastAPI(title="daari", version="0.1.0", lifespan=lifespan)
