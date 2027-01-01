@@ -11776,6 +11776,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2838 -->
 **Status:** Done (2027-01-01). Messages ingress copies Anthropic tool-level `strict` onto `tools[].function.strict`, and Anthropic L6 egress copies that flag back onto the Messages tool. `strict: false` is preserved and omitted `strict` stays omitted. `cache_control`, advisor `model`, and computer-tool type preservation stay intact. Covered by `tests/unit/test_tool_strict.py` and `tests/integration/test_gateway_flow.py`.
 
+### Bill Anthropic compaction `usage.iterations` ([#2831](https://github.com/naveenreddyalka/daari/issues/2831))
+
+<!-- tracking:#2831 -->
+**Status:** Done (2027-01-01). When `usage.iterations` summed tokens exceed top-level usage, daari bills the difference at catalog rates into the ledger, budget windows, `x-daari-cost-*` / response-cost headers, and Prometheus. On-demand compaction with zero top-level usage bills iteration tokens plus per-iteration cache-read/cache-write. Client-visible `usage.iterations` is unchanged. Covered by `tests/unit/test_compaction_usage_billing.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

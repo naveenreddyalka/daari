@@ -144,6 +144,71 @@ def _declared_model(raw: Any) -> str | None:
     return None
 
 
+def iteration_usage_totals(data: dict[str, Any]) -> tuple[int, int, int, int] | None:
+    """Sum input, output, cache-read, and cache-write across ``usage.iterations``.
+
+    Anthropic compaction reports the summarization pass only in this array;
+    top-level counters exclude it (#2831). Returns ``None`` when the array is
+    absent or empty so the no-iterations path stays unchanged.
+    """
+    if not isinstance(data, dict):
+        return None
+    usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    iterations = usage.get("iterations")
+    if not isinstance(iterations, list) or not iterations:
+        return None
+    inp = out = cached = write = 0
+    saw = False
+    for raw in iterations:
+        if not isinstance(raw, dict):
+            continue
+        saw = True
+        row_in = _positive_int(
+            raw.get("input_tokens")
+            if raw.get("input_tokens") is not None
+            else raw.get("prompt_tokens")
+        )
+        row_out = _positive_int(
+            raw.get("output_tokens")
+            if raw.get("output_tokens") is not None
+            else raw.get("completion_tokens")
+        )
+        row_cached = _positive_int(
+            raw.get("cache_read_input_tokens")
+            if raw.get("cache_read_input_tokens") is not None
+            else raw.get("cached_tokens")
+        )
+        row_write = _positive_int(
+            raw.get("cache_creation_input_tokens")
+            if raw.get("cache_creation_input_tokens") is not None
+            else raw.get("cache_write_tokens")
+        )
+        if row_in is not None:
+            inp += row_in
+        if row_out is not None:
+            out += row_out
+        if row_cached is not None:
+            cached += row_cached
+        if row_write is not None:
+            write += row_write
+    if not saw:
+        return None
+    return inp, out, cached, write
+
+
+def bill_iteration_undercount(
+    billed_in: int, billed_out: int, data: dict[str, Any]
+) -> tuple[int, int]:
+    """Add compaction-iteration tokens when their sum exceeds billed usage (#2831)."""
+    totals = iteration_usage_totals(data)
+    if totals is None:
+        return billed_in, billed_out
+    iter_in, iter_out, _cached, _write = totals
+    if iter_in + iter_out <= billed_in + billed_out:
+        return billed_in, billed_out
+    return billed_in + max(0, iter_in - billed_in), billed_out + max(0, iter_out - billed_out)
+
+
 def openai_token_usage(
     data: dict[str, Any], prompt_chars: int, content: str
 ) -> tuple[int, int, bool]:
@@ -153,6 +218,9 @@ def openai_token_usage(
     covers them (OpenAI aggregated path), keep the top-level totals. When
     top-level under-counts relative to the nested sum, add parent + nested so
     the ledger is not silently short (#1500).
+
+    Anthropic ``usage.iterations`` is billed the same way when the summed
+    iteration tokens exceed the top-level counters (#2831).
     """
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
     reported_in = _positive_int(usage.get("prompt_tokens") or usage.get("input_tokens"))
@@ -170,18 +238,30 @@ def openai_token_usage(
             and reported_in >= nested_in
             and reported_out >= nested_out
         ):
-            return reported_in, reported_out, False
-        meter_in = (reported_in or 0) + nested_in
-        meter_out = (reported_out or 0) + nested_out
-        if meter_in > 0 or meter_out > 0:
-            return meter_in, meter_out, False
-    if reported_in is not None and reported_out is not None:
-        return reported_in, reported_out, False
-    return (
-        reported_in if reported_in is not None else estimate_tokens(prompt_chars),
-        reported_out if reported_out is not None else estimate_tokens(len(content)),
-        True,
-    )
+            billed_in, billed_out, estimated = reported_in, reported_out, False
+        else:
+            meter_in = (reported_in or 0) + nested_in
+            meter_out = (reported_out or 0) + nested_out
+            if meter_in > 0 or meter_out > 0:
+                billed_in, billed_out, estimated = meter_in, meter_out, False
+            elif reported_in is not None and reported_out is not None:
+                billed_in, billed_out, estimated = reported_in, reported_out, False
+            else:
+                billed_in = reported_in if reported_in is not None else estimate_tokens(prompt_chars)
+                billed_out = (
+                    reported_out if reported_out is not None else estimate_tokens(len(content))
+                )
+                estimated = True
+    elif reported_in is not None and reported_out is not None:
+        billed_in, billed_out, estimated = reported_in, reported_out, False
+    else:
+        billed_in = reported_in if reported_in is not None else estimate_tokens(prompt_chars)
+        billed_out = reported_out if reported_out is not None else estimate_tokens(len(content))
+        estimated = True
+    next_in, next_out = bill_iteration_undercount(billed_in, billed_out, data)
+    if (next_in, next_out) != (billed_in, billed_out):
+        estimated = False
+    return next_in, next_out, estimated
 
 
 def response_token_usage(response: Any, prompt_chars: int) -> tuple[int, int, bool]:

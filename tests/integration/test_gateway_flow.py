@@ -8403,6 +8403,76 @@ async def test_messages_context_fields_pass_through_l6_and_are_dropped_locally(
 
 
 @pytest.mark.asyncio
+async def test_messages_compaction_iterations_are_billed_without_changing_echo(
+    settings, monkeypatch, tmp_path
+):
+    """#2831: compaction iteration tokens reach ledger, budget, cost headers, Prometheus."""
+    import sqlite3
+
+    import httpx
+
+    from daari.observability.usage import UsageLedger
+    from daari.router.frontier import FrontierExecutor
+
+    application = _frontier_sse_fixture(settings, monkeypatch, stop_reason="end_turn")
+    ledger = UsageLedger(tmp_path / "usage.sqlite3")
+    application.state.ctx.router.usage_ledger = ledger
+    iterations = [
+        {"type": "compaction", "input_tokens": 180000, "output_tokens": 3500},
+        {"type": "message", "input_tokens": 23000, "output_tokens": 1000},
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-4-0",
+                "content": [{"type": "text", "text": "FRONTIER TEXT"}],
+                "stop_reason": "end_turn",
+                "usage": {
+                    "input_tokens": 23000,
+                    "output_tokens": 1000,
+                    "iterations": iterations,
+                },
+            },
+        )
+
+    application.state.ctx.router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-sonnet-4-0",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    body = {
+        "model": "daari",
+        "max_tokens": 64,
+        "messages": [{"role": "user", "content": "escalate compacted turn please"}],
+    }
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        response = await client.post("/v1/messages", json=body)
+        metrics = await client.get("/metrics")
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["usage"]["iterations"] == iterations
+    billed = float(response.headers["x-daari-response-cost"])
+    assert billed > 0
+    assert "x-daari-cost-input-usd" in response.headers
+    assert "x-daari-cost-output-usd" in response.headers
+    with sqlite3.connect(ledger.path) as conn:
+        row = conn.execute(
+            "SELECT input_tokens, output_tokens FROM usage WHERE tier = 'L6'"
+        ).fetchone()
+    assert row == (203000, 4500)
+    assert 'daari_tokens_total{modality="chat",tier="L6",direction="input"} 203000' in metrics.text
+    assert 'daari_tokens_total{modality="chat",tier="L6",direction="output"} 4500' in metrics.text
+
+
+@pytest.mark.asyncio
 async def test_budget_status_endpoint_reports_caller_windows(settings, tmp_path):
     """#2790: GET /v1/budget exposes the caller's windows and stays open when exceeded."""
     from tests.unit.test_exhausted_key_discovery import _app_with_keys, _spend

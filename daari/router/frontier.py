@@ -262,6 +262,20 @@ def _remember_stream_token_counts(
     if isinstance(raw_out, int) and not isinstance(raw_out, bool):
         if executor.last_stream_output_tokens is None or prefer_output:
             executor.last_stream_output_tokens = raw_out
+    if isinstance(usage.get("iterations"), list):
+        from daari.observability.tokens import openai_token_usage
+
+        merged = dict(usage)
+        if "input_tokens" not in merged and "prompt_tokens" not in merged:
+            if getattr(executor, "last_stream_input_tokens", None) is not None:
+                merged["input_tokens"] = executor.last_stream_input_tokens
+        if "output_tokens" not in merged and "completion_tokens" not in merged:
+            if getattr(executor, "last_stream_output_tokens", None) is not None:
+                merged["output_tokens"] = executor.last_stream_output_tokens
+        billed_in, billed_out, estimated = openai_token_usage({"usage": merged}, 0, "")
+        if not estimated:
+            executor.last_stream_input_tokens = billed_in
+            executor.last_stream_output_tokens = billed_out
     # Cache dims from Anthropic (cache_creation_*) or OpenAI (cache_write_tokens) (#1865).
     _, cached, write = usage_cost_and_cache({"usage": usage})
     if cached is not None:
