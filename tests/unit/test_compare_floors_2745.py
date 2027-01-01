@@ -97,10 +97,10 @@ def test_vllm_guide_promotes_0360_ga_floor() -> None:
     assert "hold **v0.36.0rc1**" not in text
 
 
-def test_compare_short_keeps_llamacpp_v120() -> None:
+def test_compare_short_keeps_llamacpp_v130() -> None:
     short = COMPARE_SHORT.read_text(encoding="utf-8")
     setup = SETUP_OLLAMA.read_text(encoding="utf-8")
     guide = LLAMACPP.read_text(encoding="utf-8")
-    assert "v1.2.0" in short
-    assert "v1.2.0" in setup
-    assert "v1.2.0" in guide
+    assert "v1.3.0" in short
+    assert "v1.3.0" in setup
+    assert "v1.3.0" in guide

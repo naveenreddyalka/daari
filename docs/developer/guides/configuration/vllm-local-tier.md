@@ -123,7 +123,7 @@ models:
 ```
 
 Same shape works for llama.cpp server (`--port 8080`) and LM Studio
-(`http://127.0.0.1:1234`). For llama.cpp **v1.2.0+** release pinning, security
+(`http://127.0.0.1:1234`). For llama.cpp **v1.3.0+** release pinning, security
 opt-ins, TTS, Ripple, and VRAM levers, see
 [llama.cpp local tier](llamacpp-local-tier.md). Capability tags on
 `models.capabilities` apply to the slot model the same way they apply to
