@@ -407,6 +407,11 @@ def responses_tools_to_openai(tools: list[dict[str, Any]]) -> list[dict[str, Any
             advisor_model = tool.get("model")
             if isinstance(advisor_model, str) and advisor_model.strip():
                 entry["model"] = advisor_model.strip()
+            if isinstance(tool.get("strict"), bool):
+                entry["function"]["strict"] = tool["strict"]
+            cache_control = tool.get("cache_control")
+            if isinstance(cache_control, dict):
+                entry["cache_control"] = dict(cache_control)
             converted.append(entry)
         else:
             converted.append(tool)

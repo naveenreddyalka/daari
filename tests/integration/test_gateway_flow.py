@@ -9103,3 +9103,96 @@ async def test_reasoning_content_secret_is_redacted(settings, monkeypatch):
     assert _TOOL_LEAK not in blob
     assert "<aws_key>" in blob
     assert "<aws_key>" in (message.get("reasoning_content") or "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/v1/messages", "/v1/chat/completions"])
+async def test_l6_anthropic_payload_keeps_tool_strict(settings, monkeypatch, path):
+    """Messages and Chat Completions must forward tool strict to Anthropic L6 (#2838)."""
+    import httpx
+
+    from daari.router.frontier import FrontierExecutor
+
+    settings.frontier.enabled = True
+    settings.frontier.confidence_threshold = 0.99
+    settings.frontier.provider = "anthropic"
+    settings.frontier.model = "claude-sonnet-5-6"
+    settings.cache.l0.enabled = False
+    settings.cache.l1.enabled = False
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-5-6",
+                "content": [{"type": "text", "text": "Frontier answer with enough detail."}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 5, "output_tokens": 7},
+            },
+        )
+
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+    application.state.ctx.router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-sonnet-5-6",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    application.state.ctx.router.frontier_enabled = True
+
+    async def short_local(request: InternalRequest, **kwargs) -> InternalResponse:
+        return InternalResponse(
+            content="no",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(tier="L3", executor="ollama", provider_id="ollama", latency_ms=1),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, short_local)
+
+    if path == "/v1/messages":
+        body = {
+            "model": "daari",
+            "max_tokens": 64,
+            "messages": [{"role": "user", "content": "read a.py"}],
+            "tools": [
+                {
+                    "name": "read_file",
+                    "description": "demo",
+                    "input_schema": {"type": "object", "properties": {}},
+                    "strict": True,
+                }
+            ],
+        }
+        headers = {"anthropic-version": "2023-06-01", "x-api-key": "test", **META_HEADERS}
+    else:
+        body = {
+            "model": "daari",
+            "messages": [{"role": "user", "content": "read a.py"}],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "read_file",
+                        "parameters": {"type": "object", "properties": {}},
+                        "strict": True,
+                    },
+                }
+            ],
+        }
+        headers = {**META_HEADERS, "X-Daari-No-Cache": "true", "X-Daari-Tools": "passthrough"}
+
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        response = await client.post(path, json=body, headers=headers)
+    assert response.status_code == 200, response.text
+    assert seen, "expected an Anthropic L6 request"
+    assert seen[0]["tools"][0]["strict"] is True

@@ -194,6 +194,8 @@ def anthropic_tools_to_openai(tools: list[dict[str, Any]]) -> list[dict[str, Any
         cache_control = tool.get("cache_control")
         if isinstance(cache_control, dict):
             entry["cache_control"] = dict(cache_control)
+        if "strict" in tool and isinstance(tool.get("strict"), bool):
+            entry["function"]["strict"] = tool["strict"]
         converted.append(entry)
     return converted
 
@@ -886,6 +888,13 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                         advisor_model = tool.get("model")
                         if isinstance(advisor_model, str) and advisor_model.strip():
                             flat["model"] = advisor_model.strip()
+                        if isinstance(fn.get("strict"), bool):
+                            flat["strict"] = fn["strict"]
+                        elif isinstance(tool.get("strict"), bool):
+                            flat["strict"] = tool["strict"]
+                        cache_control = tool.get("cache_control") or fn.get("cache_control")
+                        if isinstance(cache_control, dict):
+                            flat["cache_control"] = dict(cache_control)
                         flat_for_defer.append(flat)
                     else:
                         flat_for_defer.append(dict(tool))
@@ -910,6 +919,11 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                             advisor_model = tool.get("model")
                             if isinstance(advisor_model, str) and advisor_model.strip():
                                 flat["model"] = advisor_model.strip()
+                            if isinstance(tool.get("strict"), bool):
+                                flat["strict"] = tool["strict"]
+                            cache_control = tool.get("cache_control")
+                            if isinstance(cache_control, dict):
+                                flat["cache_control"] = dict(cache_control)
                     elif tool.get("type"):
                         # type-only search tools (tool_search_tool_regex, …)
                         flat_for_defer.append(dict(tool))
