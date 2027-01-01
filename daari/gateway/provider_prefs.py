@@ -747,16 +747,20 @@ def usage_cost_and_cache(
     Anthropic: ``cache_read_input_tokens`` / ``cache_creation_input_tokens``.
     Multi-agent (#1500): when nested agent costs exist and top-level ``usage.cost``
     already covers them, keep the aggregated cost; otherwise sum parent + nested.
+    Compaction (#2831): when ``usage.iterations`` cache dims exceed top-level
+    counters, add the difference so catalog billing sees the summarization pass.
     """
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
     cost_raw = usage.get("cost")
     cost = float(cost_raw) if isinstance(cost_raw, (int, float)) else None
     try:
-        from daari.observability.tokens import nested_agent_usages
+        from daari.observability.tokens import iteration_usage_totals, nested_agent_usages
 
         agents = nested_agent_usages(data)
+        iterations = iteration_usage_totals(data)
     except Exception:
         agents = []
+        iterations = None
     nested_costs = [float(a["cost"]) for a in agents if isinstance(a.get("cost"), (int, float))]
     if nested_costs:
         nested_sum = sum(nested_costs)
@@ -781,6 +785,13 @@ def usage_cost_and_cache(
         or input_details.get("cache_write_tokens")
     )
     write = int(write_raw) if isinstance(write_raw, (int, float)) and write_raw >= 0 else 0
+    if iterations is not None:
+        _iter_in, _iter_out, iter_cached, iter_write = iterations
+        top_cached = cached or 0
+        if iter_cached > top_cached:
+            cached = top_cached + (iter_cached - top_cached)
+        if iter_write > write:
+            write = write + (iter_write - write)
     return cost, cached, write
 
 
