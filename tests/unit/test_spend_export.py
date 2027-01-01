@@ -62,6 +62,7 @@ def test_usage_ledger_schema_unchanged_when_spend_off(tmp_path):
     spend_path = tmp_path / "spend.sqlite3"
     usage = UsageLedger(usage_path)
     usage.record(tier="L3", prompt_chars=40, completion_chars=8, client_id="c")
+    usage.flush()
     assert not spend_path.exists()
     assert getattr(usage, "on_recorded", None) is None
     with sqlite3.connect(usage_path) as conn:

@@ -782,6 +782,7 @@ async def test_provider_reported_tokens_reach_api_and_ledger(app, monkeypatch):
 
     # The tier depends on the confidence ladder; the token columns are the point.
     ledger = app.state.ctx.router.usage_ledger
+    ledger.flush()
     with sqlite3.connect(ledger.path) as conn:
         row = conn.execute(
             "SELECT model, provider, input_tokens, output_tokens FROM usage"
@@ -8463,6 +8464,7 @@ async def test_messages_compaction_iterations_are_billed_without_changing_echo(
     assert billed > 0
     assert "x-daari-cost-input-usd" in response.headers
     assert "x-daari-cost-output-usd" in response.headers
+    ledger.flush()
     with sqlite3.connect(ledger.path) as conn:
         row = conn.execute(
             "SELECT input_tokens, output_tokens FROM usage WHERE tier = 'L6'"
@@ -9266,3 +9268,42 @@ async def test_l6_anthropic_payload_keeps_tool_strict(settings, monkeypatch, pat
     assert response.status_code == 200, response.text
     assert seen, "expected an Anthropic L6 request"
     assert seen[0]["tools"][0]["strict"] is True
+
+
+@pytest.mark.asyncio
+async def test_usage_ledger_queue_flushes_cache_hit_before_report(settings, monkeypatch):
+    """#2833: serving queues ledger writes; /report flushes them."""
+    application = create_app(settings)
+    application.state.ctx = AppContext.from_settings(settings)
+
+    async def fake_execute(request: InternalRequest) -> InternalResponse:
+        return InternalResponse(
+            content="from-ollama",
+            model="llama3.2:3b",
+            daari_meta=DaariMeta(
+                tier="L3",
+                executor="ollama",
+                provider_id="ollama",
+                latency_ms=5,
+            ),
+        )
+
+    mock_all_ollama_executors(monkeypatch, application.state.ctx.router, fake_execute)
+    ledger = application.state.ctx.router.usage_ledger
+    ledger.hold_drain()
+    payload = {
+        "model": "llama3.2:3b",
+        "messages": [{"role": "user", "content": "queued ledger integration"}],
+    }
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        first = await client.post("/v1/chat/completions", json=payload, headers=META_HEADERS)
+        second = await client.post("/v1/chat/completions", json=payload, headers=META_HEADERS)
+        report = (await client.get("/v1/daari/report?days=7")).json()
+
+    assert first.status_code == 200
+    assert second.json()["daari_meta"]["tier"] == "L0"
+    assert report["enabled"] is True
+    assert report["totals"]["requests"] == 2
+    assert report["totals"]["cache_hits"] == 1
+    ledger.close()

@@ -9,10 +9,12 @@ import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from daari.observability.ledger_queue import LedgerWriteQueue
 from daari.observability.preauth_spend import is_preauth_refusal
 from daari.observability.usage import (
     DEFAULT_ROLLUP_LIMIT,
     FRONTIER_TIER,
+    LEDGER_WRITE_QUEUE_MAX,
     _bound_rollup,
     _empty_totals,
     batch_discount_share,
@@ -90,8 +92,10 @@ def _today() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
-class PostgresUsageLedger:
-    def __init__(self, dsn: str, enabled: bool = True) -> None:
+class PostgresUsageLedger(LedgerWriteQueue):
+    def __init__(
+        self, dsn: str, enabled: bool = True, *, queue_max: int = LEDGER_WRITE_QUEUE_MAX
+    ) -> None:
         self.dsn = dsn
         self.enabled = enabled
         self.path = dsn  # Compatibility with code that logs ledger.path
@@ -112,6 +116,7 @@ class PostgresUsageLedger:
                 self.unreachable = True
                 self.enabled = True
                 self._mark_budget_degraded()
+        self._init_write_queue(enabled=self.enabled, queue_max=queue_max)
 
     def _connect(self) -> Any:
         try:
@@ -192,109 +197,136 @@ class PostgresUsageLedger:
         if not self.enabled:
             return
         del model, provider, input_tokens, output_tokens  # SQLite ledger owns token pricing
+        self._enqueue_or_write(
+            {
+                "day": day or _today(),
+                "tier": tier,
+                "cache_hit": cache_hit,
+                "prompt_chars": max(0, prompt_chars),
+                "completion_chars": max(0, completion_chars),
+                "client_id": client_id or "unknown",
+                "user_id": user_id or "unknown",
+                "cached": cached,
+                "cache_write": cache_write,
+                "batch_factor": batch_factor,
+            }
+        )
+
+    def _persist_records(self, records: list[dict[str, Any]]) -> None:
+        if not records:
+            return
         try:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        INSERT INTO usage (day, tier, requests, cache_hits, prompt_chars,
-                                           completion_chars, cached_tokens, cache_write_tokens)
-                        VALUES (%s, %s, 1, %s, %s, %s, %s, %s)
-                        ON CONFLICT (day, tier) DO UPDATE SET
-                            requests = usage.requests + 1,
-                            cache_hits = usage.cache_hits + EXCLUDED.cache_hits,
-                            prompt_chars = usage.prompt_chars + EXCLUDED.prompt_chars,
-                            completion_chars = usage.completion_chars + EXCLUDED.completion_chars,
-                            cached_tokens = usage.cached_tokens + EXCLUDED.cached_tokens,
-                            cache_write_tokens = usage.cache_write_tokens
-                              + EXCLUDED.cache_write_tokens
-                        """,
-                        (
-                            day or _today(),
-                            tier,
-                            1 if cache_hit else 0,
-                            max(0, prompt_chars),
-                            max(0, completion_chars),
-                            cached,
-                            cache_write,
-                        ),
-                    )
-                    cur.execute(
-                        """
-                        INSERT INTO client_usage
-                          (day, client_id, tier, requests, cache_hits, prompt_chars,
-                           completion_chars, cached_tokens, cache_write_tokens)
-                        VALUES (%s, %s, %s, 1, %s, %s, %s, %s, %s)
-                        ON CONFLICT (day, client_id, tier) DO UPDATE SET
-                            requests = client_usage.requests + 1,
-                            cache_hits = client_usage.cache_hits + EXCLUDED.cache_hits,
-                            prompt_chars = client_usage.prompt_chars + EXCLUDED.prompt_chars,
-                            completion_chars = client_usage.completion_chars
-                              + EXCLUDED.completion_chars,
-                            cached_tokens = client_usage.cached_tokens + EXCLUDED.cached_tokens,
-                            cache_write_tokens = client_usage.cache_write_tokens
-                              + EXCLUDED.cache_write_tokens
-                        """,
-                        (
-                            day or _today(),
-                            client_id or "unknown",
-                            tier,
-                            1 if cache_hit else 0,
-                            max(0, prompt_chars),
-                            max(0, completion_chars),
-                            cached,
-                            cache_write,
-                        ),
-                    )
-                    cur.execute(
-                        """
-                        INSERT INTO user_usage
-                          (day, client_id, user_id, tier, requests, cache_hits,
-                           prompt_chars, completion_chars, cached_tokens, cache_write_tokens)
-                        VALUES (%s, %s, %s, %s, 1, %s, %s, %s, %s, %s)
-                        ON CONFLICT (day, client_id, user_id, tier) DO UPDATE SET
-                            requests = user_usage.requests + 1,
-                            cache_hits = user_usage.cache_hits + EXCLUDED.cache_hits,
-                            prompt_chars = user_usage.prompt_chars + EXCLUDED.prompt_chars,
-                            completion_chars = user_usage.completion_chars
-                              + EXCLUDED.completion_chars,
-                            cached_tokens = user_usage.cached_tokens + EXCLUDED.cached_tokens,
-                            cache_write_tokens = user_usage.cache_write_tokens
-                              + EXCLUDED.cache_write_tokens
-                        """,
-                        (
-                            day or _today(),
-                            client_id or "unknown",
-                            user_id or "unknown",
-                            tier,
-                            1 if cache_hit else 0,
-                            max(0, prompt_chars),
-                            max(0, completion_chars),
-                            cached,
-                            cache_write,
-                        ),
-                    )
-                    share = batch_discount_share(tier, batch_factor)
-                    if share > 0.0:
-                        waived = (max(0, prompt_chars) + max(0, completion_chars)) * share
-                        for table, scope, ids in (
-                            ("usage", "", ()),
-                            ("client_usage", " AND client_id = %s", (client_id or "unknown",)),
-                            (
-                                "user_usage",
-                                " AND client_id = %s AND user_id = %s",
-                                (client_id or "unknown", user_id or "unknown"),
-                            ),
-                        ):
-                            cur.execute(
-                                f"UPDATE {table} SET"
-                                " batch_discount_chars = batch_discount_chars + %s"
-                                f" WHERE day = %s AND tier = %s{scope}",
-                                (waived, day or _today(), tier, *ids),
-                            )
+                    for row in records:
+                        self._persist_one(cur, row)
                 conn.commit()
         except Exception:
             pass
+
+    def _persist_one(self, cur: Any, row: dict[str, Any]) -> None:
+        day = row["day"]
+        tier = row["tier"]
+        client_id = row["client_id"]
+        user_id = row["user_id"]
+        cache_hits = 1 if row["cache_hit"] else 0
+        cur.execute(
+            """
+            INSERT INTO usage (day, tier, requests, cache_hits, prompt_chars,
+                               completion_chars, cached_tokens, cache_write_tokens)
+            VALUES (%s, %s, 1, %s, %s, %s, %s, %s)
+            ON CONFLICT (day, tier) DO UPDATE SET
+                requests = usage.requests + 1,
+                cache_hits = usage.cache_hits + EXCLUDED.cache_hits,
+                prompt_chars = usage.prompt_chars + EXCLUDED.prompt_chars,
+                completion_chars = usage.completion_chars + EXCLUDED.completion_chars,
+                cached_tokens = usage.cached_tokens + EXCLUDED.cached_tokens,
+                cache_write_tokens = usage.cache_write_tokens
+                  + EXCLUDED.cache_write_tokens
+            """,
+            (
+                day,
+                tier,
+                cache_hits,
+                row["prompt_chars"],
+                row["completion_chars"],
+                row["cached"],
+                row["cache_write"],
+            ),
+        )
+        cur.execute(
+            """
+            INSERT INTO client_usage
+              (day, client_id, tier, requests, cache_hits, prompt_chars,
+               completion_chars, cached_tokens, cache_write_tokens)
+            VALUES (%s, %s, %s, 1, %s, %s, %s, %s, %s)
+            ON CONFLICT (day, client_id, tier) DO UPDATE SET
+                requests = client_usage.requests + 1,
+                cache_hits = client_usage.cache_hits + EXCLUDED.cache_hits,
+                prompt_chars = client_usage.prompt_chars + EXCLUDED.prompt_chars,
+                completion_chars = client_usage.completion_chars
+                  + EXCLUDED.completion_chars,
+                cached_tokens = client_usage.cached_tokens + EXCLUDED.cached_tokens,
+                cache_write_tokens = client_usage.cache_write_tokens
+                  + EXCLUDED.cache_write_tokens
+            """,
+            (
+                day,
+                client_id,
+                tier,
+                cache_hits,
+                row["prompt_chars"],
+                row["completion_chars"],
+                row["cached"],
+                row["cache_write"],
+            ),
+        )
+        cur.execute(
+            """
+            INSERT INTO user_usage
+              (day, client_id, user_id, tier, requests, cache_hits,
+               prompt_chars, completion_chars, cached_tokens, cache_write_tokens)
+            VALUES (%s, %s, %s, %s, 1, %s, %s, %s, %s, %s)
+            ON CONFLICT (day, client_id, user_id, tier) DO UPDATE SET
+                requests = user_usage.requests + 1,
+                cache_hits = user_usage.cache_hits + EXCLUDED.cache_hits,
+                prompt_chars = user_usage.prompt_chars + EXCLUDED.prompt_chars,
+                completion_chars = user_usage.completion_chars
+                  + EXCLUDED.completion_chars,
+                cached_tokens = user_usage.cached_tokens + EXCLUDED.cached_tokens,
+                cache_write_tokens = user_usage.cache_write_tokens
+                  + EXCLUDED.cache_write_tokens
+            """,
+            (
+                day,
+                client_id,
+                user_id,
+                tier,
+                cache_hits,
+                row["prompt_chars"],
+                row["completion_chars"],
+                row["cached"],
+                row["cache_write"],
+            ),
+        )
+        share = batch_discount_share(tier, row.get("batch_factor"))
+        if share > 0.0:
+            waived = (row["prompt_chars"] + row["completion_chars"]) * share
+            for table, scope, ids in (
+                ("usage", "", ()),
+                ("client_usage", " AND client_id = %s", (client_id,)),
+                (
+                    "user_usage",
+                    " AND client_id = %s AND user_id = %s",
+                    (client_id, user_id),
+                ),
+            ):
+                cur.execute(
+                    f"UPDATE {table} SET"
+                    " batch_discount_chars = batch_discount_chars + %s"
+                    f" WHERE day = %s AND tier = %s{scope}",
+                    (waived, day, tier, *ids),
+                )
 
     def by_client(
         self,
@@ -306,6 +338,7 @@ class PostgresUsageLedger:
     ) -> list[dict[str, Any]]:
         if not self.enabled:
             return []
+        self.flush()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=max(0, days - 1))).strftime(
             "%Y-%m-%d"
         )
@@ -357,6 +390,7 @@ class PostgresUsageLedger:
     ) -> list[dict[str, Any]]:
         if not self.enabled:
             return []
+        self.flush()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=max(0, days - 1))).strftime(
             "%Y-%m-%d"
         )
@@ -415,6 +449,7 @@ class PostgresUsageLedger:
         del pricing  # Postgres ledger prices by chars/4 only
         if not self.enabled or not client_id or not user_id:
             return 0.0
+        self.flush()
         rate = fallback_per_1k if price_per_1k_tokens is None else price_per_1k_tokens
         if window in {"lifetime", "total", "all"}:
             where, params = "client_id = %s AND user_id = %s AND tier = %s", (
@@ -465,6 +500,7 @@ class PostgresUsageLedger:
         del pricing  # Postgres ledger prices by chars/4 only
         if not self.enabled:
             return []
+        self.flush()
         rate = fallback_per_1k if price_per_1k_tokens is None else price_per_1k_tokens
         today = day or _today()
         try:
@@ -528,6 +564,7 @@ class PostgresUsageLedger:
         named = (user_id or "").strip()
         if not self.enabled or not named:
             return 0.0
+        self.flush()
         rate = fallback_per_1k if price_per_1k_tokens is None else price_per_1k_tokens
         if window in {"lifetime", "total", "all"}:
             where, params = "user_id = %s AND tier = %s", (named, FRONTIER_TIER)
@@ -575,6 +612,7 @@ class PostgresUsageLedger:
         del pricing
         if not self.enabled or not client_id:
             return 0.0
+        self.flush()
         rate = fallback_per_1k if price_per_1k_tokens is None else price_per_1k_tokens
         if window in {"lifetime", "total", "all"}:
             where, params = "client_id = %s AND tier = %s", (client_id, FRONTIER_TIER)
@@ -619,6 +657,7 @@ class PostgresUsageLedger:
         del pricing
         if not self.enabled or not client_id or days <= 0:
             return 0.0
+        self.flush()
         rate = fallback_per_1k if price_per_1k_tokens is None else price_per_1k_tokens
         cutoff = (datetime.now(timezone.utc) - timedelta(days=max(0, days - 1))).strftime(
             "%Y-%m-%d"
@@ -658,6 +697,7 @@ class PostgresUsageLedger:
         exprs = [str(p).strip() for p in patterns if str(p).strip()]
         if not self.enabled or not exprs:
             return 0.0
+        self.flush()
         rate = fallback_per_1k if price_per_1k_tokens is None else price_per_1k_tokens
         if window in {"lifetime", "total", "all"}:
             where, params = "1 = 1", ()
@@ -717,6 +757,7 @@ class PostgresUsageLedger:
         """Billable requests for one client (``requests - cache_hits``) (#467)."""
         if not self.enabled or not client_id:
             return 0
+        self.flush()
         if window in {"lifetime", "total", "all"}:
             where, params = "client_id = %s", (client_id,)
         elif window == "month":
@@ -733,12 +774,14 @@ class PostgresUsageLedger:
     def request_count_for_client_days(self, client_id: str, *, days: int) -> int:
         if not self.enabled or not client_id or days <= 0:
             return 0
+        self.flush()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=max(0, days - 1))).strftime(
             "%Y-%m-%d"
         )
         return self._request_count_for("client_id = %s AND day >= %s", (client_id, cutoff))
 
     def _request_count_for(self, where: str, params: tuple[Any, ...]) -> int:
+        self.flush()
         try:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
@@ -766,6 +809,7 @@ class PostgresUsageLedger:
         del pricing, fallback_per_1k
         if not self.enabled:
             return 0.0
+        self.flush()
         try:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
@@ -792,6 +836,7 @@ class PostgresUsageLedger:
         del pricing, fallback_per_1k
         if not self.enabled:
             return 0.0
+        self.flush()
         prefix = (month or _today()[:7]) + "-%"
         try:
             with self._lock, self._connect() as conn:
@@ -811,6 +856,7 @@ class PostgresUsageLedger:
     def report(self, days: int = 7, *, frontier_price_per_1k_tokens: float = 0.002) -> dict[str, Any]:
         if not self.enabled:
             return {"enabled": False, "days": [], "totals": _empty_totals()}
+        self.flush()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=max(0, days - 1))).strftime("%Y-%m-%d")
         try:
             with self._lock, self._connect() as conn:
@@ -911,6 +957,7 @@ class PostgresUsageLedger:
     def prune_before_day(self, cutoff_day: str, *, dry_run: bool = False) -> int:
         if not self.enabled:
             return 0
+        self.flush()
         try:
             with self._lock, self._connect() as conn:
                 with conn.cursor() as cur:
@@ -942,6 +989,7 @@ class PostgresUsageLedger:
     ) -> int:
         if not self.enabled:
             return 0
+        self.flush()
         ids = [str(c).strip() for c in (client_ids or ()) if str(c).strip()]
         uid = (user_id or "").strip() or None
         if not ids and not uid:

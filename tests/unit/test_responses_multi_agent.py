@@ -265,6 +265,7 @@ async def test_frontier_meters_nested_multi_agent_usage_into_meta(tmp_path):
         user_id="ops",
         model=response.model,
     )
+    ledger.flush()
     with sqlite3.connect(ledger.path) as conn:
         row = conn.execute(
             "SELECT input_tokens, output_tokens FROM usage WHERE tier = 'L6'"
@@ -407,6 +408,7 @@ def test_ledger_record_bills_nested_rows_at_declared_model_rate(tmp_path, settin
 
     import sqlite3
 
+    ctx.router.usage_ledger.flush()
     with sqlite3.connect(ctx.router.usage_ledger.path) as conn:
         row = conn.execute(
             "SELECT model, input_tokens, output_tokens FROM usage WHERE tier = 'L6'"

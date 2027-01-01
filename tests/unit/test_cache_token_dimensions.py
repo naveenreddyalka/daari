@@ -151,6 +151,7 @@ def test_usage_ledger_persists_cache_dims(tmp_path):
         cache_write_tokens=200,
         day="2026-09-26",
     )
+    ledger.flush()
 
     with sqlite3.connect(tmp_path / "ledger.sqlite3") as conn:
         row = conn.execute(
@@ -193,6 +194,7 @@ def test_usage_ledger_migrates_cache_columns_on_old_db(tmp_path):
         input_tokens=1,
         output_tokens=1,
     )
+    ledger.flush()
     with sqlite3.connect(path) as conn:
         cols = {row[1] for row in conn.execute("PRAGMA table_info(usage)")}
         assert "cached_tokens" in cols
