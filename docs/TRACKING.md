@@ -11781,6 +11781,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2831 -->
 **Status:** Done (2027-01-01). When `usage.iterations` summed tokens exceed top-level usage, daari bills the difference at catalog rates into the ledger, budget windows, `x-daari-cost-*` / response-cost headers, and Prometheus. On-demand compaction with zero top-level usage bills iteration tokens plus per-iteration cache-read/cache-write. Client-visible `usage.iterations` is unchanged. Covered by `tests/unit/test_compaction_usage_billing.py` and `tests/integration/test_gateway_flow.py`.
 
+### llama.cpp local-engine floor → v1.3.0 GA ([#2832](https://github.com/naveenreddyalka/daari/issues/2832))
+
+<!-- tracking:#2832 -->
+**Status:** Done (2027-01-01). Compare, setup, and the llama.cpp operator guide pin **v1.3.0** as the OpenAI-compat local-engine floor and keep the v1.0.0 first-stable history link. The guide's Why section covers the persistent disk prompt cache (0600 files) and service-backed `llama serve`. Covered by `tests/unit/test_compare_floors_2832.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

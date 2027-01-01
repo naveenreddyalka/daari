@@ -79,15 +79,15 @@ def test_vllm_guide_pins_0350_as_prior_floor() -> None:
     assert "0.36.0" in text
 
 
-def test_llamacpp_and_setup_pin_v120() -> None:
+def test_llamacpp_and_setup_pin_v130() -> None:
     guide = LLAMACPP.read_text(encoding="utf-8")
     setup = SETUP_OLLAMA.read_text(encoding="utf-8")
     short = COMPARE_SHORT.read_text(encoding="utf-8")
-    assert "v1.2.0" in guide
-    assert "releases/tag/v1.2.0" in guide
+    assert "v1.3.0" in guide
+    assert "releases/tag/v1.3.0" in guide
     assert "v1.0.0" in guide
-    assert "v1.2.0" in setup
-    assert "v1.2.0" in short
+    assert "v1.3.0" in setup
+    assert "v1.3.0" in short
     lower = guide.lower()
     assert "anthropic" in lower and ("named tool" in lower or "named-tool" in lower)
     assert "prompt-cache" in lower or "prompt cache" in lower
