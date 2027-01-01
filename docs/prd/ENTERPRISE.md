@@ -11,44 +11,40 @@
 
 ---
 
-## Where daari stands (verified in-tree, 2027-01-01)
+## Where daari stands (verified in-tree, 2027-01-01 pm)
 
-**Loop velocity.** Four of the 12-31 filings **Shipped overnight**
-(578 tool-call guardrails, 579 tool `strict`, 574 compaction
-billing, 575 llama.cpp floors). Eligible `auto-dev` fell to **6**
-(under 8) → filed **four** (581–584). Keep the CI-pinned Sol promo
-cue (`test_sol_promo_end_date`: gpt-5.6 → baseline **2026-11-30**).
+**Loop velocity.** Morning scan filed four (eligible was 6).
+Since then **576 ledger-queue shipped**. Eligible `auto-dev` is
+now **9** (8–19 band) → file **at most one** real product delta.
+Keep the CI-pinned Sol promo cue (`test_sol_promo_end_date`:
+gpt-5.6 → baseline **2026-11-30**).
 
-**Outward.** Flat across every bar (holiday window): LiteLLM
-1.116.0 GA + LTS 1.108.36 (1.117.0-rc.1 hold); llama.cpp v1.3.0 GA;
-Ollama 0.40.26 (still no agent runtime); vLLM 0.36.0; Kong 2.4.2;
-Portkey 2.37.1; semantic-router 1.6.0; OptiLLM 0.4.3; Anthropic
-12-22; OpenAI dated changelog 12-21; OR python-sdk 1.3.359
-(Speakeasy regen, no wire changes); MCP spec 2026-07-28 (Events
-extension beta, next spec 2027-03-30); A2A 1.0.1; GPTCache/RouteLLM
-dormant. OpenAI's what's-new carousel surfaced two undated wire
-facts verified in-tree this run: nested
-`background_options.completion_window` (581) and per-key spend
-limits returning 429 `api_key_spend_limit_exceeded`.
+**Outward.** Still flat on GA bars: LiteLLM 1.116.0 GA + LTS
+1.108.36 (1.117.0-rc.1 hold); llama.cpp v1.3.0 GA (numbered
+b13879–b13893 only); Ollama 0.40.26 GA / 0.41.0-rc3 desktop-only
+(official 0.40.26 notes still omit an agent runtime); vLLM 0.36.0;
+Kong 2.4.2; Portkey 2.37.1; semantic-router 1.6.0; OptiLLM 0.4.3;
+Anthropic 12-22; OpenAI dated changelog 12-21; OR python-sdk
+**1.3.360** (Speakeasy regen, no wire changes); MCP spec
+2026-07-28 (next spec 2027-03-30; 01-06 SEP review); A2A 1.0.1;
+GPTCache/RouteLLM dormant. OpenAI deprecations page is the mover:
+Speech TTS **2027-01-06**, chat 4o/4.1 **01-14**, audio/realtime
+**01-20**.
 
-**Inward (verified on `89c4796d`).** Responses background discounts
-bill only from the legacy top-level `completion_window`; the
-documented nested `background_options` shape has zero in-tree hits
-(581). No operator bound on local-tier time-to-first-token — the
-TTFT deadline binds only with a client deadline and
-`stream_idle_timeout_seconds` errors at the edge instead of
-falling back a tier (582). Ledger reconcile exists for Anthropic
-only (#2033); OpenAI Costs/Usage APIs are never queried (583).
-`routing.context_windows` is a static guess table — Ollama
-`/api/show` and llama.cpp v1.3.0 `context_length` are never probed
-(584). Still open: hot-path ledger writes (576), cache
-`diagnostics` passthrough (577), local prompt-cache tokens (580).
-Verified fine — never file: upstream 429/529 already map to typed
-overload envelopes with the provider's `Retry-After` (#2348);
-streamed tool-argument deltas are held, merged, and scanned since
-the 578 fix; exhausted keys resume when a rolling ledger window
-slides; decisions/systemone guardrail screening; key-rotation 24h
-grace.
+**Inward (verified on `775ab5f3`).** Queued ledger writes shipped
+(576). Still open from the morning filings: nested
+`background_options.completion_window` (581), operator TTFT bound
+(582), OpenAI Costs/Usage reconcile (583), engine-reported context
+windows (584), cache `diagnostics` (577), local prompt-cache
+tokens (580). **New defect:** `_DEFAULT_MODEL_LIFECYCLE` has no
+TTS rows, and `matching_model_key` prefix-matches speech ids onto
+chat keys — `tts-1` stays `active` with no date; `gpt-4o-mini-tts`
+advertises **2027-01-14** instead of **2027-01-06**;
+`gpt-4o-transcribe` / `gpt-4o-mini-transcribe` would 410 on
+**01-14** while OpenAI serves them until **02-26** (585).
+Verified fine — never file: upstream 429/529 typed overload
+envelopes with `Retry-After`; streamed tool-argument scan; rolling
+budget windows; decisions/systemone screening; key-rotation grace.
 
 ---
 
@@ -56,16 +52,17 @@ grace.
 
 | # | Gap | Impact | Effort | Who does it best today | Why daari wins local-first | Action |
 |---|-----|:--:|:--:|------------------------|----------------------------|--------|
+| 585 | **OpenAI TTS/ASR lifecycle calendar is wrong**: Speech models `tts-1` / `tts-1-hd` have no builtin row (stay `active`); `gpt-4o-mini-tts*` prefix-matches `gpt-4o-mini` and advertises 01-14 instead of the **2027-01-06** Speech shutdown; `gpt-4o-transcribe*` prefix-matches `gpt-4o` and would 410 on 01-14 while OpenAI serves until 02-26. Doctor never inspects `tts.model` / `asr.model`. Local Phonon clients still post `tts-1` | 5 | 2 | [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations.md) (TTS 01-06, transcribe 02-26) | On-box calendar + 410 only the off-box hop; local TTS keeps `/v1/audio/speech` after OpenAI removes the Speech models | Filed [#2852](https://github.com/naveenreddyalka/daari/issues/2852) |
 | 581 | **Responses `background_options.completion_window` unbilled**: the background discount (`2h` −30%, `8h` −40%) bills only from the legacy top-level `completion_window` field (#2377); the shape OpenAI now documents — `background_options: {completion_window}` — has zero in-tree hits, so the ledger overbills background jobs 30–40% vs the invoice and local serves never declare it in `dropped_params` | 3 | 1 | [OpenAI Responses background windows](https://developers.openai.com/api/docs/changelog) | The on-box ledger and budgets must match the invoice without a cloud control plane; one normalize step keeps both wire shapes honest | Filed [#2846](https://github.com/naveenreddyalka/daari/issues/2846) |
 | 582 | **No operator TTFT bound with tier fallback**: `aiter_with_ttft_deadline` binds only when the client sends a deadline; `stream_idle_timeout_seconds` (#973) emits an in-band error at the gateway edge instead of escalating — a wedged local engine turns into a client-visible error while healthy tiers sit idle | 4 | 3 | LiteLLM 1.114.x `stream_ttft_timeout` | The router owns the ordered tier chain on one box: first-token silence should be a breaker event plus fallback, not a dead request | Filed [#2847](https://github.com/naveenreddyalka/daari/issues/2847) |
 | 583 | Ledger reconcile is Anthropic-only: #2033 compares the ledger to Anthropic Usage/Cost Analytics, but `GET /v1/organization/costs` / usage have zero hits — OpenAI-served L6 spend is never checked against the invoice while hand-pinned prices drift | 3 | 2 | [OpenAI Costs API](https://developers.openai.com/api/docs/changelog) / LiteLLM spend reconciliation | Drift detection with only an aggregate Admin-key query leaving the box, mirroring the existing Anthropic path | Filed [#2848](https://github.com/naveenreddyalka/daari/issues/2848) |
 | 584 | Local context windows are static guesses: `routing.context_windows` defaults (8K/32K/128K) feed failover, compact-to-fit, and model cards; Ollama `/api/show` `model_info` and llama.cpp v1.3.0 usable `context_length` are never probed — wrong values overfeed small models or waste cheap tiers on premature escalation | 4 | 2 | [llama.cpp v1.3.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.3.0) `context_length` / Ollama `/api/show` | The executing engine is on the same box and knows its limits; probing beats every operator-maintained model table | Filed [#2849](https://github.com/naveenreddyalka/daari/issues/2849) |
 | 580 | Local-engine prompt-cache tokens never reach usage: Ollama `prompt_eval_cached_count` is unread, OpenAI-compat `prompt_tokens_details.cached_tokens` is dropped, and non-stream chat usage omits the cached-token field streams already emit | 3 | 2 | [Ollama usage](https://docs.ollama.com/api/usage) | Cache-hit honesty covers L0/L1 **and** the warm prefix sitting behind L3–L5 | Filed [#2839](https://github.com/naveenreddyalka/daari/issues/2839) |
+| 577 | Cache diagnostics dead through daari: every Messages response re-mints `msg_{uuid4}` and discards the provider id, and the GA `diagnostics` object is forwarded nowhere — clients opting in get `previous_message_not_found` forever, local serves never report the drop (562 remainder promoted) | 3 | 2 | [Anthropic cache diagnostics](https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics) | Only daari also serves from a local cache: pass provider diagnostics through on L6, answer honestly (`dropped_params`) when the turn never left the box | Filed [#2834](https://github.com/naveenreddyalka/daari/issues/2834) |
+| 576 | **Ledger writes on the serving hot path**: `UsageLedger.record()` opened a fresh SQLite connection and committed under a process-global lock on every serve — L0/L1 hits included | 4 | 3 | [LiteLLM 1.116.0](https://github.com/BerriAI/litellm/releases/tag/v1.116.0) queued spend default | Cache-hit p50 is the product claim; a pending-spend view keeps accounting exact without a reconciliation job | **Shipped** (01-01) |
 | 573, 578–579 | Output-guardrail + schema honesty wave: echoed Anthropic blocks scanned (573); tool-call arguments, `tool_use.input`, streamed deltas, and reasoning scanned (578); tool `strict` preserved through Messages↔Chat conversion and L6 (579) | 4–5 | 1–2 | LiteLLM / Kong AI Sanitizer / Anthropic strict tools | Agent traffic is tool-call traffic; the on-box audit trail matches what the client received | **Shipped** (12-31→01-01) |
 | 574 | Compaction spend unbilled: `usage.iterations` echoed but never billed | 4 | 2 | [Anthropic compaction usage](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold#understanding-usage) | Ledger counts the summarization pass the invoice charges for | **Shipped** (01-01) |
 | 575 | llama.cpp floor → **v1.3.0 GA** (persistent disk prompt cache, `llama serve` service mode, shared-prefix scheduling, usable `context_length`) | 3 | 1 | [llama.cpp v1.3.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.3.0) | Floor honesty is a CI-pinned sales claim | **Shipped** (01-01) |
-| 576 | **Ledger writes on the serving hot path**: `UsageLedger.record()` opens a fresh SQLite connection and commits under a process-global lock, called synchronously from async `route()` on every serve — L0/L1 cache hits included — blocking the event loop and serializing all requests on one lock | 4 | 3 | [LiteLLM 1.116.0](https://github.com/BerriAI/litellm/releases/tag/v1.116.0) queued spend default | Cache-hit p50 is the product claim; enforcement reads the same on-box store, so a pending-spend view keeps accounting exact without a reconciliation job | Filed [#2833](https://github.com/naveenreddyalka/daari/issues/2833) |
-| 577 | Cache diagnostics dead through daari: every Messages response re-mints `msg_{uuid4}` and discards the provider id, and the GA `diagnostics` object is forwarded nowhere — clients opting in get `previous_message_not_found` forever, local serves never report the drop (562 remainder promoted) | 3 | 2 | [Anthropic cache diagnostics](https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics) | Only daari also serves from a local cache: pass provider diagnostics through on L6, answer honestly (`dropped_params`) when the turn never left the box | Filed [#2834](https://github.com/naveenreddyalka/daari/issues/2834) |
 | 572 | **Output guardrails skipped on stream early exits**: streamed L0/L1/org/singleflight hits, `web_search_options`, `multi_agent`, deterministic tiers, pool fallback, and failed or continued streams emitted text unscanned | 5 | 2 | [LiteLLM guardrails](https://docs.litellm.ai/docs/proxy/guardrails/quick_start) / [Kong AI Sanitizer](https://developer.konghq.com/plugins/ai-sanitizer/) | One enforcement step at every stream exit applies each caller's profile to a shared cache | **Shipped** (12-30) |
 | 567–571 | LiteLLM 1.116.0-GA parity wave: Ollama in-stream error surfacing (breaker honesty), OpenAI `refusal` passthrough, native Ollama penalties, `supported_endpoints` on model cards, LiteLLM 1.116.0/1.108.36 floors + vLLM setup drift | 3–4 | 1–2 | LiteLLM 1.116.0 (#58670, #58564, #59234, #59859) | Local tiers are the core path: breakers, caches, and `dropped_params` must tell the truth | **Shipped** (12-30→12-31) |
 | 566 | **Request redaction never reaches the model**: input guardrail `redact` is discarded, input `kind: pii` is a no-op, plain streams keep a pre-policy copy, and replay fields plus `tool_calls` arguments bypass the PII scrub and tool-result redaction | 5 | 2 | [LiteLLM PII masking](https://docs.litellm.ai/docs/proxy/guardrails/pii_masking_v2) / [Kong AI Sanitizer](https://developer.konghq.com/plugins/ai-sanitizer/) | Redaction runs on the caller's machine before any byte leaves; one rewrite of every text-bearing field keeps local tiers, cache keys, and L6 consistent | **Shipped** (12-30) |
@@ -88,22 +85,8 @@ grace.
 | 545 | Batch-rate billing honesty (narrowed from the Kong 2.4.x cluster — models-list filtering verified already in tree): batch-executed frontier items bill 1.0× today, provider invoices are 0.5×; add a Kong-`batch_factor`-style discount wired into ledger/budgets/Prometheus. Kong `output_file_id` repeat-read metering stays on watch | 3 | 2 | Kong AI Gateway 2.4.0 12-17 | On-box ledger matches the provider invoice; budgets stop burning 2× on overnight batch jobs — no Konnect round-trip | **Shipped** (12-28) |
 | 544 | llama.cpp v1.2.0 engine doors: `/v1/responses` `incomplete` limit stops + `function_call_arguments.done`; `/v1/systemone` Nemotron 3.5 Decision 8B as a systemone base_url (v1.3.0 adds service-mode `llama serve`; floor bump is row 575) | 3 | 1 | llama.cpp v1.2.0→v1.3.0 | Decisions facade gets a second native engine, no hosted round-trip | Docs **Shipped** (12-23); engine doors Watch |
 | 543 | OR Decisions v1: keyed `questions` map + mixed `extract_*` + `multi_choice` questions/answers (SDK 1.3.321) on `POST /v1/decisions` (keep `/v1/extractions` as the alpha twin) | 4 | 3 | OpenRouter Decisions API v1 12-15 / SDK 1.3.321 | Local System One can judge+extract without a hosted OR round-trip | **Shipped** (12-28) |
-| 542 | GPT-6.3 Astra: catalog rates ($8/$40, cached $0.40, cache writes $10/$20; >272K whole-request $16/$60, cached $0.80; fast 2×, no Ultrafast; batch half-rate) + capability doors (Responses audio input — `input_audio` item shapes, `video_read`, persistent reasoning, `reasoning.persistent` on `/v1/models`) + healthcare configs (6.3-astra / 6.1-terra / 6-luna) + wrong-door honesty | 4 | 2 | OpenAI 12-11 / OR SDK 1.3.327 | Spend caps and routing honesty for the new frontier default; local tiers must not swallow audio/video doors | **Shipped** (12-26) |
-| 541 | Messages async tools: honor `tool_result.status:"running"` (ingress + bridge round-trip, never cached as complete), `wait` tool, `capabilities.async_tools` on models discovery | 4 | 2 | Anthropic Messages API 12-09 | Local tiers must not mistake a running tool for an empty completed result | **Shipped** (12-27) |
-| 535 | TEE routing door: honor `provider.tee` AND the new `:tee` model-slug suffix (encrypted inference, OR blog 12-21) on marketplace / OpenRouter legs; **defect**: `ProviderPreferences` has no `tee` field, so the constraint is silently dropped (no refusal, no `dropped_params`) | 4 | 2 | OpenRouter `:tee` launch 12-21 | Local tiers are the original "provider can't read your prompts" story; pass `tee` through on OR legs, refuse on non-TEE direct slots like `ZdrUnavailable` | **Shipped** (12-28) |
-| 536 | STT + rerank model-discovery doors (`/audio/transcriptions/models`, `/rerank/models`) + `decisions` input modality on discovery (SDK 1.3.320) | 3 | 2 | OpenRouter 12-01 discovery / SDK 1.3.320 | Local catalog honesty for ASR/rerank clients | **Shipped** (12-29) |
-| 537 | Portkey 2.36/2.37 egress parity: blocked non-HTTP ports + exact `host:port` allowlist entries + MCP OAuth-URL https floor + 2.37 MCP-OAuth sign-in hardening; Prometheus bearer token promoted to row 565; Decisions Gemini (watch) | 3 | 2 | Portkey 2.37.0 | daari already blocks IP-literal egress; allowlist is hostname-only today | **Shipped** (12-29) |
 | 538 | OR SCIM-group guardrail assignments + capacity policies | 2 | 3 | OpenRouter Guardrails 12-03 | Demand-triggered cloud IdP / capacity plane | Watch (cap) |
-| 528–534, 539–540 | Pre-auth spend silence; batch image schemas; Carbon/Argon pin; LiteLLM 1.115.0 + LTS 1.108.21–34, Ollama 0.40.25, vLLM 0.35.0 floors; 11-29→12-01 fence | 2–4 | 1–2 | LiteLLM / OR / Ollama / vLLM | Ledger honesty + compare freshness | **Shipped** (12-16→12-23); fence #2567 drained 12-27 |
-| 523–527 | BYOK `is_required`; Safety Retention google/other; `tool_search_call`; cancelled Responses bill; 11-28→11-29 fence | 2–4 | 1–2 | OR / LiteLLM | Triad + retention + wire-shape | Retention google/other + `tool_search_call` + cancelled-Responses **Shipped** (12-14→12-15); `is_required` **Shipped** (12-13); fence drained 12-27 |
-| 518–522 | Safety Retention openai; `is_byok_only`; ChatAnnotation batches; Seed-TTS 3.0; 11-26→11-28 fence | 2–4 | 1–2 | OR / — | Retention + FinOps + hermetic | openai dial + `is_byok_only` + ChatAnnotation + Seed-TTS **Shipped** (12-12→12-13); fence drained 12-26 |
-| 513–517 | TRUSTED_CUSTOM_HOSTS; app groups; `creator_user_id`; LTS 1.108.20; Ollama 0.40.19 GA | 2–4 | 1–2 | Portkey / LiteLLM / OR / Ollama | SSRF + CM + compare floors | All **Shipped** (drained 12-11) |
-| 508–512 | BYOK `is_exclusive`; per-key headers; OAuth `extra_token_params`; provisional dial; `compaction_trigger` | 3–4 | 1–2 | OR / LiteLLM / Portkey | Tenancy + IdP + Codex wire | All **Shipped** (provisional landed 12-10) |
-| 505–507 | Speech `output_delivery`; batches `/results`; evening fence | 2–3 | 2 | OpenRouter TTS/Batches | Local FileStore + hermetic pins | All **Shipped** |
-| 499–502 | Tenant-BYOK breaker; `context_management`; compare 1.111.0; overnight fence | 2–4 | 1–2 | LiteLLM / OpenRouter | Credential blast radius + wire-shape | Breaker + `context_management` + compare **Shipped** (compare landed 11-27); fence drained 12-27 |
-| 494–498 | Healthcare; PHI/BAA; `configuration_update`; chat-latest; night fence | 2–4 | 1–2 | OpenAI | Clinical pins + Responses honesty | All **Shipped** (night fence drained 12-26) |
-| 474–493 | Data-policy; TTS duration; deadlines; Opus/EFS; Neon; fences | 2–4 | 1–2 | OR / LiteLLM / Anthropic | Policy + FinOps | Open bands; data-policy, TTS duration, `reasoning.exclude`, deadline modality doors, EFS honesty, ZDR metrics **Shipped** |
-| — | OR image provider prefs; priority/cached image billing; omit `X-Daari-*`; Gemini Neon; Cache-Control; batch `bill_to=user_profile` refuse; Anthropic linked billing + `code_execution` refuse; Extractions BYOK; chat/Messages `previous_response_id` refuse; speech `input_references`; flex gate; facade tools; tool-fee Grafana; `reasoning.exclude`; deadline modality doors; EFS honesty; ZDR refusal metrics; healthcare catalog + PHI/BAA tip | 3–4 | 1–2 | Anthropic / LiteLLM / OR / OpenAI | Local FinOps + wrong-door honesty | **Shipped** (12-01→12-06) |
+| 528–537, 539–543 | Condensed shipped: Claude L6 wave, TEE, STT discovery, Portkey egress, GPT-6.3 Astra, async tools, Decisions v1, BYOK/retention/healthcare/Seed-TTS fences | 2–5 | 1–3 | Anthropic / LiteLLM / OR / OpenAI / Portkey | Stop honesty + FinOps + catalog | **Shipped** (12-01→12-29) |
 | 62–67 | Inventory; guardrail profiles; web-ui pagination; nested usage | 4–5 | 2–3 | OR / LiteLLM / Portkey | Ledger meters; console | **Shipped** |
 | 6 | Hot-reload `config.yaml` | 3 | 2 | LiteLLM config ownership | **Shipped** | Shipped |
 | 19 | Config ownership for `routing.compact_to_fit.*` | 3 | 2 | LiteLLM config ownership | Shipped | Shipped |
@@ -118,29 +101,26 @@ grace.
 | 28 | Refresh compare-litellm for LiteLLM 1.104 GA | 2 | 1 | LiteLLM release notes | Shipped | Shipped |
 | 8 | Full DCR; A2A; Realtime/WS; OpenAI Live; stdio MCP; M365; FIPS; HIPAA BAA | 2–4 | 3–5 | Portkey / Kong / LiteLLM | Demand-triggered | Watch |
 
-Watch rows (eligible 6 at scan start — four filings this run, rows
-581–584): open watch row **538**; LiteLLM **1.116.0** remainder
-(salt-key boot rotation — likely N/A, keys are hashed and secrets
-live in `secret://` refs) + **1.114.x** remainder
-(`scheduled_pricing`, `latest`-alias governance — spend
-reconciliation and `stream_ttft_timeout` promoted to 583/582);
+Watch rows (eligible **9** at this scan — one filing, row 585):
+open watch row **538**; LiteLLM **1.116.0** remainder (salt-key
+boot rotation — likely N/A) + **1.114.x** remainder
+(`scheduled_pricing`, `latest`-alias governance);
 **1.117.0-rc.1** hold until GA; Kong **2.2.4** LTS-line MCP/A2A +
 **2.4.2** rate-limit counter compat; **Ollama native agent
-runtime** (`ollama agent`, rc1 PR 20443) — still not GA; MCP **TS
-SDK 2.6.0 Events extension** (SEP-3415, beta; next spec
-2027-03-30; Roots/Sampling/Logging deprecated); 544 engine doors
-remainder (v1.3.0 service-mode `llama serve` +
-`check_router_options`; `context_length` promoted to 584); OpenAI
+runtime** (`ollama run -x`, PR 20443) — still not in 0.40.26 GA
+notes; 0.41.0-rc3 is desktop-only; MCP **TS SDK 2.6.0 Events
+extension** (SEP-3415, beta; next spec 2027-03-30); 544 engine
+doors remainder (v1.3.0 service-mode `llama serve`); OpenAI
 per-key spend limits (429 `api_key_spend_limit_exceeded` — daari
-already wraps upstream 429/529 in typed overload envelopes with
-the provider's `Retry-After`, #2348; file only if a typed-code
-passthrough demand appears); OR SDK **1.3.359** (Speakeasy regen —
-1.3.358 `private_providers` `extra_upstream_headers` et al. stay
-control-plane watch); vLLM `/v1/realtime` + `/render`; OptiLLM /
-semantic-router library plane (never file without a daari defect);
-OpenAI gpt-6.2-cyber + gpt-live-1.2 catalog (live is demand row
-8); Google Cloud Opus `speed:"fast"`; Astra/Sol for Law +
-Rosalind; Kong Cedar / Token Vault / A2A / SCIM / Web IQ —
+already wraps upstream 429/529; file only if typed-code
+passthrough demand appears); OpenAI chat 4o/4.1 **01-14** already
+pinned; audio/realtime **01-20** and Live stay demand row 8;
+`whisper-1` / transcribe **02-26** ride with 585; OR SDK
+**1.3.360** (Speakeasy regen); vLLM `/v1/realtime` + `/render`;
+OptiLLM / semantic-router library plane (never file without a
+daari defect); OpenAI gpt-6.2-cyber + gpt-live-1.2 catalog;
+Google Cloud Opus `speed:"fast"`; Astra/Sol for Law + Rosalind;
+Kong Cedar / Token Vault / A2A / SCIM / Web IQ —
 demand-triggered.
 Shipped bands: compact-to-fit + MCP grant + BYOK triad + speech
 batches + retention/ZDR/EFS + healthcare + Seed-TTS +
@@ -156,12 +136,10 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
    (578). **Shipped** earlier: request redaction (566), `/metrics`
    gate (565), no-text skip (564), egress allowlist (537), MCP PII
    scrub (556), `inference_geo` (560).
-2. **Serving-path performance and resilience** — **Filed**: queue
-   usage-ledger writes off the hot path (576 → #2833, LiteLLM
-   1.116.0 queued-spend parity); operator TTFT bound with tier
-   fallback on first-token silence (582 → #2847, LiteLLM
-   `stream_ttft_timeout` parity). Bench with
-   `scripts/bench_load.py`.
+2. **Serving-path performance and resilience** — ledger-queue
+   writes (576) **Shipped**. **Filed**: operator TTFT bound with
+   tier fallback on first-token silence (582 → #2847, LiteLLM
+   `stream_ttft_timeout` parity). Bench with `scripts/bench_load.py`.
 3. **FinOps that matches the invoice** — compaction billing (574)
    **Shipped**. **Filed**: nested `background_options` discount
    billing (581 → #2846); local prompt-cache tokens on usage
@@ -170,9 +148,10 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 4. **Local-tier serving honesty** — tool `strict` conversion (579)
    and llama.cpp v1.3.0 floors (575) **Shipped**. **Filed**:
    provider message ids + cache `diagnostics` passthrough (577 →
-   #2834); engine-reported context windows driving failover and
-   compact-to-fit (584 → #2849). Watch: 544 engine-door remainder
-   and Ollama's agent runtime.
+   #2834); engine-reported context windows (584 → #2849);
+   TTS/ASR retirement calendar + prefix collision (585 → #2852)
+   before the 01-06 Speech shutdown. Watch: 544 engine-door
+   remainder and Ollama's agent runtime.
 5. **Compare floors + demand row 8** — all floors current
    (LiteLLM 1.116.0/1.108.36, llama.cpp v1.3.0, Ollama 0.40.26,
    vLLM 0.36.0). Open regressions remain on the local E2E
@@ -182,6 +161,16 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
 ---
 
 ## Changelog
+
+- **2027-01-01 pm (eligible 9 → one filing; TTS lifecycle defect)**
+  — Inward: ledger-queue writes (576) **Shipped** after the
+  morning scan; eligible is **9** (8–19 band). Filed **one** P1:
+  OpenAI Speech TTS shutdown **2027-01-06** is missing from the
+  builtin lifecycle calendar, and chat-prefix matching assigns
+  the wrong dates to `gpt-4o-mini-tts*` / `gpt-4o-transcribe*`
+  (new 585 → #2852). Outward: GA bars flat; OR SDK 1.3.360 is a
+  no-change regen; Ollama 0.41.0-rc3 is desktop-only; OpenAI
+  deprecations page is the dated mover.
 
 - **2027-01-01 (overnight drain to 6 → four filings; outward flat)**
   — Inward: four autodev PRs merged overnight — rows 574
@@ -212,48 +201,17 @@ batches + retention/ZDR/EFS + healthcare + Seed-TTS +
   omit an agent runtime.
 
 - **2026-12-31 (deepest drain — eligible 3; five filings, one P1;
-  llama.cpp v1.3.0 GA)** — Inward: seven autodev PRs merged
-  overnight (#2823–#2829) — rows 549 and 567–572 all **Shipped**;
-  eligible fell to **3** (regressions only). Filed **five**: output
-  guardrails bypassed by echoed `anthropic_content` /
-  `incomplete_content` blocks, hit counted while the secret is
-  delivered (573 → #2830, P1); compaction `usage.iterations`
-  echoed but never billed (574 → #2831); llama.cpp floor →
-  v1.3.0 GA + persistent-prompt-cache guide note (new 575 →
-  #2832); `UsageLedger.record()` synchronous SQLite commit under
-  a global lock on every serve incl. L0 hits — LiteLLM 1.116.0
-  queued-spend parity (new 576 → #2833); provider message ids
-  discarded + GA cache `diagnostics` forwarded nowhere — 562
-  remainder promoted (new 577 → #2834). Verified fine — never
-  file: exhausted keys resume when rolling ledger windows slide
-  (LiteLLM spend-reset class N/A). Outward: **llama.cpp v1.3.0
-  GA** (12-31, disk prompt cache + `llama serve` service mode);
-  OptiLLM 0.4.3 bug-fix only; MCP blog found at
-  blog.modelcontextprotocol.io (TS SDK 2.6.0 beta Events
-  extension; next spec 2027-03-30); OpenAI changelog readable
-  again at developers.openai.com (flat since 12-21); all other
-  bars flat.
+  llama.cpp v1.3.0 GA)** — Condensed: overnight shipped 549 and
+  567–572; filed 573–577 including echoed-block guardrail bypass
+  and hot-path ledger writes. Outward: llama.cpp v1.3.0 GA.
 
-- **2026-12-29 → 12-30** — Condensed: the LiteLLM 1.116.0-GA parity
-  wave — 12-30 filed 567–571 (#2815–#2819: Ollama in-stream errors,
-  `refusal` passthrough, native penalties, `supported_endpoints`,
-  floors) after seven overnight merges shipped 537/561–566; pm runs
-  filed the stream-exit guardrail defect (572 → #2821, P1) and the
-  request-redaction defect (566 → #2807, P1); 12-29 filed
-  `model_context_window_exceeded` cache honesty (563 → #2802, P1),
-  Messages passthrough (562), guardrail no-text skip (564), and the
-  `/metrics` tenant gate (565). Verified fine then: decisions/
-  systemone guardrails (#1476/#1589), rotation grace (#377), Kong
-  `output_file_id` metering N/A.
+- **2026-12-29 → 12-30** — Condensed: LiteLLM 1.116.0-GA parity
+  wave (567–571); stream-exit guardrails (572); request redaction
+  (566); `model_context_window_exceeded` cache honesty (563);
+  Messages passthrough (562); guardrail no-text skip (564);
+  `/metrics` tenant gate (565).
 
-- **2026-12-28 → 10-28** — Condensed: 12-28 am+pm runs shipped
-  545/535/543 and filed 536/537/543/549/556/557–561 (Claude L6
-  wave + caller budget status); 12-27 am+pm drained the first <8
-  window with watch promotions 541/545/546/547/550 and the TEE
-  silent-drop defect (535); earlier: Claude Opus/Sonnet 5.6 GA
+- **2026-12-28 → 10-28** — Condensed: Claude Opus/Sonnet 5.6 GA
   (551) + interleaved thinking signatures (555); GPT-6.3 Astra
-  (542); Resumable Messages (552); Christmas floor wave (554);
-  speech `languages` (553); Kong 2.4.2; OR Verified ZDR (547) +
-  `:tee` (535); OR shadow routing (549); live-fetch SSRF (548);
-  474–544 filing bands. Eligible 106→8 → zero or one filing per
-  run.
+  (542); Resumable Messages (552); TEE (535); Verified ZDR (547);
+  live-fetch SSRF (548); 474–544 filing bands.
