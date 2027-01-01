@@ -825,6 +825,9 @@ def openai_tools_to_anthropic(tools: list[Any] | None) -> list[dict[str, Any]]:
         cache_control = tool.get("cache_control") or function.get("cache_control")
         if isinstance(cache_control, dict):
             entry["cache_control"] = dict(cache_control)
+        strict = function.get("strict") if "strict" in function else tool.get("strict")
+        if isinstance(strict, bool):
+            entry["strict"] = strict
         converted.append(entry)
     return converted
 
