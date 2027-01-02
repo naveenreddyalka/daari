@@ -3072,6 +3072,12 @@ def _check_model_lifecycle(settings: Settings) -> CheckResult:
         if text:
             bid = (getattr(backend, "id", "") or "").strip() or str(index)
             configured.append((f"routing.local_pool.backends[{bid}].model", text))
+    tts_model = (getattr(getattr(settings, "tts", None), "model", "") or "").strip()
+    if tts_model:
+        configured.append(("tts.model", tts_model))
+    asr_model = (getattr(getattr(settings, "asr", None), "model", "") or "").strip()
+    if asr_model:
+        configured.append(("asr.model", asr_model))
 
     retired: list[str] = []
     deprecated: list[str] = []

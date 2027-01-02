@@ -2028,6 +2028,55 @@ _DEFAULT_MODEL_LIFECYCLE: dict[str, dict[str, Any]] = {
         "deprecated_at": "2026-05-08",
         "retires_at": "2026-08-10",
     },
+    # OpenAI Speech shutdown 2027-01-06 (announced 2026-10-01). Replacement
+    # gpt-realtime-2.1-mini cannot run on POST /v1/audio/speech (#2852).
+    "tts-1": {
+        "lifecycle": "deprecated",
+        "deprecated_at": "2026-10-01",
+        "retires_at": "2027-01-06",
+    },
+    "tts-1-hd": {
+        "lifecycle": "deprecated",
+        "deprecated_at": "2026-10-01",
+        "retires_at": "2027-01-06",
+    },
+    "gpt-4o-mini-tts": {
+        "lifecycle": "deprecated",
+        "deprecated_at": "2026-10-01",
+        "retires_at": "2027-01-06",
+    },
+    # OpenAI ASR: snapshot 2027-01-20; family 2027-02-26. Chat prefixes must
+    # not swallow these ids (#2852).
+    "gpt-4o-mini-transcribe-2025-03-20": {
+        "lifecycle": "deprecated",
+        "deprecated_at": "2026-07-20",
+        "retires_at": "2027-01-20",
+    },
+    "whisper-1": {
+        "lifecycle": "deprecated",
+        "deprecated_at": "2026-08-26",
+        "retires_at": "2027-02-26",
+    },
+    "gpt-4o-transcribe": {
+        "lifecycle": "deprecated",
+        "deprecated_at": "2026-08-26",
+        "retires_at": "2027-02-26",
+    },
+    "gpt-4o-transcribe-diarize": {
+        "lifecycle": "deprecated",
+        "deprecated_at": "2026-08-26",
+        "retires_at": "2027-02-26",
+    },
+    "gpt-4o-mini-transcribe": {
+        "lifecycle": "deprecated",
+        "deprecated_at": "2026-08-26",
+        "retires_at": "2027-02-26",
+    },
+    "gpt-4o-mini-transcribe-2025-12-15": {
+        "lifecycle": "deprecated",
+        "deprecated_at": "2026-08-26",
+        "retires_at": "2027-02-26",
+    },
 }
 
 

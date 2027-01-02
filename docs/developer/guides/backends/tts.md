@@ -42,6 +42,8 @@ Then set `tts.model` to the pulled tag (for example `phonon:40m-fr`). The defaul
 
 Leave `base_url` empty and the route returns **501**. `daari doctor` stays quiet when Ollama is unreachable or older than 0.40.9. It warns when `tts.base_url` is set but `GET {base}/models` is unreachable.
 
+**OpenAI Speech shutdown (2027-01-06):** OpenAI retires `tts-1`, `tts-1-hd`, and `gpt-4o-mini-tts` (plus dated `gpt-4o-mini-tts-*` snapshots) on **2027-01-06**. The documented replacement cannot run on `POST /v1/audio/speech`. When `tts.base_url` is a frontier hop (`api.openai.com` or OpenRouter) and `models.reject_retired` is true (default), those ids return **410** `model_retired` on and after the shutdown date. A **local** `tts.base_url` (Phonon, Kokoro, llama.cpp, openedai-speech) still serves the same OpenAI-compat ids, so clients can keep posting `"model":"tts-1"` at the on-box door. `daari doctor` `model_lifecycle` flags `tts.model` when that id is deprecated or retired.
+
 Helm fleets can set `tts.baseUrl`. Optional chart values `tts.model` / `tts.voice` mount `DAARI_TTS__MODEL` / `DAARI_TTS__VOICE` so the pod always presents the on-box id (see [Capacity and Helm](../operations/capacity-helm.md)).
 
 ## Request

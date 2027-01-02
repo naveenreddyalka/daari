@@ -1482,7 +1482,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 request.state.auth_claims = claims
             retired = reject_retired_model(request, model, settings)
             if retired is not None:
-                return retired
+                from daari.gateway.speech import local_tts_keeps_openai_speech_id
+
+                speech_path = request.url.path == "/v1/audio/speech" or request.url.path.startswith(
+                    "/v1/audio/speech/"
+                )
+                if not (
+                    speech_path and local_tts_keeps_openai_speech_id(settings, model)
+                ):
+                    return retired
         # Router virtual-model daily skips must share this key_id (#2240).
         request.state.rate_limit_key_id = key_id
         decision = limiter.check(
