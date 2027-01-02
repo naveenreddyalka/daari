@@ -109,6 +109,15 @@ def test_tts_guide_documents_input_references() -> None:
     assert "capabilities" in text
 
 
+def test_tts_guide_documents_openai_speech_shutdown() -> None:
+    """OpenAI Speech models retire 2027-01-06; local TTS keeps the door (#2852)."""
+    text = TTS_GUIDE.read_text(encoding="utf-8")
+    assert "2027-01-06" in text
+    assert "tts-1" in text
+    assert "410" in text
+    assert "local" in text.lower()
+
+
 def test_tts_guide_documents_phonon_language_tags_and_license() -> None:
     """Phonon 40M language tags + CC BY-NC vs Apache-2.0 31M (#1936)."""
     text = TTS_GUIDE.read_text(encoding="utf-8")

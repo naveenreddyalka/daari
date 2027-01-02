@@ -11791,6 +11791,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2833 -->
 **Status:** Done (2027-01-01). `UsageLedger.record()` and the Postgres ledger enqueue upserts on a bounded in-memory queue drained by a background writer; the serving path no longer opens SQLite/Postgres or commits. Budget and request-quota reads flush first (`LEDGER_FLUSH_BOUND_RECORDS = 0`), a full queue falls back to a synchronous write, shutdown flushes, and `notify_recorded` still fires once per request. Covered by `tests/unit/test_ledger_write_queue.py` and `tests/integration/test_gateway_flow.py`.
 
+### Pin OpenAI TTS/ASR retirement dates ([#2852](https://github.com/naveenreddyalka/daari/issues/2852))
+
+<!-- tracking:#2852 -->
+**Status:** Done (2027-01-02). `_DEFAULT_MODEL_LIFECYCLE` pins Speech models to **2027-01-06** and ASR ids to **2027-02-26** (`2027-01-20` for `gpt-4o-mini-transcribe-2025-03-20`). Lifecycle lookup no longer inherits chat prefixes onto `gpt-4o-mini-tts*` / `gpt-4o-transcribe*`. Frontier `POST /v1/audio/speech` 410s retired `tts-1`; a local `tts.base_url` still serves. Doctor `model_lifecycle` inspects `tts.model` and `asr.model`. Covered by `tests/unit/test_tts_asr_lifecycle.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

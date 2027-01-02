@@ -166,6 +166,22 @@ def is_frontier_tts_base(base_url: str) -> bool:
     return "api.openai.com" in blob
 
 
+def is_openai_speech_compat_id(model: str) -> bool:
+    """OpenAI Speech ids that local Phonon/Kokoro boxes still accept (#2852)."""
+    name = (model or "").strip().lower()
+    if name in {"tts-1", "tts-1-hd"}:
+        return True
+    return name == "gpt-4o-mini-tts" or name.startswith("gpt-4o-mini-tts-")
+
+
+def local_tts_keeps_openai_speech_id(settings: Any, model: str) -> bool:
+    """True when a local TTS hop should keep serving a retired OpenAI Speech id."""
+    target = resolve_tts_target(settings)
+    if target is None or is_frontier_tts_base(target.base_url):
+        return False
+    return is_openai_speech_compat_id(model)
+
+
 def audio_output_tokens_from_duration(seconds: float, *, speed: float = 1.0) -> int:
     """OpenAI audio-output tokens: 20 per second of played audio (#2421)."""
     if seconds <= 0:
@@ -1500,7 +1516,9 @@ async def handle_speech(
         abandon_slot(idem_slot)
         return denied
     retired = reject_retired_model(request, model_name, ctx.settings)
-    if retired is not None:
+    if retired is not None and not local_tts_keeps_openai_speech_id(
+        ctx.settings, model_name
+    ):
         abandon_slot(idem_slot)
         return retired
 

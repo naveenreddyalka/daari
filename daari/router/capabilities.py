@@ -7,6 +7,7 @@ capability (e.g. tools → skip models without `tools`).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
@@ -842,6 +843,36 @@ def _lifecycle_as_of(settings: Any) -> Any:
         return None
 
 
+_LIFECYCLE_SNAPSHOT_SUFFIX = re.compile(r"^-(\d{4}-\d{2}-\d{2}|\d{8})$")
+
+
+def matching_lifecycle_key(model_id: str, keys: object) -> str | None:
+    """Longest lifecycle key that describes ``model_id``.
+
+    Pricing's ``matching_model_key`` treats any prefix as a match, so chat
+    keys swallow speech ids (``gpt-4o-mini`` vs ``gpt-4o-mini-tts``). Lifecycle
+    lookup keeps exact ids and dated snapshots only (#2852).
+    """
+    from daari.pricing import _model_id_candidates
+
+    key_list = list(keys)
+    if not model_id or not key_list:
+        return None
+    matches: list[str] = []
+    for candidate in _model_id_candidates(model_id):
+        for key in key_list:
+            if candidate == key:
+                matches.append(key)
+                continue
+            if candidate.startswith(key) and _LIFECYCLE_SNAPSHOT_SUFFIX.match(
+                candidate[len(key) :]
+            ):
+                matches.append(key)
+    if not matches:
+        return None
+    return max(matches, key=len)
+
+
 def anthropic_lifecycle_fields(model_id: str, settings: Any = None) -> dict[str, Any]:
     """Lifecycle stage + optional dates for Anthropic model cards (#1507 / #1653).
 
@@ -851,11 +882,10 @@ def anthropic_lifecycle_fields(model_id: str, settings: Any = None) -> dict[str,
     when the row names a successor (#2439).
     """
     from daari.config.settings import merged_model_lifecycle
-    from daari.pricing import matching_model_key
 
     overrides: dict[str, Any] = {}
     raw = merged_model_lifecycle(settings)
-    key = matching_model_key(model_id, raw) if raw else None
+    key = matching_lifecycle_key(model_id, raw) if raw else None
     if key is not None and isinstance(raw.get(key), dict):
         overrides = raw[key]
     stage = str(overrides.get("lifecycle") or "active").strip().lower() or "active"

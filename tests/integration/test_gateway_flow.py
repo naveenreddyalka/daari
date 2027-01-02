@@ -9307,3 +9307,59 @@ async def test_usage_ledger_queue_flushes_cache_hit_before_report(settings, monk
     assert report["totals"]["requests"] == 2
     assert report["totals"]["cache_hits"] == 1
     ledger.close()
+
+
+@pytest.mark.asyncio
+async def test_frontier_tts_retired_and_local_tts_still_serves(settings, monkeypatch):
+    """OpenAI Speech shutdown 410s the frontier hop; local TTS keeps tts-1 (#2852)."""
+    import httpx
+
+    from daari.gateway import speech
+
+    audio = b"ID3fake-mp3-bytes"
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, content=audio, headers={"content-type": "audio/mpeg"})
+
+    speech._http = None
+    real = httpx.AsyncClient
+
+    class Patched(real):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get("transport") is None:
+                kwargs["transport"] = httpx.MockTransport(handler)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", Patched)
+    monkeypatch.setattr("daari.gateway.speech.httpx.AsyncClient", Patched)
+
+    settings.models.lifecycle_as_of = "2027-01-06"
+    settings.models.reject_retired = True
+    settings.tts.base_url = "https://api.openai.com/v1"
+    frontier_app = create_app(settings)
+    frontier_app.state.ctx = AppContext.from_settings(settings)
+    async with AsyncClient(
+        transport=ASGITransport(app=frontier_app), base_url="http://test"
+    ) as client:
+        retired = await client.post(
+            "/v1/audio/speech",
+            json={"model": "tts-1", "input": "hello", "voice": "alloy"},
+        )
+    assert retired.status_code == 410
+    assert retired.json()["error"]["code"] == "model_retired"
+    assert seen == []
+
+    settings.tts.base_url = "http://tts.local/v1"
+    local_app = create_app(settings)
+    local_app.state.ctx = AppContext.from_settings(settings)
+    async with AsyncClient(
+        transport=ASGITransport(app=local_app), base_url="http://test"
+    ) as client:
+        local = await client.post(
+            "/v1/audio/speech",
+            json={"model": "tts-1", "input": "hello", "voice": "alloy"},
+        )
+    assert local.status_code == 200, local.text
+    assert seen
