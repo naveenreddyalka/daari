@@ -404,6 +404,8 @@ class AnthropicRequest(BaseModel):
     context_management: Any | None = None
     compaction: Any | None = None
     fallbacks: Any | None = None
+    # Cache diagnostics opt-in; fingerprints key off the previous response id (#2834).
+    diagnostics: Any | None = None
 
     @field_validator("thread", mode="before")
     @classmethod
@@ -451,6 +453,7 @@ class AnthropicMessageResponse(BaseModel):
     stop_details: dict[str, Any] | None = None
     incomplete_content: list[Any] | None = None
     context_management: dict[str, Any] | None = None
+    diagnostics: Any | None = None
     usage: dict[str, Any] = Field(default_factory=lambda: {"input_tokens": 0, "output_tokens": 0})
     daari_meta: dict[str, Any] = Field(default_factory=dict)
 
@@ -1048,18 +1051,35 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                         yield error_frame
                         fallback_meta = fallback_result.daari_meta.model_dump()
                         fallback_meta["warning"] = "stream_failed_fell_back_to_non_stream"
+                        from daari.router.anthropic_messages import (
+                            client_anthropic_message_id,
+                            served_anthropic_l6,
+                        )
+
+                        fallback_id = client_anthropic_message_id(
+                            fallback_result,
+                            fallback,
+                            minted=f"msg_{uuid.uuid4().hex[:12]}",
+                        )
+                        fallback_message: dict[str, Any] = {
+                            "id": fallback_id,
+                            "type": "message",
+                            "role": "assistant",
+                            "model": fallback_result.model,
+                            "content": [],
+                            "stop_reason": None,
+                            "stop_sequence": None,
+                            "usage": {"input_tokens": 0, "output_tokens": 0},
+                        }
+                        if served_anthropic_l6(fallback_result) and getattr(
+                            fallback_result, "anthropic_has_diagnostics", False
+                        ):
+                            fallback_message["diagnostics"] = getattr(
+                                fallback_result, "anthropic_diagnostics", None
+                            )
                         message_start = {
                             "type": "message_start",
-                            "message": {
-                                "id": f"msg_{uuid.uuid4().hex[:12]}",
-                                "type": "message",
-                                "role": "assistant",
-                                "model": fallback_result.model,
-                                "content": [],
-                                "stop_reason": None,
-                                "stop_sequence": None,
-                                "usage": {"input_tokens": 0, "output_tokens": 0},
-                            },
+                            "message": fallback_message,
                             "daari_meta": fallback_meta,
                         }
                         fallback_geo = fallback_result.daari_meta.usage_inference_geo
@@ -1238,7 +1258,14 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             iterations = getattr(result, "anthropic_usage_iterations", None)
             if served_anthropic_l6 and isinstance(iterations, list):
                 usage["iterations"] = iterations
-            message_id = f"msg_{uuid.uuid4().hex[:12]}"
+            from daari.router.anthropic_messages import (
+                client_anthropic_message_id,
+                served_anthropic_l6 as _served_anthropic_l6,
+            )
+
+            message_id = client_anthropic_message_id(
+                result, internal, minted=f"msg_{uuid.uuid4().hex[:12]}"
+            )
             from daari.router.openai_encrypted_reasoning import (
                 anthropic_content_with_encrypted_reasoning,
             )
@@ -1305,6 +1332,10 @@ class AnthropicGatewayAdapter(GatewayAdapter):
                 usage=usage,
                 daari_meta=result.daari_meta.model_dump(exclude_none=True),
             ).model_dump(exclude_none=True)
+            if _served_anthropic_l6(result) and getattr(
+                result, "anthropic_has_diagnostics", False
+            ):
+                payload["diagnostics"] = getattr(result, "anthropic_diagnostics", None)
             if served_anthropic_l6 and thread and thread.get("type") in {
                 "create",
                 "continue",

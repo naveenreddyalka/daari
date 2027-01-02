@@ -410,5 +410,9 @@ class InternalResponse(BaseModel):
     # Anthropic context-management results from L6 (#2803).
     anthropic_context_management: dict[str, Any] | None = None
     anthropic_usage_iterations: list[Any] | None = None
+    # Provider Messages `id` and cache `diagnostics` from Anthropic L6 (#2834).
+    anthropic_message_id: str | None = None
+    anthropic_diagnostics: Any | None = None
+    anthropic_has_diagnostics: bool = False
     # MCP egress tools/call image items kept for a vision-capable tier (#2768).
     tool_images: list[ContentImage] | None = None

@@ -8404,6 +8404,115 @@ async def test_messages_context_fields_pass_through_l6_and_are_dropped_locally(
 
 
 @pytest.mark.asyncio
+async def test_messages_provider_ids_and_cache_diagnostics(settings, monkeypatch):
+    """#2834: L6 keeps the provider message id and diagnostics; cache replay is stable."""
+    import httpx
+
+    from daari.cache.exact import cache_key
+    from daari.router.frontier import FrontierExecutor
+
+    application = _frontier_sse_fixture(settings, monkeypatch, stop_reason="end_turn")
+    router = application.state.ctx.router
+    sent: list[dict] = []
+    diagnostics = {
+        "cache_miss_reason": {"type": "system_changed"},
+        "cache_missed_input_tokens": 12,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        sent.append(payload)
+        if payload.get("stream"):
+            return httpx.Response(
+                200,
+                content=(
+                    'event: message_start\ndata: {"type":"message_start","message":'
+                    '{"id":"msg_01l6diagnostics","usage":{"input_tokens":5,"output_tokens":0},'
+                    '"diagnostics":null}}\n\n'
+                    'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,'
+                    '"delta":{"type":"text_delta","text":"FRONTIER TEXT"}}\n\n'
+                    'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":'
+                    '"end_turn","stop_sequence":null},"usage":{"output_tokens":7}}\n\n'
+                    'event: message_stop\ndata: {"type":"message_stop"}\n\n'
+                ).encode(),
+                headers={"content-type": "text/event-stream"},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_01l6diagnostics",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-4-0",
+                "content": [{"type": "text", "text": "FRONTIER TEXT"}],
+                "stop_reason": "end_turn",
+                "diagnostics": diagnostics,
+                "usage": {"input_tokens": 5, "output_tokens": 7},
+            },
+        )
+
+    router.frontier = FrontierExecutor(
+        base_url="https://api.anthropic.com",
+        default_model="claude-sonnet-4-0",
+        api_key="sk-ant-test",
+        provider="anthropic",
+        transport=httpx.MockTransport(handler),
+    )
+    body = {
+        "model": "daari",
+        "max_tokens": 64,
+        "messages": [{"role": "user", "content": "escalate stream please"}],
+        "diagnostics": {"previous_message_id": None},
+    }
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        l6 = await client.post("/v1/messages", json=body)
+        stream = await client.post("/v1/messages", json={**body, "stream": True})
+
+    assert l6.status_code == 200, l6.text
+    assert sent[0]["diagnostics"] == {"previous_message_id": None}
+    payload = l6.json()
+    assert payload["id"] == "msg_01l6diagnostics"
+    assert payload["diagnostics"] == diagnostics
+    events = [json.loads(line[6:]) for line in stream.text.splitlines() if line.startswith("data: ")]
+    start = next(event for event in events if event.get("type") == "message_start")
+    assert start["message"]["id"] == "msg_01l6diagnostics"
+
+    router.cache.enabled = True
+    router.frontier_enabled = False
+    seen: list = []
+    original_get = router.cache.get
+
+    def spy_get(request, **kwargs):
+        seen.append(request)
+        return original_get(request, **kwargs)
+
+    monkeypatch.setattr(router.cache, "get", spy_get)
+    local_body = {
+        "model": "daari",
+        "max_tokens": 64,
+        "messages": [{"role": "user", "content": "cache replay please stay"}],
+        "diagnostics": {"previous_message_id": "msg_01l6diagnostics"},
+    }
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        fill = await client.post(
+            "/v1/messages", json=local_body, headers={"X-Daari-No-Frontier": "true"}
+        )
+        replay = await client.post(
+            "/v1/messages", json=local_body, headers={"X-Daari-No-Frontier": "true"}
+        )
+        replay_again = await client.post(
+            "/v1/messages", json=local_body, headers={"X-Daari-No-Frontier": "true"}
+        )
+
+    assert fill.status_code == 200, fill.text
+    assert replay.json()["daari_meta"]["tier"] == "L0"
+    expected = f"msg_{cache_key(seen[-1])[:12]}"
+    assert replay.json()["id"] == expected
+    assert replay_again.json()["id"] == expected
+    assert "diagnostics" in replay.json()["daari_meta"]["dropped_params"]
+
+
+@pytest.mark.asyncio
 async def test_messages_compaction_iterations_are_billed_without_changing_echo(
     settings, monkeypatch, tmp_path
 ):

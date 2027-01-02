@@ -950,7 +950,38 @@ def openai_tool_choice_to_anthropic(tool_choice: Any) -> dict[str, Any] | None:
     return None
 
 
-ANTHROPIC_PASSTHROUGH_FIELDS = ("context_management", "compaction", "fallbacks")
+ANTHROPIC_PASSTHROUGH_FIELDS = (
+    "context_management",
+    "compaction",
+    "fallbacks",
+    "diagnostics",
+)
+
+
+def served_anthropic_l6(response: Any) -> bool:
+    meta = getattr(response, "daari_meta", None)
+    if meta is None or getattr(meta, "cache_hit", False):
+        return False
+    if getattr(meta, "tier", None) != "L6" or getattr(meta, "executor", None) != "frontier":
+        return False
+    provider = str(getattr(meta, "provider_id", None) or "").strip().lower()
+    return provider == "anthropic"
+
+
+def client_anthropic_message_id(
+    response: Any, request: Any, *, minted: str
+) -> str:
+    """Client-visible Messages id: provider on Anthropic L6, cache-key on replay."""
+    meta = getattr(response, "daari_meta", None)
+    if meta is not None and getattr(meta, "cache_hit", False):
+        from daari.cache.exact import cache_key
+
+        return f"msg_{cache_key(request)[:12]}"
+    if served_anthropic_l6(response):
+        provider_id = getattr(response, "anthropic_message_id", None)
+        if isinstance(provider_id, str) and provider_id.strip():
+            return provider_id.strip()
+    return minted
 
 
 def anthropic_passthrough_fields(body: Any) -> dict[str, Any] | None:
