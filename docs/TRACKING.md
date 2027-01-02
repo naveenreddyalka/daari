@@ -11791,6 +11791,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2833 -->
 **Status:** Done (2027-01-01). `UsageLedger.record()` and the Postgres ledger enqueue upserts on a bounded in-memory queue drained by a background writer; the serving path no longer opens SQLite/Postgres or commits. Budget and request-quota reads flush first (`LEDGER_FLUSH_BOUND_RECORDS = 0`), a full queue falls back to a synchronous write, shutdown flushes, and `notify_recorded` still fires once per request. Covered by `tests/unit/test_ledger_write_queue.py` and `tests/integration/test_gateway_flow.py`.
 
+### Provider message ids + Anthropic cache diagnostics passthrough ([#2834](https://github.com/naveenreddyalka/daari/issues/2834))
+
+<!-- tracking:#2834 -->
+**Status:** Done (2027-01-02). Anthropic L6 `/v1/messages` returns the provider `id` on stream and non-stream; other serves keep minted ids, and an L0 replay uses `msg_` plus the first 12 hex chars of the cache key. The `diagnostics` object is forwarded on Anthropic L6 and echoed on the response (including `null`); cache hits, local tiers, and non-Anthropic frontier report it in `dropped_params`. Covered by `tests/unit/test_anthropic_diagnostics.py` and `tests/integration/test_gateway_flow.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.
