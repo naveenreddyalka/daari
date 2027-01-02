@@ -11796,6 +11796,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2834 -->
 **Status:** Done (2027-01-02). Anthropic L6 `/v1/messages` returns the provider `id` on stream and non-stream; other serves keep minted ids, and an L0 replay uses `msg_` plus the first 12 hex chars of the cache key. The `diagnostics` object is forwarded on Anthropic L6 and echoed on the response (including `null`); cache hits, local tiers, and non-Anthropic frontier report it in `dropped_params`. Covered by `tests/unit/test_anthropic_diagnostics.py` and `tests/integration/test_gateway_flow.py`.
 
+### Local-engine prompt-cache tokens on usage ([#2839](https://github.com/naveenreddyalka/daari/issues/2839))
+
+<!-- tracking:#2839 -->
+**Status:** Done (2027-01-02). Ollama `prompt_eval_cached_count` and OpenAI-compat `usage.prompt_tokens_details.cached_tokens` set `daari_meta.cached_tokens` and streamed usage. Non-stream `/v1/chat/completions` always includes `prompt_tokens_details.cached_tokens` (`0` when unknown; L0/L1 equal `prompt_tokens`). Non-stream `/v1/messages` adds `cache_read_input_tokens` when known and non-zero. Covered by `tests/unit/test_local_prompt_cache_tokens.py` and `tests/integration/test_streaming_usage.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

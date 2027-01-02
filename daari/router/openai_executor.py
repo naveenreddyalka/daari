@@ -153,6 +153,10 @@ class OpenAICompatExecutor:
 
         annotations = normalize_chat_annotations(message.get("annotations"))
         latency_ms = int((time.perf_counter() - started) * 1000)
+        from daari.observability.tokens import openai_cached_tokens
+
+        meta = self._meta(model, latency_ms)
+        meta.cached_tokens = openai_cached_tokens(data)
         return InternalResponse(
             content=content,
             model=model,
@@ -160,7 +164,7 @@ class OpenAICompatExecutor:
             tool_calls=tool_calls,
             reasoning_content=reasoning_content,
             refusal=refusal_text(message.get("refusal")),
-            daari_meta=self._meta(model, latency_ms),
+            daari_meta=meta,
             annotations=annotations if annotations else None,
         )
 
@@ -254,6 +258,9 @@ class OpenAICompatExecutor:
                 if isinstance(usage, dict):
                     event["prompt_eval_count"] = int(usage.get("prompt_tokens") or 0)
                     event["eval_count"] = int(usage.get("completion_tokens") or 0)
+                    details = usage.get("prompt_tokens_details")
+                    if isinstance(details, dict) and details.get("cached_tokens") is not None:
+                        event["prompt_eval_cached_count"] = int(details.get("cached_tokens") or 0)
                 if is_abort_finish_reason(raw_finish if isinstance(raw_finish, str) else None):
                     yield event
                     raise StreamTerminalError(

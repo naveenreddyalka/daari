@@ -57,6 +57,7 @@ from daari.gateway.cost_headers import (
     DeferredHeadersStreamingResponse,
     StreamOutcome,
     response_cost_headers,
+    stream_cached_tokens,
 )
 from daari.gateway.embeddings_api import (
     compute_embeddings,
@@ -353,7 +354,7 @@ class ChatCompletionResponse(BaseModel):
     created: int
     model: str
     choices: list[ChatCompletionChoice]
-    usage: dict[str, int] = Field(
+    usage: dict[str, Any] = Field(
         default_factory=lambda: {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     )
     daari_meta: dict[str, Any] | None = None
@@ -950,6 +951,13 @@ def build_chat_completion_payload(
             "prompt_tokens": input_tokens,
             "completion_tokens": output_tokens,
             "total_tokens": input_tokens + output_tokens,
+            "prompt_tokens_details": {
+                "cached_tokens": stream_cached_tokens(
+                    tier=response.daari_meta.tier,
+                    prompt_tokens=input_tokens,
+                    cached_from_meta=response.daari_meta.cached_tokens,
+                )
+            },
         },
         daari_meta=meta if include_daari_meta else None,
     )

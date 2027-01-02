@@ -164,6 +164,28 @@ async def test_openai_stream_final_usage_chunk_recorded_once(app, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_openai_stream_reports_ollama_prompt_eval_cached_count(app, monkeypatch):
+    """#2839: engine prompt-cache reuse reaches streamed cached_tokens."""
+    events = _final_usage_events()
+    events[-1]["prompt_eval_cached_count"] = 6
+    _mock_stream(monkeypatch, app, events)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "daari",
+                "stream": True,
+                "messages": [{"role": "user", "content": "what is two plus two"}],
+            },
+        )
+
+    assert response.status_code == 200
+    usage_chunks = [p for p in _sse_payloads(response.text) if p.get("usage")]
+    assert usage_chunks[-1]["usage"]["prompt_tokens_details"]["cached_tokens"] == 6
+
+
+@pytest.mark.asyncio
 async def test_openai_stream_running_totals_are_not_summed(app, monkeypatch):
     ledger = _install_ledger(app)
     _mock_stream(monkeypatch, app, _running_total_events())

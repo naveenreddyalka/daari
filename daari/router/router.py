@@ -465,6 +465,9 @@ class OllamaExecutor:
         )
         latency_ms = int((time.perf_counter() - started) * 1000)
         input_tokens, output_tokens, estimated = ollama_token_usage(data, request, content)
+        from daari.observability.tokens import ollama_cached_tokens
+
+        cached_tokens = ollama_cached_tokens(data)
         from daari.router.stream_terminal import normalize_stream_finish_reason
 
         # Honest non-stream done_reason (length / pause_turn / refusal) so the
@@ -499,6 +502,7 @@ class OllamaExecutor:
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
                 usage_estimated=estimated,
+                cached_tokens=cached_tokens,
             ),
         )
 
@@ -3671,6 +3675,7 @@ class Router:
                 tier_tool_deltas: list[dict[str, Any]] = []
                 tier_completion_chars = 0
                 reported_usage: tuple[int, int] | None = None
+                reported_cached: int | None = None
                 first_delta_at: float | None = None
                 last_delta_at: float | None = None
                 delta_count = 0
@@ -3799,6 +3804,7 @@ class Router:
                     tool_calls_sent = False
                     tier_completion_chars = 0
                     reported_usage = None
+                    reported_cached = None
                     first_delta_at = None
                     last_delta_at = None
                     delta_count = 0
@@ -3832,6 +3838,8 @@ class Router:
                                     int(event.get("prompt_eval_count") or 0),
                                     int(event.get("eval_count") or 0),
                                 )
+                            if event.get("prompt_eval_cached_count") is not None:
+                                reported_cached = int(event.get("prompt_eval_cached_count") or 0)
                             message = event.get("message", {})
                             delta = message.get("content", "")
                             thinking_delta = message.get("thinking") or ""
@@ -4173,6 +4181,7 @@ class Router:
                         input_tokens=reported_usage[0] if reported_usage else None,
                         output_tokens=reported_usage[1] if reported_usage else None,
                         usage_estimated=reported_usage is None,
+                        cached_tokens=reported_cached,
                         backend_id=stream_slot.id if stream_slot is not None else None,
                     ),
                 )
@@ -5576,6 +5585,7 @@ class Router:
             tier_text_parts: list[str] = []
             tier_thinking_parts: list[str] = []
             reported_usage: tuple[int, int] | None = None
+            reported_cached: int | None = None
             meta: dict[str, Any] = {}
             message_start = ""
             stream_finish_reason = "stop"
@@ -5722,6 +5732,7 @@ class Router:
                 tier_thinking_parts: list[str] = []
                 refusal_seen = False
                 reported_usage = None
+                reported_cached = None
                 stream_finish_reason = "stop"
                 saw_terminal = False
                 pre_token_failover = False
@@ -5754,6 +5765,8 @@ class Router:
                                 int(event.get("prompt_eval_count") or 0),
                                 int(event.get("eval_count") or 0),
                             )
+                        if event.get("prompt_eval_cached_count") is not None:
+                            reported_cached = int(event.get("prompt_eval_cached_count") or 0)
                         message = event.get("message", {})
                         delta = message.get("content", "")
                         thinking_delta = message.get("thinking") or ""
@@ -6052,6 +6065,7 @@ class Router:
                     input_tokens=reported_usage[0] if reported_usage else None,
                     output_tokens=reported_usage[1] if reported_usage else None,
                     usage_estimated=reported_usage is None,
+                    cached_tokens=reported_cached,
                     backend_id=stream_slot.id if stream_slot is not None else None,
                 ),
             )

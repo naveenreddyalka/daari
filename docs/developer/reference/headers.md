@@ -123,9 +123,11 @@ router knows by then:
   and `stream_options.include_usage` is on, the same chunk also carries
   `session_cost_avoided` (running local-first savings for that session). OpenAI
   usage also always includes `prompt_tokens_details.cached_tokens` (`0` when
-  unknown; L0/L1 hits set it equal to `prompt_tokens`; L6 uses provider meta).
-  Anthropic adds `cache_read_input_tokens` only when that figure is known and
-  non-zero (native field — safe for clients). Use the ledger
+  unknown; L0/L1 hits set it equal to `prompt_tokens`; L6 and local engines
+  use provider / engine meta). Non-stream `/v1/chat/completions` emits the
+  same field. Anthropic adds `cache_read_input_tokens` only when that figure
+  is known and non-zero (native field — safe for clients), including non-stream
+  `/v1/messages`. Use the ledger
   (`daari report`, `/v1/daari/report`) for aggregates.
 - The `x-daari-budget-*` headers **are** sent on streams; they describe the
   caller's budget before this request, not this request's cost.
