@@ -1091,8 +1091,20 @@ class FrontierExecutor:
         incomplete_content = None
         context_management = None
         usage_iterations = None
+        anthropic_message_id = None
+        anthropic_diagnostics = None
+        anthropic_has_diagnostics = False
         refusal = None
         if anthropic:
+            raw_id = data.get("id")
+            if isinstance(raw_id, str) and raw_id.strip():
+                anthropic_message_id = raw_id.strip()
+            if "diagnostics" in data:
+                anthropic_has_diagnostics = True
+                raw_diagnostics = data.get("diagnostics")
+                anthropic_diagnostics = (
+                    dict(raw_diagnostics) if isinstance(raw_diagnostics, dict) else raw_diagnostics
+                )
             if isinstance(data.get("context_management"), dict):
                 context_management = dict(data["context_management"])
             raw_usage = data.get("usage")
@@ -1232,4 +1244,7 @@ class FrontierExecutor:
             incomplete_content=incomplete_content,
             anthropic_context_management=context_management,
             anthropic_usage_iterations=usage_iterations,
+            anthropic_message_id=anthropic_message_id,
+            anthropic_diagnostics=anthropic_diagnostics,
+            anthropic_has_diagnostics=anthropic_has_diagnostics,
         )

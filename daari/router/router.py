@@ -1574,6 +1574,15 @@ class Router:
                     metrics = getattr(self, "metrics", None)
                     if metrics is not None and hasattr(metrics, "record_soft_warning"):
                         metrics.record_soft_warning("thinking_between_tools_stripped")
+        else:
+            from daari.router.anthropic_messages import served_anthropic_l6
+
+            passthrough = getattr(request.meta, "anthropic_passthrough", None) or {}
+            if "diagnostics" in passthrough and not served_anthropic_l6(response):
+                dropped = list(response.daari_meta.dropped_params or [])
+                if "diagnostics" not in dropped:
+                    dropped.append("diagnostics")
+                response.daari_meta.dropped_params = dropped
         if response.daari_meta.task_type is None:
             response.daari_meta.task_type = profile.category
         if response.daari_meta.complexity is None:
@@ -5025,6 +5034,12 @@ class Router:
         from daari.gateway.request_log import log_gateway_event
 
         message_id = f"msg_{int(time.time() * 1000)}"
+        from daari.cache.exact import cache_key
+        from daari.router.anthropic_messages import (
+            client_anthropic_message_id,
+            served_anthropic_l6,
+        )
+
         self._open_spend_context(request, message_id)
         await self._refresh_warm_models()
         # Parity with the OpenAI stream path (issue #101): category policies,
@@ -5097,21 +5112,33 @@ class Router:
                 if served is not None and getattr(served.daari_meta, "billed_inference_geo", None)
                 else None
             )
+            start_id = message_id
+            if served is not None:
+                start_id = client_anthropic_message_id(served, request, minted=message_id)
+            elif (tier_label or "").startswith("L0"):
+                start_id = f"msg_{cache_key(request)[:12]}"
+            start_message: dict[str, Any] = {
+                "id": start_id,
+                "type": "message",
+                "role": "assistant",
+                "model": request.model or "daari",
+                "content": [],
+                "stop_reason": None,
+                "stop_sequence": None,
+                "usage": {"input_tokens": input_tokens, "output_tokens": 0},
+            }
+            if (
+                served is not None
+                and served_anthropic_l6(served)
+                and getattr(served, "anthropic_has_diagnostics", False)
+            ):
+                start_message["diagnostics"] = getattr(served, "anthropic_diagnostics", None)
             events = [
                 sse(
                     "message_start",
                     {
                         "type": "message_start",
-                        "message": {
-                            "id": message_id,
-                            "type": "message",
-                            "role": "assistant",
-                            "model": request.model or "daari",
-                            "content": [],
-                            "stop_reason": None,
-                            "stop_sequence": None,
-                            "usage": {"input_tokens": input_tokens, "output_tokens": 0},
-                        },
+                        "message": start_message,
                         "daari_meta": event_meta,
                     },
                 ),
@@ -5509,7 +5536,9 @@ class Router:
                 log_gateway_event("anthropic_stream_cache_hit", {"tier": "L0"})
                 outcome.note("L0", cache_hit=True)
                 guarded = await self._apply_stream_output_policy(cached, request)
-                for event in terminal_events(guarded.content, "L0"):
+                guarded.daari_meta.cache_hit = True
+                guarded.daari_meta.tier = "L0"
+                for event in terminal_events(guarded.content, "L0", served=guarded):
                     yield event
                 return
 
@@ -5534,7 +5563,9 @@ class Router:
                     log_gateway_event("anthropic_stream_cache_hit", {"tier": "L0-org"})
                     outcome.note("L0-org", cache_hit=True)
                     guarded = await self._apply_stream_output_policy(org_l0_hit, request)
-                    for event in terminal_events(guarded.content, "L0-org"):
+                    guarded.daari_meta.cache_hit = True
+                    guarded.daari_meta.tier = "L0-org"
+                    for event in terminal_events(guarded.content, "L0-org", served=guarded):
                         yield event
                     return
 
@@ -6224,7 +6255,16 @@ class Router:
                     )
                     served = escalated
                     reported_geo = getattr(served.daari_meta, "usage_inference_geo", None)
-                    if reported_geo:
+                    message_id = client_anthropic_message_id(
+                        served, request, minted=message_id
+                    )
+                    if served_anthropic_l6(served) and outcome.dropped_params:
+                        outcome.dropped_params = [
+                            name
+                            for name in outcome.dropped_params
+                            if name != "diagnostics"
+                        ]
+                    if reported_geo or served_anthropic_l6(served):
                         message_start = message_start_event(input_tokens)
                     if compacted:
                         outcome.note(served.daari_meta.tier)
