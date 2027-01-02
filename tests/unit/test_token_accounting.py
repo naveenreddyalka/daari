@@ -410,14 +410,20 @@ def test_openai_usage_flags_estimates():
 
 
 def test_json_shape_unchanged_for_clients():
-    """usage must keep exactly the three OpenAI keys clients parse."""
+    """usage keeps the OpenAI token keys plus cached_tokens (#2839)."""
     from daari.gateway.openai import build_chat_completion_payload
 
     response = InternalResponse(
         content="hi", model="m", daari_meta=DaariMeta(tier="L3", executor="ollama")
     )
     payload = build_chat_completion_payload(response, prompt_chars=8, include_daari_meta=False)
-    assert set(payload["usage"]) == {"prompt_tokens", "completion_tokens", "total_tokens"}
+    assert set(payload["usage"]) == {
+        "prompt_tokens",
+        "completion_tokens",
+        "total_tokens",
+        "prompt_tokens_details",
+    }
+    assert payload["usage"]["prompt_tokens_details"] == {"cached_tokens": 0}
     json.dumps(payload)
 
 

@@ -1238,6 +1238,15 @@ class AnthropicGatewayAdapter(GatewayAdapter):
             iterations = getattr(result, "anthropic_usage_iterations", None)
             if served_anthropic_l6 and isinstance(iterations, list):
                 usage["iterations"] = iterations
+            from daari.gateway.cost_headers import stream_cached_tokens
+
+            cached = stream_cached_tokens(
+                tier=result.daari_meta.tier,
+                prompt_tokens=int(usage["input_tokens"]),
+                cached_from_meta=result.daari_meta.cached_tokens,
+            )
+            if cached:
+                usage["cache_read_input_tokens"] = cached
             message_id = f"msg_{uuid.uuid4().hex[:12]}"
             from daari.router.openai_encrypted_reasoning import (
                 anthropic_content_with_encrypted_reasoning,

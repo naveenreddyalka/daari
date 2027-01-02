@@ -11791,6 +11791,11 @@ which mirrors `transcriptions` and `rerank` in `capabilities`. Covered by
 <!-- tracking:#2833 -->
 **Status:** Done (2027-01-01). `UsageLedger.record()` and the Postgres ledger enqueue upserts on a bounded in-memory queue drained by a background writer; the serving path no longer opens SQLite/Postgres or commits. Budget and request-quota reads flush first (`LEDGER_FLUSH_BOUND_RECORDS = 0`), a full queue falls back to a synchronous write, shutdown flushes, and `notify_recorded` still fires once per request. Covered by `tests/unit/test_ledger_write_queue.py` and `tests/integration/test_gateway_flow.py`.
 
+### Local-engine prompt-cache tokens on usage ([#2839](https://github.com/naveenreddyalka/daari/issues/2839))
+
+<!-- tracking:#2839 -->
+**Status:** Done (2027-01-02). Ollama `prompt_eval_cached_count` and OpenAI-compat `usage.prompt_tokens_details.cached_tokens` set `daari_meta.cached_tokens` and streamed usage. Non-stream `/v1/chat/completions` always includes `prompt_tokens_details.cached_tokens` (`0` when unknown; L0/L1 equal `prompt_tokens`). Non-stream `/v1/messages` adds `cache_read_input_tokens` when known and non-zero. Covered by `tests/unit/test_local_prompt_cache_tokens.py` and `tests/integration/test_streaming_usage.py`.
+
 ## How to update
 
 1. Mark tasks `[x]` when merged to `main`; add commit hash in **Notes** when helpful.

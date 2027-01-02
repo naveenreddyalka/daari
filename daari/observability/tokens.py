@@ -25,6 +25,24 @@ def _positive_int(value: Any) -> int | None:
     return int(value)
 
 
+def ollama_cached_tokens(data: dict[str, Any]) -> int | None:
+    """Ollama prompt-cache reuse from ``prompt_eval_cached_count`` (#2839)."""
+    if not isinstance(data, dict):
+        return None
+    return _positive_int(data.get("prompt_eval_cached_count"))
+
+
+def openai_cached_tokens(data: dict[str, Any]) -> int | None:
+    """OpenAI-compat ``usage.prompt_tokens_details.cached_tokens`` (#2839)."""
+    if not isinstance(data, dict):
+        return None
+    usage = data.get("usage") if isinstance(data.get("usage"), dict) else data
+    details = usage.get("prompt_tokens_details") if isinstance(usage, dict) else None
+    if not isinstance(details, dict):
+        return None
+    return _positive_int(details.get("cached_tokens"))
+
+
 def ollama_token_usage(
     data: dict[str, Any], request: Any, content: str
 ) -> tuple[int, int, bool]:
